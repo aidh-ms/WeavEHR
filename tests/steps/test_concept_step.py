@@ -13,7 +13,7 @@ from weavehr import ConceptStep, ExtractionStep, WeavEHRProject
 from weavehr.callbacks import UnknownColumnError
 from weavehr.steps.concept.config.concept import ConceptConfig
 from weavehr.steps.concept.config.derived import DerivedDatasetConceptConfig
-from weavehr.steps.concept.config.simple import MappingConfig
+from weavehr.steps.concept.config.simple import MappingConfig, MappingPatternConfig
 from weavehr.steps.sharding.step import ShardingStep
 from tests.steps.conftest import load_concept_config, load_extracation_config
 
@@ -38,6 +38,34 @@ def project(tmp_path: Path, extraction_config: Path, concept_config: Path) -> We
 
 def concept_path(project: WeavEHRProject, name: str) -> Path:
     return project.datasets_path / "testdb" / "1.0" / "concept" / "data" / name / "1.0.0.parquet"
+
+
+def test_event_paths_before_concept_run(tmp_path: Path, concept_config: Path) -> None:
+    project = WeavEHRProject(tmp_path / "project")
+    events = project.add_dataset("extraction", "testdb", "1.0").data_path / "vitals"
+    events.mkdir()
+    (events / "OBSERVATION.parquet").touch()
+
+    step = ConceptStep.load(project, concept_config)
+    assert step.event_paths("vitals", None) == [events / "OBSERVATION.parquet"]
+    assert step.event_paths("vitals", "MISSING") == [events / "MISSING.parquet"]
+
+
+def test_read_events_uses_explicit_release_before_run(tmp_path: Path, concept_config: Path) -> None:
+    project = WeavEHRProject(tmp_path / "project")
+    config = yaml.safe_load(concept_config.read_text())
+    config["config"]["mapping_configs"].append({"name": "testdb", "version": "2.0"})
+    concept_config.write_text(yaml.safe_dump(config))
+    for version, subject in [("1.0", 1), ("2.0", 2)]:
+        table = project.add_dataset("extraction", "testdb", version).data_path / "vitals"
+        table.mkdir()
+        pl.DataFrame({"subject_id": [subject], "code": ["HR"]}).write_parquet(table / "CHART.parquet")
+        project.completion_marker("extraction", "testdb", version).touch()
+
+    step = ConceptStep.load(project, concept_config)
+    selected = step.read_events(MappingPatternConfig(table="vitals", event="CHART", code="HR"), "TestDB", "2.0")
+    assert selected is not None
+    assert selected.select("dataset", "version", "subject_id").collect().rows() == [("testdb", "2.0", 2)]
 
 
 def test_unmapped_concepts_are_summarised_once_per_dataset(
@@ -561,6 +589,7 @@ mappings:
         (tmp_path / "config" / "concepts" / "orphan.yml").write_text("name: orphan\nversion: 1.0.0\nunit: x\n")
 
         project = WeavEHRProject(tmp_path / "project")
+        load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
         load_concept_config(
             tmp_path / "config" / "concepts" / "orphan.yml",
             [],

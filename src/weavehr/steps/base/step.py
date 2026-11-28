@@ -2,7 +2,9 @@
 
 import shutil
 from abc import ABC, abstractmethod
+from contextlib import AbstractContextManager, ExitStack, nullcontext
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
 from typing import ClassVar, Self
 
@@ -33,6 +35,7 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         self._step_name = config.name.lower()
         self._workspace_dir: WorkspaceDir | None = None
         self._dataset: MEDSDataset | None = None
+        self._run_lock = Lock()
 
     @classmethod
     @abstractmethod
@@ -60,31 +63,64 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         return self.completion_marker.parent / "configs"
 
     @property
+    def _overwrite(self) -> bool:
+        return self._config.overwrite
+
+    @property
     def input_markers(self) -> list[Path]:
         return []
 
+    def _select_inputs(self) -> AbstractContextManager[list[Path]]:
+        return nullcontext(self.input_markers)
+
     def run(self) -> None:
         """Reuse a complete output or rebuild it from a clean workspace."""
-        with self._project.write_lock:
+        self._project.require_writable()
+        # A step instance carries its active release and workspace across callbacks.
+        if not self._run_lock.acquire(blocking=False):
+            logger.info("Waiting for another run of step instance '%s'", self._step_name)
+            if not self._run_lock.acquire(timeout=self._project.lock_timeout):
+                raise TimeoutError(f"Timed out waiting for step instance '{self._step_name}'")
+        try:
             self._run()
+        finally:
+            self._run_lock.release()
 
     def _run(self) -> None:
         marker = self.completion_marker
-        inputs = self.input_markers
+        with self._project.output_lock(marker), ExitStack() as inputs_held:
+            with self._project.write_lock:
+                inputs = sorted(set(inputs_held.enter_context(self._select_inputs())))
+            # Release steps read and write within one locked release. A pooled
+            # export locks its inputs in the same order as every other export.
+            if not self._scope:
+                for source in inputs:
+                    inputs_held.enter_context(self._project.output_lock(source))
+            self._build(marker, inputs)
+
+    def _validate_inputs(self) -> None:
+        """Check the configured input before reusing or resetting this output."""
+
+    def _build(self, marker: Path, inputs: list[Path]) -> None:
         if marker in inputs:
             raise ValueError(f"Step {self._step_name!r} cannot replace its own input")
         for source in inputs:
             if not source.is_file():
-                raise FileNotFoundError(f"Input has no completed output (missing {source})")
-        dependencies = "".join(f"{p.relative_to(self._project.path).as_posix()}\n" for p in sorted(set(inputs)))
-        if not self._config.overwrite and marker.is_file() and self.output_path.is_dir():
-            if marker.read_text() == dependencies:
-                logger.info(
-                    "Reusing completed step '%s' (set overwrite: true to rerun). Output: %s",
-                    self._step_name,
-                    self.output_path,
+                available = ", ".join("/".join(r) for r in self._project.completed_releases(source.parent.name))
+                raise FileNotFoundError(
+                    f"Input has no completed output (missing {source}). Available releases: {available or 'none'}"
                 )
-                return
+        self._validate_inputs()
+        dependencies = "".join(f"{p.relative_to(self._project.path).as_posix()}\n" for p in inputs)
+        with self._project.write_lock:
+            reusable = not self._overwrite and marker.is_file() and marker.read_text() == dependencies
+        if reusable and self.output_path.is_dir() and self._snapshot_matches():
+            logger.info(
+                "Reusing completed step '%s' (set overwrite: true to rerun). Output: %s",
+                self._step_name,
+                self.output_path,
+            )
+            return
 
         started = perf_counter()
         logger.info("Running step '%s' in %s", self._step_name, marker.parent)
@@ -96,13 +132,30 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         # A crash while writing dependencies must never publish a partial marker.
         temporary = marker.with_suffix(".tmp")
         temporary.write_text(dependencies)
-        temporary.replace(marker)
+        with self._project.write_lock:
+            temporary.replace(marker)
         logger.info(
             "Finished step '%s' in %.1fs. Output: %s", self._step_name, perf_counter() - started, self.output_path
         )
 
     def _snapshot(self) -> dict:
-        return self._config.model_dump(mode="json", exclude_computed_fields=True)
+        # Overwrite controls this invocation, not the data in the output.
+        return self._config.model_dump(mode="json", exclude={"overwrite"}, exclude_computed_fields=True)
+
+    def _read_snapshot(self) -> dict | None:
+        try:
+            with (self.configs_path / "step.yml").open() as f:
+                saved = yaml.safe_load(f)
+        except (FileNotFoundError, yaml.YAMLError, UnicodeDecodeError):
+            return None
+        return saved if isinstance(saved, dict) else None
+
+    def _snapshot_matches(self) -> bool:
+        saved = self._read_snapshot()
+        if saved is None:
+            return False
+        saved.pop("overwrite", None)  # Older snapshots included the invocation flag.
+        return saved == self._snapshot()
 
     def _write_snapshot(self) -> None:
         self.configs_path.mkdir(parents=True, exist_ok=True)
@@ -131,7 +184,8 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         metadata = dict(self._config.dataset.metadata)
         scope = self._scope
         if scope:
-            metadata["dataset_name"], metadata["dataset_version"] = scope
+            metadata.setdefault("dataset_name", scope[0])
+            metadata.setdefault("dataset_version", scope[1])
         self._dataset.write_metadata(metadata)
         self._dataset.write_codes()
 
@@ -158,9 +212,14 @@ class ReleaseStep[SCT: BaseStepConfig, CT: BaseConfig, RC: DatasetRelease](Confi
     def _scope(self) -> tuple[str, str]:
         return self.release.name, self.release.version
 
+    @property
+    def _overwrite(self) -> bool:
+        override = self.release.overwrite
+        return super()._overwrite if override is None else override
+
     def _snapshot(self) -> dict:
         snapshot = super()._snapshot()
-        snapshot["config"][self.release_field] = [self.release.model_dump(mode="json")]
+        snapshot["config"][self.release_field] = [self.release.model_dump(mode="json", exclude={"overwrite"})]
         return snapshot
 
     def _run(self) -> None:

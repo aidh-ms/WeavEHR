@@ -77,7 +77,6 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
         dataset, version = self.release.name, self.release.version
         logger.info("Processing concepts for dataset %s (version %s)", dataset, version)
         extraction = self._project.completed_dataset(self._config.config.extraction_step, dataset, version)
-        self._source_data = extraction.data_path
         codes = pl.read_parquet(extraction.metadata_path / "codes.parquet", columns=["code"], glob=False)
         depend_concepts = {}
         unmapped_count = 0
@@ -248,13 +247,17 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
             lf = lf.filter(pl.col(col_name).str.contains(regex))
         return lf
 
-    def event_paths(self, table: str, event: str | None) -> list[Path]:
+    def _source_data(self, release: tuple[str, str]) -> Path:
+        return self._project.dataset_path(self._config.config.extraction_step, *release) / "data"
+
+    def event_paths(self, table: str, event: str | None, *, release: tuple[str, str] | None = None) -> list[Path]:
         """Return the extracted event files that a pattern's ``table`` and ``event`` select.
 
+        Uses the specified release, or the current release when omitted.
         Without ``event``, every event file extracted for the table is selected.
         A named event's path is returned even if it was not extracted.
         """
-        table_path = self._source_data / table
+        table_path = self._source_data(release or self._scope) / table
         if event is None:
             return sorted(table_path.glob("*.parquet"))
         return [table_path / f"{event}.parquet"]
@@ -302,7 +305,9 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
             :meth:`build_event_input_frame`), or ``None`` when none of these files
             was extracted. Matching no rows gives an empty frame, not ``None``.
         """
-        paths = [path for path in self.event_paths(pattern.table, pattern.event) if path.exists()]
+        dataset = dataset.lower()
+        paths = self.event_paths(pattern.table, pattern.event, release=(dataset, version))
+        paths = [path for path in paths if path.exists()]
         if not paths:
             return None
         logger.debug("Reading events matching %r from %s", pattern.code, paths)
@@ -360,7 +365,7 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
             if routes["concept_identifier"].n_unique() < 2:
                 continue
 
-            relative_path = data_path.relative_to(self._source_data)
+            relative_path = data_path.relative_to(self._source_data((dataset, version)))
             output_dir = cache_dir / relative_path.parent / data_path.stem
 
             logger.debug(
@@ -433,7 +438,7 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
                 logger.warning(
                     "skipping mapping for concept %s: no event files found in %s",
                     concept.name,
-                    self._source_data / table,
+                    self._source_data((dataset, version)) / table,
                 )
                 continue
 

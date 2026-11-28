@@ -5,6 +5,7 @@ lifecycle, checks that the interrupted step left no completion marker, then re-r
 compares every dataset with a clean run.
 """
 
+import json
 import shutil
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -255,7 +256,7 @@ def test_interrupted_persistence_is_redone(
     load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
 
     def persisted(path: Path) -> dict[str, list[tuple]]:
-        workspace = path / "workspace" / "testdb" / "1.0" / "persistence"
+        workspace = path / "workspace" / "datasets" / "testdb" / "1.0" / "persistence"
         return {
             p.relative_to(workspace).as_posix(): pl.read_parquet(p).rows() for p in sorted(workspace.rglob("*.parquet"))
         }
@@ -276,8 +277,14 @@ def test_interrupted_persistence_is_redone(
     assert persisted(tmp_path / "project") == persisted(tmp_path / "reference")
 
 
+@pytest.mark.parametrize("step_overwrite", [False, True])
 def test_adding_retrying_and_replacing_one_release(
-    tmp_path: Path, extraction_config: Path, concept_config: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    extraction_config: Path,
+    concept_config: Path,
+    data_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    step_overwrite: bool,
 ) -> None:
     """After publishing v1, add v2, interrupt it, then change only v1 under custom step names."""
     configs = tmp_path / "config"
@@ -344,8 +351,10 @@ def test_adding_retrying_and_replacing_one_release(
     pooled = project.completed_dataset("Cohort")
     assert pl.read_parquet(pooled.metadata_path / "codes.parquet")["code"].to_list() == ["heart_rate//bpm"]
 
-    extract["overwrite"] = True
-    extract["config"]["data"] = extract["config"]["data"][:1]
+    extract["overwrite"] = step_overwrite
+    extract["config"]["data"][0]["overwrite"] = True
+    if step_overwrite:
+        extract["config"]["data"][1]["overwrite"] = False
     extraction_config.write_text(yaml.safe_dump(extract))
     vitals = data_dir / "vitals.csv"
     vitals.write_text(vitals.read_text().replace("220045,80,bpm", "220045,99,bpm"))
@@ -359,6 +368,28 @@ def test_adding_retrying_and_replacing_one_release(
     assert markers("2.0") == v2_markers
     shards = project.completed_dataset("Cohort").data_path
     assert sorted(pl.read_parquet(shards / "*.parquet")["numeric_value"].to_list()) == [82, 99]
+
+
+def test_changed_release_config_rebuilds_only_its_dependents(
+    tmp_path: Path, extraction_config: Path, concept_config: Path
+) -> None:
+    pipeline = Pipeline(tmp_path, extraction_config, concept_config)
+    config = yaml.safe_load(concept_config.read_text())
+    config["dataset"] = {"metadata": {"dataset_name": "Research cohort", "dataset_version": "2026"}}
+    concept_config.write_text(yaml.safe_dump(config))
+    pipeline.run(pipeline.project_path)
+    project = WeavEHRProject(pipeline.project_path)
+    extraction = project.completion_marker("extraction", "testdb", "1.0")
+    extracted_at = extraction.stat().st_mtime_ns
+    config["config"]["mapping_configs"][0]["extension_columns"] = {}
+    concept_config.write_text(yaml.safe_dump(config))
+    pipeline.load(project, "concept").run()
+    result = project.completed_dataset("concept", "testdb", "1.0")
+    metadata = json.loads((result.metadata_path / "dataset.json").read_text())
+    assert (metadata["dataset_name"], metadata["dataset_version"]) == ("Research cohort", "2026")
+    assert "stay_id" not in pl.read_parquet_schema(result.data_path / "heart_rate/1.0.0.parquet")
+    assert extraction.stat().st_mtime_ns == extracted_at
+    assert not project.completion_marker("sharding").exists()
 
 
 def test_concept_run_waits_for_concurrent_extraction_overwrite(

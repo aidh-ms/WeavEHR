@@ -64,6 +64,21 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         cfg = self.release
         return self._registry.filter(cfg.name, cfg.version, includes=cfg.includes, excludes=cfg.excludes)
 
+    def _validate_inputs(self) -> None:
+        if not self._tables:
+            # Earlier runs could publish a release with no selected table definitions or data.
+            if (
+                self.completion_marker.is_file()
+                and (self.configs_path / "step.yml").is_file()
+                and not (self.configs_path / "table").exists()
+                and not any(self.output_path.rglob("*.parquet"))
+            ):
+                self._project.invalidate_output(self._step_name, *self._scope)
+            raise ValueError(
+                f"No tables selected for {self.release.name}/{self.release.version}. "
+                "Check the dataset version and table filters."
+            )
+
     def setup_config(self) -> None:
         """Snapshot the resolved tables selected for this release."""
         self._project.require_writable()
@@ -74,11 +89,6 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         """Extract the selected tables from this release into its own workspace."""
         cfg = self.release
         tables = self._tables
-        if not tables:
-            logger.warning(
-                "No tables selected for %s/%s. Check the dataset version and table filters.", cfg.name, cfg.version
-            )
-            return
         logger.info("Extracting %s/%s (%d tables selected)", cfg.name, cfg.version, len(tables))
         for table in tables:
             logger.debug("Extracting table %s/%s/%s", cfg.name, cfg.version, table.name)

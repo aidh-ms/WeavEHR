@@ -32,11 +32,15 @@ config:
 
 ## Selecting input files
 
-Set `datasets` explicitly when several releases are available. The default allows one version per dataset name to avoid double-counting stays across releases. An empty event, concept or subject filter includes all matching rows. Set `overwrite: true` when changing filters on an existing export over the same releases, or give the export a new step name.
+An empty `datasets` list includes every source with a completed input. On a first run, each source must have one completed version, or you must select its version explicitly. For example, with `mimic-iv/3.1` and `eicu-crd/2.0` available, the default exports both.
+
+The export records those exact releases in `configs/step.yml`. If MIMIC-IV 2.2 is added later, an empty list or the bare name `mimic-iv` continues to use 3.1, including when rebuilding with `overwrite: true`. To switch versions, set `datasets: [mimic-iv/2.2, eicu-crd/2.0]`. An empty list also picks up newly added sources. If a new source already has multiple versions, the error lists the available releases so you can choose. A previously selected but now missing release must be restored or replaced explicitly.
+
+An empty event, concept or subject filter includes all matching rows. Changing the selection or filters rebuilds the export on the next run.
 
 | Key | Applies to | Entries |
 | --- | --- | --- |
-| `datasets` | both inputs | `name/version` (`mimic-iv/2.2`) or a dataset name with a single completed release |
+| `datasets` | both inputs | `name/version` (`mimic-iv/2.2`) or a dataset name whose version can be resolved as above |
 | `concepts` | concept input only | concept name (`heart_rate`), versioned identifier (`heart_rate.1.0.0` or `weavehr.config.concept.heart_rate.1.0.0`), or relative concept path |
 | `events` | extraction input only | `<dataset>/<table>` (every event of the table) or `<dataset>/<table>/<event>` |
 | `exclude_events` | extraction input only | same form as `events`; applied after `events` |
@@ -48,7 +52,7 @@ With a bare name or relative concept path, sharding includes all matching concep
 A dot in the concept name requires an explicit version, e.g. `score.v2.1.0.0` for version `1.0.0` of `score.v2`.
 Dots in a parent directory are allowed in an unversioned path such as `custom.v2/heart_rate`.
 
-`events` and `exclude_events` entries name the dataset and the table because event names are not unique: the same name can occur in several tables of one dataset and in several datasets. They contain no version (choose versions with `datasets`) and no wildcards, and they are **case-sensitive** (they are compared with the event file names). Every entry must match at least one file left by the `datasets` filter; an entry that matches nothing fails and lists the names that do exist, because a mistyped exclusion would otherwise silently keep an event and a mistyped inclusion would silently drop one.
+`events` and `exclude_events` entries name the dataset and the table because event names are not unique: the same name can occur in several tables of one dataset and in several datasets. They contain no version (choose versions with `datasets`) and no wildcards, and their table and event names are **case-sensitive** (they are compared with the event file names). Every entry must match at least one file left by the `datasets` filter; an entry that matches nothing fails and lists the names that do exist, because a mistyped exclusion would otherwise silently keep an event and a mistyped inclusion would silently drop one.
 
 ```yaml
 config:

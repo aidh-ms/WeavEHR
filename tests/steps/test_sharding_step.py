@@ -106,7 +106,7 @@ def test_sharding_keeps_same_subject_id_from_different_datasets_separate(tmp_pat
             "db_a/1.0/heart_rate/1.0.0.parquet": event_frame([1], "heart_rate//bpm"),
             "db_b/2.0/heart_rate/1.0.0.parquet": event_frame([1], "heart_rate//bpm"),
         },
-        {"concept_step": "Concept", "datasets": ["db_a", "db_b"], "subjects_per_shard": 1},
+        {"concept_step": "Concept", "subjects_per_shard": 1},
     )
     output_files = sorted((output / "data").glob("*.parquet"))
 
@@ -208,11 +208,13 @@ def event_frame(
     )
 
 
-def write_step_config(tmp_path: Path, config: dict[str, Any]) -> Path:
+def write_step_config(tmp_path: Path, config: dict[str, Any], *, overwrite: bool = True) -> Path:
     """Write a sharding step config named Sharding with the given ``config`` section."""
     config_file = tmp_path / "sharding.yml"
     config_file.write_text(
-        yaml.safe_dump({"name": "Sharding", "version": "1.0.0", "overwrite": True, "config": config}, sort_keys=False)
+        yaml.safe_dump(
+            {"name": "Sharding", "version": "1.0.0", "overwrite": overwrite, "config": config}, sort_keys=False
+        )
     )
     return config_file
 
@@ -322,15 +324,12 @@ def test_sharding_extraction_input_requires_completion_marker(tmp_path: Path, wr
 @pytest.mark.parametrize(
     ("relative_path", "message"),
     [
-        ("db/1.0/t/A.tmp.parquet", r"unfinished extraction file t/A.tmp.parquet"),
         ("db/1.0/t/extra/A.parquet", r"is not an extraction output: unexpected file t/extra/A.parquet"),
         ("db/1.0/A.parquet", r"is not an extraction output: unexpected file A.parquet"),
     ],
-    ids=["tmp", "too-deep", "too-shallow"],
+    ids=["too-deep", "too-shallow"],
 )
-def test_sharding_extraction_input_rejects_tmp_and_unexpected_files(
-    tmp_path: Path, relative_path: str, message: str
-) -> None:
+def test_sharding_extraction_input_rejects_unexpected_files(tmp_path: Path, relative_path: str, message: str) -> None:
     """Files that a completed extraction never leaves stop the step before anything is written."""
     files = {"db/1.0/t/B.parquet": event_frame([1], "B"), relative_path: event_frame([2], "A")}
     with pytest.raises(ValueError, match=message):
@@ -755,20 +754,78 @@ def test_sharding_writes_fixed_row_groups_and_byte_identical_files(
 @pytest.mark.parametrize("selectors", [["db", "nope/1.0"], ["db/9.9"]])
 def test_unknown_release_fails(tmp_path: Path, selectors: list[str]) -> None:
     """A missing member of a requested pool must not silently drop out."""
-    with pytest.raises(FileNotFoundError, match="has no completed output"):
+    with pytest.raises(FileNotFoundError, match=r"has no completed output.*db/1\.0"):
         shard_extraction(tmp_path, {"db/1.0/t/A.parquet": event_frame([1], "A")}, datasets=selectors)
     assert_nothing_written(tmp_path)
 
 
 @pytest.mark.parametrize("selectors", [[], ["db"], ["db/1.0", "db/2.0"]])
 def test_pool_requires_one_release_per_source(tmp_path: Path, selectors: list[str]) -> None:
-    with pytest.raises(ValueError, match="select|Select"):
+    with pytest.raises(ValueError, match=r"Select.*db/1\.0, db/2\.0"):
         shard_extraction(
             tmp_path,
             {"db/1.0/t/A.parquet": event_frame([1], "A"), "db/2.0/t/B.parquet": event_frame([1], "B")},
             datasets=selectors,
         )
     assert_nothing_written(tmp_path)
+
+
+@pytest.mark.parametrize("selectors", [[], ["Db"]])
+def test_short_selectors_keep_versions_and_discover_new_sources(tmp_path: Path, selectors: list[str]) -> None:
+    config = {"extraction_step": "Extraction", "datasets": selectors}
+    output = shard_input(tmp_path, {"db/1.0/t/A.parquet": event_frame([1], "old")}, config)
+    project = WeavEHRProject(tmp_path / "project")
+    step = ShardingStep.load(project, write_step_config(tmp_path, config, overwrite=False))
+    marker = step.completion_marker
+    initial = marker.stat().st_mtime_ns
+
+    def add_release(name: str, version: str) -> None:
+        release = project.add_dataset("Extraction", name, version)
+        (release.data_path / "t").mkdir()
+        event_frame([2], name + version).write_parquet(release.data_path / "t" / "A.parquet")
+        (release.path / ".complete").touch()
+
+    add_release("db", "2.0")
+    step.run()
+    assert marker.stat().st_mtime_ns == initial
+    add_release("other", "1.0")
+    step.run()
+    expected = ["db/1.0"] if selectors else ["db/1.0", "other/1.0"]
+    assert ShardingStepConfig.load(output / "configs" / "step.yml").config.datasets == expected
+    assert (marker.stat().st_mtime_ns == initial) == bool(selectors)
+
+    ShardingStep.load(project, write_step_config(tmp_path, config, overwrite=True)).run()
+    assert "old" in pl.read_parquet(output / "metadata" / "codes.parquet")["code"]
+    project.add_dataset("extraction", "db", "1.0", overwrite=True)
+    assert not marker.exists()
+    with pytest.raises(FileNotFoundError, match=r"Available releases: db/2\.0"):
+        step.run()
+    ShardingStep.load(project, write_step_config(tmp_path, {**config, "datasets": ["DB/2.0"]}, overwrite=False)).run()
+    assert pl.read_parquet(output / "metadata" / "codes.parquet")["code"].to_list() == ["db2.0"]
+
+
+def test_inspecting_input_markers_keeps_in_flight_selection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = {"extraction_step": "Extraction"}
+    output = shard_input(tmp_path, {"db/1.0/t/A.parquet": event_frame([1], "a")}, config)
+    project = WeavEHRProject(tmp_path / "project")
+    step = ShardingStep.load(project, write_step_config(tmp_path, config))
+    first = project.completion_marker("extraction", "db", "1.0")
+    second = project.completion_marker("extraction", "other", "2.0")
+    extract = step.extract
+
+    def add_source_after_resolving_inputs() -> None:
+        dataset = project.add_dataset("extraction", "other", "2.0")
+        (dataset.data_path / "t").mkdir()
+        event_frame([1], "b").write_parquet(dataset.data_path / "t/B.parquet")
+        second.touch()
+        assert step.input_markers == [first]
+        extract()
+
+    monkeypatch.setattr(step, "extract", add_source_after_resolving_inputs)
+    step.run()
+    assert pl.read_parquet(output / "metadata/codes.parquet")["code"].to_list() == ["a"]
+    assert step.completion_marker.read_text().splitlines() == [first.relative_to(project.path).as_posix()]
+    assert step.input_markers == [first, second]
 
 
 def test_release_paths_are_literal_for_sharding_and_vocabulary(tmp_path: Path) -> None:

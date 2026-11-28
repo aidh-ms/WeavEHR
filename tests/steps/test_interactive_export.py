@@ -16,13 +16,14 @@ def test_scan_events_from_a_completed_pipeline(tmp_path: Path, extraction_config
     load_extracation_config(config / "testdb" / "1.0" / "tables")
     load_concept_config(config / "concepts", [config / "testdb" / "1.0" / "mappings"])
     project = WeavEHRProject(tmp_path / "project")
+    extraction_config.write_text(extraction_config.read_text().replace("name: testdb", "name: TestDB"))
     ExtractionStep.load(project, extraction_config).run()
     read_only_step = ExtractionStep.load(WeavEHRProject(project.path, read_only=True), extraction_config)
     with pytest.raises(PermissionError, match="read-only"):
         read_only_step.run()
     with pytest.raises(PermissionError, match="read-only"):
         read_only_step.setup_config()
-    raw = scan_events(project, events="CHART", dataset="testdb")
+    raw = scan_events(project, events="TestDB/vitals/CHART", dataset="TestDB")
     # Repeating a qualifying subject in the cohort must preserve the underlying event count.
     cohort = raw.filter(pl.col("text_value") == "eighty").select("dataset", "version", "subject_id")
     cohort = pl.concat([cohort, cohort])

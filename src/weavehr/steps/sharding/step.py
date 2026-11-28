@@ -25,10 +25,12 @@ order are the same as when keying by ``(dataset, subject_id)``.
 """
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Generator, Iterable, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 import polars as pl
+from pydantic import ValidationError
 
 from weavehr.logging import get_logger
 from weavehr.steps.base.step import ConfigurableBaseStep
@@ -94,6 +96,8 @@ Polars version, which the files record as their writer).
 class ShardingStep(ConfigurableBaseStep[ShardingStepConfig, ShardingConfig]):
     """Create subject-oriented long-format shards from concept or extraction Parquet files."""
 
+    _run_releases: dict[tuple[str, str], str] | None = None
+
     @classmethod
     def load(cls, project: WeavEHRProject, config_path: Path) -> "ShardingStep":
         """Load a sharding step from a YAML configuration file."""
@@ -107,32 +111,60 @@ class ShardingStep(ConfigurableBaseStep[ShardingStepConfig, ShardingConfig]):
         assert step is not None
         return step
 
-    def _selected_releases(self) -> dict[tuple[str, str], str]:
-        """Map completed input releases to their distinct provenance labels in the shards."""
-        available = self._project.completed_releases(self._input_step)
-        if not available:
-            raise FileNotFoundError(f"Step '{self._input_step}' has no completed output")
-        selectors = self._config.config.datasets
-        if not selectors:
-            if len(available) > 1:
-                raise ValueError("Multiple completed releases are available; select the releases to pool in 'datasets'")
-            return {release: release[0] for release in available}
+    def _previous_releases(self) -> list[tuple[str, str]]:
+        """Use the export's recorded releases to resolve short selectors on a later run."""
+        snapshot = self._read_snapshot()
+        if snapshot is None:
+            return []
+        try:
+            saved = ShardingStepConfig.model_validate(snapshot).config
+        except ValidationError:
+            return []
+        source = saved.concept_step if self._config.config.concept_step is not None else saved.extraction_step
+        if source is None or source.lower() != self._input_step.lower():
+            return []
+        return [split_dataset(selector) for selector in saved.datasets if "/" in selector]
 
+    def _selected_releases(self) -> dict[tuple[str, str], str]:
+        """Keep the input releases fixed from lock acquisition to publication."""
+        if self._run_releases is not None:
+            return self._run_releases
+        available = self._project.completed_releases(self._input_step)
+        previous = self._previous_releases()
+        selectors = self._config.config.datasets or sorted({name for name, _ in available + previous})
+        if not selectors:
+            raise FileNotFoundError(f"Step '{self._input_step}' has no completed output")
+        choices = ", ".join("/".join(release) for release in available) or "(none)"
         selected: set[tuple[str, str]] = set()
         for selector in selectors:
             name, version = split_dataset(selector)
-            matches = [v for d, v in available if d == name and (not version or v == version)]
-            if not matches:
-                raise FileNotFoundError(f"Step '{self._input_step}' has no completed output for '{selector}'")
-            if len(matches) > 1:
-                raise ValueError(f"Select one version of '{name}' in 'datasets' using '{name}/<version>'")
-            selected.add((name, matches[0]))
+            if not version:
+                # A second release must never silently change the subjects in an existing export.
+                versions = [v for d, v in previous if d == name] or [v for d, v in available if d == name]
+                if not versions:
+                    raise FileNotFoundError(
+                        f"Step '{self._input_step}' has no completed output for '{selector}'. Available releases: {choices}"
+                    )
+                if len(versions) != 1:
+                    raise ValueError(
+                        f"Multiple completed releases for '{name}'. Select one version in 'datasets'. "
+                        f"Available releases: {choices}"
+                    )
+                version = versions[0]
+            selected.add((name, version))
         counts = Counter(name for name, _ in selected)
         for name, count in counts.items():
             if count == 1:
                 continue
             if not self._config.config.allow_multiple_versions:
-                raise ValueError(f"Select one version of '{name}' or explicitly set 'allow_multiple_versions: true'")
+                raise ValueError(
+                    f"Select one version of '{name}' or explicitly set 'allow_multiple_versions: true'. "
+                    f"Available releases: {choices}"
+                )
+            if any(split_dataset(selector) == (name, "") for selector in selectors):
+                raise ValueError(
+                    f"List each version of '{name}' explicitly in 'datasets'. Available releases: {choices}"
+                )
             if any(name in group.datasets for group in self._config.config.subject_groups):
                 raise ValueError(f"Multiple releases of '{name}' cannot belong to a subject group")
         return {release: "/".join(release) if counts[release[0]] > 1 else release[0] for release in sorted(selected)}
@@ -142,12 +174,18 @@ class ShardingStep(ConfigurableBaseStep[ShardingStepConfig, ShardingConfig]):
         snapshot["config"]["datasets"] = ["/".join(release) for release in self._selected_releases()]
         return snapshot
 
+    @contextmanager
+    def _select_inputs(self) -> Generator[list[Path]]:
+        self._run_releases = self._selected_releases()
+        try:
+            yield self.input_markers
+        finally:
+            self._run_releases = None
+
     @property
     def input_markers(self) -> list[Path]:
-        return [
-            self._project.completion_marker(self._input_step, name, version)
-            for name, version in self._selected_releases()
-        ]
+        releases = self._selected_releases()
+        return [self._project.completion_marker(self._input_step, name, version) for name, version in releases]
 
     def extract(self) -> None:
         """Build subject-oriented shard files from the selected input files.

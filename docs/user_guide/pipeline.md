@@ -8,9 +8,10 @@ WeavEHR organises all processing as a sequence of **steps** that run inside a **
 
 ```
 <project>/
-├── datasets/<dataset>/<version>/<step>/    # completed release outputs and their config snapshots
-├── workspace/<dataset>/<version>/<step>/   # working files
-└── exports/<sharding step>/                # selected releases combined into MEDS shards
+├── datasets/<dataset>/<version>/<step>/             # completed release outputs and their config snapshots
+├── workspace/datasets/<dataset>/<version>/<step>/   # release working files
+├── workspace/exports/<sharding step>/               # export working files
+└── exports/<sharding step>/                         # selected releases combined into MEDS shards
 ```
 
 ```python
@@ -21,7 +22,9 @@ with WeavEHRProject(Path("output/project")) as project:
     ...
 ```
 
-Passing `overwrite=True` removes and recreates the whole project directory; the default is to reuse what is there.
+Opening an existing project reuses its data by default. Passing `overwrite=True` to
+`WeavEHRProject` removes and recreates the entire directory, including its locks.
+Use this option only when all jobs using the project have stopped.
 
 ## Steps
 
@@ -47,24 +50,50 @@ See the [export guide](export.md) for both options. An interactive query reads t
 
 ### Adding, retrying and rebuilding releases
 
-Extraction processes each release in `config.data`. Concepts process each release in
-`config.mapping_configs`, using its completed extraction. Both steps write data, a config
+Dataset names in step YAMLs and selectors are case-insensitive and use lowercase on disk.
+Use the release's version spelling in paths and selectors. Extraction processes each release in `config.data`. Concepts
+process each release in `config.mapping_configs`, using its completed extraction. Both steps write data, a config
 snapshot (`configs/`), MEDS metadata and a `.complete` marker under that release's step
 directory. The concept definitions remain shared in the configuration registry. `configs/step.yml` records the step configuration for that output.
 
 For example, after processing MIMIC-IV 3.1 and eICU, add MIMIC-IV 2.2 to both YAMLs and
 rerun the pipeline. With the default `overwrite: false`, only 2.2 runs. If it fails,
 rerunning clears its partial output and retries it. A completed release keeps its data
-and the snapshot that describes it. A project-wide writer lock serialises each release or export write across processes.
+and the snapshot that describes it.
 
-To rebuild a specific release, select it in the step YAML and set `overwrite: true`.
+To rebuild one release, set `overwrite: true` on its entry in `config.data` or
+`config.mapping_configs`. Keep the full release list in the YAML. Each entry inherits
+the step's `overwrite` setting unless it sets its own `true` or `false`.
+
+```yaml
+config:
+  data:
+    - {name: mimic-iv, version: "3.1", path: /data/mimic/3.1}
+    - {name: mimic-iv, version: "2.2", path: /data/mimic/2.2, overwrite: true}
+```
+
+A change to an output's step settings, such as its extension columns, triggers a rebuild
+on the next run. Changes to raw files or to registered table and concept definitions
+still require `overwrite: true`.
 Re-extracting a release invalidates its dependent concept output. Run the concept step
 again before reading those concepts. For a pooled output, rerun the sharding step
 after rebuilding its inputs.
 
 Persistence also tracks completion per release. Its selected raw columns stay in
-`workspace/<dataset>/<version>/persistence/`. A sharding export writes its config snapshot,
+`workspace/datasets/<dataset>/<version>/persistence/`. A sharding export writes its config snapshot,
 completion marker, data and vocabulary together under `exports/<step>/`.
+
+### Running jobs on a cluster
+
+Separate jobs can build different releases concurrently. Work on the same release waits,
+as does an export using a release being rebuilt. Jobs log lock contention at `INFO`.
+The default maximum wait for a lock is one hour. Set `lock_timeout` in seconds when
+opening the project, for example `WeavEHRProject(path, lock_timeout=7200)`.
+
+On Lustre, every client writing to the same project must mount the filesystem with
+cluster-wide `flock` support. The `localflock` setting coordinates jobs on one node
+only, and `noflock` disables these locks. Confirm the mount settings with your cluster
+administrator before scheduling writers across nodes. [Lustre Operations Manual, “Client Mount Options”](https://doc.lustre.org/lustre_manual.pdf)
 
 ### Existing projects and direct Parquet readers
 
@@ -91,7 +120,9 @@ required step and select a release in adapter tests and demo comparisons as well
 
 ### Common step configuration
 
-All step YAML files share this structure:
+All step YAML files share this structure. Release outputs default `dataset_name` and
+`dataset_version` to the source name and version. Values set in `dataset.metadata`
+take precedence in the MEDS metadata. Paths and release selectors still identify the source.
 
 ```yaml
 name: Extraction          # step name; lowercased, it names the output directories
@@ -164,8 +195,8 @@ set_log_level("DEBUG")  # change verbosity later
 
 For each dataset, `INFO` reports how many tables were selected for extraction, how many source
 files were selected for persistence, and how many concepts are mapped or unmapped. Mapping counts describe configuration
-coverage. Individual unmapped concept names appear at `DEBUG`. Missing source files
-and extraction selections matching zero tables produce warnings.
+coverage. Individual unmapped concept names appear at `DEBUG`. A missing source file produces a warning.
+A release or table filter that selects no table configurations raises an error.
 
 Each completed step reports its elapsed time and output directory. A reused step reports
 its existing output. Set `overwrite: true` in the step configuration to rerun it.

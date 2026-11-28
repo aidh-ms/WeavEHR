@@ -20,7 +20,7 @@ def split_dataset(selector: str) -> tuple[str, str]:
     name, separator, version = selector.partition("/")
     if not name or (separator and not version) or "/" in version:
         raise ValueError("Expected dataset or dataset/version")
-    return name, version
+    return name.lower(), version
 
 
 class InputFile(BaseModel, frozen=True):
@@ -63,7 +63,10 @@ class InputFile(BaseModel, frozen=True):
         """Match a dataset/table, dataset/table/event, or dataset-scoped event name."""
         if self.event is None:
             return False
-        return selector in (self.event, f"{self.dataset}/{self.table}", self.selector)
+        dataset, separator, rest = selector.partition("/")
+        if not separator:
+            return selector == self.event
+        return dataset.lower() == self.dataset and rest in (self.table, f"{self.table}/{self.event}")
 
 
 def is_concept_identifier(selector: str) -> bool:
@@ -100,10 +103,6 @@ def extraction_input_files(data_path: Path, dataset: str, version: str) -> list[
     files = []
     for path in sorted(data_path.rglob("*.parquet")):
         relative = path.relative_to(data_path)
-        if path.name.endswith(".tmp.parquet"):
-            raise ValueError(
-                f"{dataset}/{version} contains an unfinished extraction file {relative}; re-run extraction"
-            )
         if len(relative.parts) != 2:
             raise ValueError(
                 f"{data_path} is not an extraction output: unexpected file {relative} (expected <table>/<event>.parquet)"

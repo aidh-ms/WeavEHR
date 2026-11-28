@@ -68,10 +68,19 @@ class TestWeavEHRProject:
         workspace = project.add_workspace_dir("extraction", "aumc", "1.5.0")
         dataset = project.add_dataset("extraction", "aumc", "1.5.0")
 
-        assert workspace.path == project.workspace_path / "aumc/1.5.0/extraction"
+        assert workspace.path == project.workspace_path / "datasets/aumc/1.5.0/extraction"
         assert dataset.path == project.datasets_path / "aumc/1.5.0/extraction"
         assert workspace.path.is_dir() and dataset.data_path.is_dir() and dataset.metadata_path.is_dir()
         assert project.dataset_path("aumc") == project.exports_path / "aumc"
+
+    def test_export_workspace_is_separate_from_release_work(self, tmp_path: Path) -> None:
+        project = WeavEHRProject(tmp_path)
+        release = project.add_workspace_dir("extract", "exports", "pooled")
+        exported = project.add_workspace_dir("pooled", overwrite=True)
+
+        assert release.path.is_dir()
+        assert exported.path == project.workspace_path / "exports/pooled"
+        assert not project.dataset_path("pooled").exists()
 
     def test_rediscovers_completed_releases_on_reopen(self, tmp_path: Path) -> None:
         first = WeavEHRProject(tmp_path)

@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from weavehr import ExtractionStep, WeavEHRProject, dataset_config_registry
+from weavehr import ExtractionStep, PersistenceStep, WeavEHRProject, dataset_config_registry, scan_events
 from weavehr.steps.extraction.config.table import BaseTableConfig
 from tests.steps.conftest import load_extracation_config
 
@@ -88,7 +88,7 @@ class TestExtractionStep:
             "measurements/WEIGHT.parquet",
             "vitals/CHART.parquet",
         ]
-        assert not list((project.workspace_path / "testdb" / "1.0" / "extraction").rglob("*.parquet"))
+        assert not list((project.workspace_dir_path("extraction", "testdb", "1.0")).rglob("*.parquet"))
 
     @pytest.mark.parametrize(
         ("include_event_name", "expected_codes"),
@@ -256,7 +256,7 @@ class TestExtractionStep:
         project = run_extraction(tmp_path, extraction_config)
         output = project.dataset_path("extraction", "testdb", "1.0") / "data" / "vitals" / "CHART.parquet"
         first_mtime = output.stat().st_mtime_ns
-        shutil.rmtree(project.workspace_path / "testdb" / "1.0" / "extraction")
+        shutil.rmtree(project.workspace_dir_path("extraction", "testdb", "1.0"))
 
         load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
         ExtractionStep.load(project, extraction_config).run()
@@ -279,7 +279,7 @@ class TestExtractionStep:
             step.run()
         assert not any(msg.startswith("Finished step") for msg in caplog.messages)
         marker = project.dataset_path("extraction", "testdb", "1.0") / ".complete"
-        assert (project.workspace_path / "testdb" / "1.0" / "extraction").exists()
+        assert (project.workspace_dir_path("extraction", "testdb", "1.0")).exists()
         assert (project.dataset_path("extraction", "testdb", "1.0")).exists()
         assert not marker.exists()
 
@@ -302,32 +302,47 @@ class TestExtractionStep:
         dataset_output = project.dataset_path("extraction", "testdb", "1.0") / "data" / "vitals" / "CHART.parquet"
         assert pl.read_parquet(dataset_output).height == 4
 
-    def test_no_matching_tables_warns_and_skips(
-        self, tmp_path: Path, table_config_dir: Path, caplog: pytest.LogCaptureFixture
+    @pytest.mark.parametrize("step_type", [ExtractionStep, PersistenceStep])
+    def test_unknown_release_is_not_published(
+        self, tmp_path: Path, extraction_config: Path, step_type: type[ExtractionStep]
     ) -> None:
-        config_file = tmp_path / "extraction.yml"
-        config_file.write_text(
-            f"""\
-name: Extraction
-version: 1.0.0
-
-config:
-  data:
-    - name: test
-      path: {table_config_dir}
-      version: "1.0"
-"""
-        )
-
+        extraction_config.write_text(extraction_config.read_text().replace('version: "1.0"', 'version: "1.O"'))
         project = WeavEHRProject(tmp_path / "project")
         load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
-        ExtractionStep.load(project, config_file).run()  # must not raise
+        step = step_type.load(project, extraction_config)
+        with pytest.raises(ValueError, match=r"No tables selected for testdb/1\.O"):
+            step.run()
+        assert not step.completion_marker.exists()
 
-        assert any(
-            r.levelno == logging.WARNING and "No tables selected for test/1.0" in r.getMessage() for r in caplog.records
-        )
-        data_path = project.dataset_path("extraction", "test", "1.0") / "data"
-        assert data_path.is_dir() and not list(data_path.rglob("*.parquet"))
+    def test_retry_withdraws_previously_published_empty_release(self, tmp_path: Path, extraction_config: Path) -> None:
+        project = run_extraction(tmp_path, extraction_config)
+        extraction_config.write_text(extraction_config.read_text().replace('version: "1.0"', 'version: "1.O"'))
+        bogus = project.add_dataset("extraction", "testdb", "1.O").path
+        (bogus / "configs").mkdir()
+        shutil.copyfile(extraction_config, bogus / "configs/step.yml")
+        marker = bogus / ".complete"
+        marker.touch()
+        export_marker = project.add_dataset("pool").path / ".complete"
+        export_marker.write_text(marker.relative_to(project.path).as_posix() + "\n")
+        with pytest.raises(ValueError, match="Specify dataset"):
+            scan_events(project, events="CHART", dataset="testdb")
+
+        with pytest.raises(ValueError, match="No tables selected"):
+            ExtractionStep.load(project, extraction_config).run()
+        assert not marker.exists() and not export_marker.exists()
+        assert scan_events(project, events="CHART", dataset="testdb").collect().height == 4
+
+    def test_unmatched_table_filter_preserves_completed_output(self, tmp_path: Path, extraction_config: Path) -> None:
+        project = run_extraction(tmp_path, extraction_config)
+        output = project.completed_dataset("extraction", "testdb", "1.0")
+        marker = project.completion_marker("extraction", "testdb", "1.0")
+        published_at = marker.stat().st_mtime_ns
+        with extraction_config.open("a") as f:
+            f.write('      includes: ["nonexistent"]\n')
+        with pytest.raises(ValueError, match="No tables selected for testdb/1.0"):
+            ExtractionStep.load(project, extraction_config).run()
+        assert marker.stat().st_mtime_ns == published_at
+        assert (output.data_path / "vitals/CHART.parquet").exists()
 
     def test_schema_error_identifies_the_table(self, tmp_path: Path, data_dir: Path, extraction_config: Path) -> None:
         source = data_dir / "measurements.csv"
