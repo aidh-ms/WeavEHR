@@ -125,6 +125,7 @@ class PersistenceStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
 
         pl.scan_csv(
             source_file,
+            glob=False,
             schema_overrides=dtypes,
             infer_schema=False,
             low_memory=True,

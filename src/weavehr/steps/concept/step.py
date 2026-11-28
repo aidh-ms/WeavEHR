@@ -200,7 +200,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
         if not parts:
             return
 
-        pl.concat([pl.scan_parquet(part) for part in parts], how="diagonal").sink_parquet(output_file)
+        pl.concat([pl.scan_parquet(part, glob=False) for part in parts], how="diagonal").sink_parquet(output_file)
 
         for part in parts:
             part.unlink()
@@ -245,7 +245,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
         if not codes_path.exists():
             logger.warning("skipping concept step: extraction codes.parquet not found")
             return pl.DataFrame()
-        return pl.read_parquet(codes_path)
+        return pl.read_parquet(codes_path, glob=False)
 
     @staticmethod
     def _code_matches(event_name: str, regex: str) -> pl.Expr:
@@ -343,7 +343,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
         return pl.concat(
             [
                 self.build_event_input_frame(
-                    pl.scan_parquet(path), pattern, dataset=dataset, version=version, event_name=path.stem
+                    pl.scan_parquet(path, glob=False), pattern, dataset=dataset, version=version, event_name=path.stem
                 )
                 for path in paths
             ],
@@ -466,7 +466,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             output_dir.mkdir(parents=True, exist_ok=True)
 
             (
-                pl.scan_parquet(data_path)
+                pl.scan_parquet(data_path, glob=False)
                 .join(
                     routes.lazy(),
                     left_on="code",
@@ -570,7 +570,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                             routed,
                         )
 
-                lf = self.match_pattern(pl.scan_parquet(source_path), mapping.pattern, event_name)
+                lf = self.match_pattern(pl.scan_parquet(source_path, glob=False), mapping.pattern, event_name)
 
                 lf = self.build_mapping_frame(
                     lf,
@@ -605,7 +605,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                 concept.identifier,
                 output_file,
             )
-            pl.concat([pl.scan_parquet(file) for file in files], how="diagonal").sink_parquet(output_file)
+            pl.concat([pl.scan_parquet(file, glob=False) for file in files], how="diagonal").sink_parquet(output_file)
 
         logger.debug(
             "Cleaning up temporary concept files for %s in %s",
@@ -819,7 +819,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                 table.concept,
                 file_path,
             )
-            return pl.scan_parquet(file_path, low_memory=True)
+            return pl.scan_parquet(file_path, glob=False, low_memory=True)
 
         try:
             lf = self.build_derived_frame(concept, dataset_concept, _scan)

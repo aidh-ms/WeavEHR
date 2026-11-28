@@ -135,7 +135,7 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
                     event_name,
                 )
 
-                frames = [pl.scan_parquet(output_file), *frames]
+                frames = [pl.scan_parquet(output_file, glob=False), *frames]
                 sink_file = output_data_path / f"{event_name}.tmp.parquet"
                 replacements.append((sink_file, output_file))
             else:
@@ -378,7 +378,7 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
                 scanner = arrow_dataset.scanner(columns=columns)
                 lf = pl.scan_pyarrow_dataset(_ArrowScannerAdapter(scanner))
             else:
-                lf = pl.scan_parquet(source)
+                lf = pl.scan_parquet(source, glob=False)
                 lf = lf.select(required_columns)
 
             # Parquet carries its own schema, so cast the non-temporal columns to
@@ -390,6 +390,7 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
         else:
             lf = pl.scan_csv(
                 source,
+                glob=False,
                 schema_overrides=table.dtypes,
                 infer_schema=False,
                 low_memory=True,

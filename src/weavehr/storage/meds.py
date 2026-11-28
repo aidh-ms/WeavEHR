@@ -114,7 +114,7 @@ class MEDSDataset(FileStorage):
 
         dfs = []
         for file_path in self.data_path.rglob("*.parquet"):
-            _df = pl.scan_parquet(file_path).select(pl.col("code")).unique().collect(engine="streaming")
+            _df = pl.scan_parquet(file_path, glob=False).select(pl.col("code")).unique().collect(engine="streaming")
             dfs.append(_df)
 
         codes_df = pl.DataFrame(

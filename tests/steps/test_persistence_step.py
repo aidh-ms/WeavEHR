@@ -47,6 +47,17 @@ class TestPersistenceStep:
 
         assert "While persisting testdb/1.0/measurements" in error.value.__notes__
 
+    def test_reads_literal_source_directory(self, tmp_path: Path, data_dir: Path, extraction_config: Path) -> None:
+        raw = data_dir.rename(data_dir.with_name("release[1]"))
+        decoy = shutil.copytree(raw, data_dir.with_name("release1"))
+        measurements = decoy / "measurements.csv"
+        measurements.write_text(measurements.read_text().replace(",80,2.0", ",99,2.0"))
+        extraction_config.write_text(extraction_config.read_text().replace(str(data_dir), str(raw)))
+
+        project = run_persistence(tmp_path, extraction_config)
+        output = project.workspace_path / "persistence" / "testdb" / "1.0" / "measurements.parquet"
+        assert pl.read_parquet(output)["weight_kg"].to_list() == [80.0, 60.0]
+
     def test_rerun_is_skipped_while_workspace_exists(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_persistence(tmp_path, extraction_config)
         output = project.workspace_path / "persistence" / "testdb" / "1.0" / "vitals.parquet"

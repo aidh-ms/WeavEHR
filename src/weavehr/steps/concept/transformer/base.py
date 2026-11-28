@@ -222,7 +222,7 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
             )
             return None
 
-        return concept.name, pl.scan_parquet(concept_path)
+        return concept.name, pl.scan_parquet(concept_path, glob=False)
 
     def _read_events(self, name: str, pattern: MappingPatternConfig) -> pl.LazyFrame | None:
         """Read one of the mapping's ``events`` inputs from the extraction output.

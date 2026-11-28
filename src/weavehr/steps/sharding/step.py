@@ -288,7 +288,7 @@ class ShardingStep(ConfigurableBaseStep[ShardingStepConfig, ShardingConfig]):
             One row per subject key with its shard index
         """
         lfs = [
-            pl.scan_parquet(file_path).select(
+            pl.scan_parquet(file_path, glob=False).select(
                 self._namespace_column(dataset, namespaces),
                 pl.lit(dataset, dtype=pl.String).alias(DATASET_COLUMN),
                 pl.col("subject_id").cast(pl.Int64),

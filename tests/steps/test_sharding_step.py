@@ -466,6 +466,20 @@ def test_sharding_extraction_input_rejects_tmp_and_unexpected_files(
     assert_nothing_written(tmp_path)
 
 
+def test_release_paths_are_literal_for_sharding_and_vocabulary(tmp_path: Path) -> None:
+    output = shard_extraction(
+        tmp_path,
+        {"db/v[1]/t/A.parquet": event_frame([17], "selected"), "db/v1/t/A.parquet": event_frame([23], "other")},
+        datasets=["db/v[1]"],
+    )
+    (shard,) = read_shards(output)
+    assert shard.select("subject_id", "code").rows() == [(17, "selected")]
+    project = WeavEHRProject(tmp_path / "project")
+    source = project.add_dataset("extraction")
+    source.write_codes()
+    assert set(pl.read_parquet(source.metadata_path / "codes.parquet", glob=False)["code"]) == {"selected", "other"}
+
+
 def test_sharding_extraction_input_filters_dataset_version(tmp_path: Path) -> None:
     """A dataset/version entry selects only that version's extraction files."""
     sharding_path = shard_extraction(

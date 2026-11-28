@@ -13,6 +13,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from weavehr import ExtractionStep, WeavEHRProject, dataset_config_registry
+from weavehr.steps.extraction.config.table import BaseTableConfig
 from tests.steps.conftest import load_extracation_config
 
 
@@ -45,6 +46,24 @@ def run_extraction(
 
 
 class TestExtractionStep:
+    @pytest.mark.parametrize("extension", ["csv", "parquet"])
+    @pytest.mark.parametrize("filename", ["part-0", "part-*"])
+    def test_globs_apply_only_to_configured_table_path(self, tmp_path: Path, extension: str, filename: str) -> None:
+        source = tmp_path / "release[1]"
+        for directory, value in [(source, 10), (tmp_path / "release1", 99)]:
+            directory.mkdir()
+            frame = pl.DataFrame({"value": [value]})
+            path = directory / f"part-0.{extension}"
+            if extension == "csv":
+                frame.write_csv(path)
+            else:
+                frame.write_parquet(path)
+        table = BaseTableConfig.model_validate(
+            {"path": f"{filename}.{extension}", "columns": [{"name": "value", "type": "int64"}]}
+        )
+
+        assert ExtractionStep._scan_table(table, source).collect()["value"].to_list() == [10]
+
     def test_writes_meds_parquet_per_event(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_extraction(tmp_path, extraction_config)
 
