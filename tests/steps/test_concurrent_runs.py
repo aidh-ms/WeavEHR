@@ -1,10 +1,12 @@
 """Concurrent release writers and the inputs of a pooled export."""
 
 import logging
-import multiprocessing
 import shutil
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from textwrap import dedent
 from threading import Event
 
 import pytest
@@ -55,10 +57,6 @@ def test_independent_release_finishes_during_extraction(
         running.result()
 
 
-def _try_overwrite(path: Path) -> None:
-    WeavEHRProject(path, lock_timeout=0.1).add_dataset("extraction", "testdb", "1.0", overwrite=True)
-
-
 def test_export_holds_its_transitive_inputs_across_processes(
     tmp_path: Path, extraction_config: Path, concept_config: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -71,9 +69,17 @@ def test_export_holds_its_transitive_inputs_across_processes(
 
     # Try to reset extraction from a separate process while this export reads concepts.
     def during_export() -> None:
-        with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as writers:
+        writer = dedent("""
+            import sys
+            import pytest
+            from filelock import Timeout
+            from weavehr import WeavEHRProject
+
+            project = WeavEHRProject(sys.argv[1], lock_timeout=0.1)
             with pytest.raises(Timeout):
-                writers.submit(_try_overwrite, pipeline.project_path).result(timeout=15)
+                project.add_dataset("extraction", "testdb", "1.0", overwrite=True)
+        """)
+        subprocess.run([sys.executable, "-c", writer, str(pipeline.project_path)], check=True, timeout=15)
         extract()
 
     monkeypatch.setattr(pool, "extract", during_export)
