@@ -77,7 +77,7 @@ Dataset, version, and name are inferred from file paths for dataset-bound config
 
 **Add a concept:** define `config/concepts/<category>/<name>.yml`, then add a same-named mapping YAML per dataset under `config/datasets/<dataset>/<version>/mappings/`.
 
-**Add a callback:** new class in `src/weavehr/callbacks/_callbacks/`, decorate with `@register_callback_cls`, export in `callbacks/__init__.py`; it becomes available in YAML as snake_case.
+**Add a callback:** Use existing Polars string and datetime methods in table configs and concept mappings where possible. For other operations, add a class in `src/weavehr/callbacks/_callbacks/`, decorate it with `@register_callback_cls`, and export it in `callbacks/__init__.py`. Its snake_case name is available in YAML. See the [expression guide](docs/user_guide/expressions.md#polars-string-and-datetime-methods).
 
 ## Notes
 
