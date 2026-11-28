@@ -6,21 +6,12 @@ including dataset-specific concept configuration paths and extraction step refer
 
 from pydantic import BaseModel, Field
 
-from weavehr.steps.base.config import BaseStepConfig
+from weavehr.steps.base.config import BaseStepConfig, DatasetRelease
 
 
-class DatasetConfig(BaseModel):
-    """Configuration for a source dataset.
+class DatasetConfig(DatasetRelease):
+    """Source release and additional columns to preserve during harmonisation."""
 
-    Specifies the name, version, and file path for the concept definition of a dataset.
-
-    Attributes:
-        name: Name identifier for the dataset
-        version: Version identifier for the dataset
-    """
-
-    name: str = Field(..., description="Name of the dataset.")
-    version: str = Field(..., description="Version of the dataset.")
     extension_columns: dict[str, str] = Field(
         default_factory=dict,
         description="Dataset-wide extraction columns to preserve in concept outputs.",

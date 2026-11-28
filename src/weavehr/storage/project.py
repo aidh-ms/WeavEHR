@@ -1,15 +1,11 @@
-"""WeavEHR project management and directory structure.
-
-This module provides the WeavEHRProject class for managing the complete
-project directory structure, including datasets, workspace directories,
-and configuration files.
-"""
+"""Storage for release-specific MEDS datasets and pooled exports."""
 
 from pathlib import Path
 
 import polars as pl
+from filelock import FileLock
 
-from weavehr.logging import get_logger
+from weavehr.config.base import path_component
 from weavehr.storage.base import FileStorage
 from weavehr.storage.events import (
     QUERY_COLUMNS,
@@ -21,151 +17,97 @@ from weavehr.storage.events import (
 from weavehr.storage.meds import MEDSDataset
 from weavehr.storage.workspace import WorkspaceDir
 
-logger = get_logger(__name__)
-
 
 class WeavEHRProject(FileStorage):
-    """WeavEHR project directory manager.
-
-    Manages the complete WeavEHR project structure with separate directories
-    for datasets (MEDS format), workspace (intermediate files), and configs
-    (YAML configuration files). Supports context manager protocol for
-    resource management.
-
-    Directory structure:
-        - datasets/: MEDS format output datasets
-        - workspace/: Intermediate processing files
-        - configs/: Configuration YAML files
-
-    Attributes:
-        datasets_path: Path to the datasets directory
-        workspace_path: Path to the workspace directory
-        configs_path: Path to the configs directory
-        datasets: Dictionary of managed MEDS datasets
-        workspace: Dictionary of managed workspace directories
-    """
+    """A project with independent release outputs and named pooled exports."""
 
     COMPLETION_MARKER = ".complete"
-    """File written in a step's dataset directory after a successful run."""
 
-    def __init__(
-        self,
-        path: Path | str,
-        overwrite: bool = False,
-        *,
-        read_only: bool = False,
-    ) -> None:
-        """Initialize the WeavEHR project.
-
-        Args:
-            path: Base path for the project
-            overwrite: If True, remove existing project before creating
-            read_only: Open an existing project for inspection without creating or repairing directories
-        """
+    def __init__(self, path: Path | str, overwrite: bool = False, *, read_only: bool = False) -> None:
         super().__init__(Path(path), overwrite, read_only=read_only)
-        self._datasets: dict[str, MEDSDataset] | None = None
-        self._workspace = {}
+        self._write_lock = FileLock(self.path / ".write.lock")
         if not read_only:
-            logger.debug("Ensuring project subdirectories at %s (datasets, workspace, configs)", self.path)
-            self.datasets_path.mkdir(parents=True, exist_ok=True)
-            self.workspace_path.mkdir(parents=True, exist_ok=True)
-            self.configs_path.mkdir(parents=True, exist_ok=True)
-            self._datasets = self._discover_datasets()
+            for directory in (self.datasets_path, self.workspace_path, self.exports_path):
+                directory.mkdir(exist_ok=True)
 
     def __enter__(self) -> "WeavEHRProject":
-        """Enter context manager.
-
-        Returns:
-            Self for use in with statements
-        """
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
-        """Exit context manager.
-
-        Args:
-            exc_type: Exception type if an exception occurred
-            exc_value: Exception value if an exception occurred
-            traceback: Traceback if an exception occurred
-        """
         pass
 
     @property
     def datasets_path(self) -> Path:
-        """Get the datasets directory path.
-
-        Returns:
-            Path to the datasets subdirectory
-        """
-        return self._path / "datasets"
+        return self.path / "datasets"
 
     @property
     def workspace_path(self) -> Path:
-        """Get the workspace directory path.
-
-        Returns:
-            Path to the workspace subdirectory
-        """
-        return self._path / "workspace"
+        return self.path / "workspace"
 
     @property
-    def configs_path(self) -> Path:
-        """Get the configs directory path.
+    def exports_path(self) -> Path:
+        return self.path / "exports"
 
-        Returns:
-            Path to the configs subdirectory
-        """
-        return self._path / "configs"
+    def dataset_path(self, step: str, dataset: str | None = None, version: str | None = None) -> Path:
+        """Locate a release output, or a named export when no release is given."""
+        step = path_component(step.lower())
+        if dataset is None and version is None:
+            return self.exports_path / step
+        if dataset is None or version is None:
+            raise ValueError("A release requires both a dataset name and a version")
+        return self.datasets_path / path_component(dataset) / path_component(version) / step
 
-    @property
-    def workspace(self) -> dict[str, WorkspaceDir]:
-        """Get the dictionary of managed workspace directories.
-
-        Returns:
-            Dictionary mapping workspace names to WorkspaceDir objects
-        """
-        return self._workspace
-
-    @property
-    def datasets(self) -> dict[str, MEDSDataset]:
-        """Get the dictionary of managed datasets.
-
-        Returns:
-            Dictionary mapping dataset names to MEDSDataset objects
-        """
-        if self._datasets is None:
-            self._datasets = self._discover_datasets()
-        return self._datasets
-
-    def dataset_path(self, name: str) -> Path:
-        """Return the directory for a named MEDS dataset."""
-        return self.datasets_path / name
-
-    def completion_marker(self, step: str) -> Path:
-        """Return the marker path for a step, including before its first run."""
-        return self.dataset_path(step.lower()) / self.COMPLETION_MARKER
-
-    def completed_dataset(self, step: str) -> MEDSDataset:
-        """Open a step's collected dataset read-only, checking its current state on disk."""
-        dataset = self._completed_dataset(step)
+    def workspace_dir_path(self, step: str, dataset: str | None = None, version: str | None = None) -> Path:
+        path = self.dataset_path(step, dataset, version)
         if dataset is None:
-            marker = self.completion_marker(step)
-            raise FileNotFoundError(
-                f"Step {step!r} has no completed output in {marker.parent} (missing {marker.name}). Run the step first."
-            )
-        return dataset
+            return path / "workspace"
+        return self.workspace_path / path.relative_to(self.datasets_path)
 
-    def _completed_dataset(self, step: str) -> MEDSDataset | None:
-        """Return None for a step that has not finished; propagate errors in completed output."""
-        if not step or step in (".", "..") or Path(step).name != step:
-            raise ValueError(f"Expected a step name, got {step!r}")
-        marker = self.completion_marker(step)
+    def completion_marker(self, step: str, dataset: str | None = None, version: str | None = None) -> Path:
+        return self.dataset_path(step, dataset, version) / self.COMPLETION_MARKER
+
+    def completed_releases(self, step: str) -> list[tuple[str, str]]:
+        """List only releases with a completed run of this named step."""
+        name = path_component(step.lower())
+        return sorted(
+            (marker.parents[2].name, marker.parents[1].name)
+            for marker in self.datasets_path.glob("*/*/*/.complete")
+            if marker.parent.name == name and marker.is_file()
+        )
+
+    def completed_dataset(self, step: str, dataset: str | None = None, version: str | None = None) -> MEDSDataset:
+        """Open a completed output without creating or repairing directories."""
+        marker = self.completion_marker(step, dataset, version)
         if not marker.is_file():
-            return None
-        dataset = MEDSDataset(marker.parent, read_only=True)
-        if not dataset.data_path.is_dir():
-            raise FileNotFoundError(f"Missing data directory for step {step!r}: {dataset.data_path}")
-        return dataset
+            raise FileNotFoundError(
+                f"Step {step!r} has no completed output in {marker.parent} (missing {marker.name})."
+            )
+        output = MEDSDataset(marker.parent, read_only=True)
+        if not output.data_path.is_dir():
+            raise FileNotFoundError(f"Missing data directory for step {step!r}: {output.data_path}")
+        return output
+
+    @property
+    def write_lock(self) -> FileLock:
+        """Serialize writers while they select, invalidate and publish step outputs."""
+        self.require_writable()
+        return self._write_lock
+
+    def _invalidate(self, marker: Path) -> None:
+        """Remove dependent markers before changing their input, including downstream exports."""
+        self.require_writable()
+        dependents: dict[str, list[Path]] = {}
+        for directory, pattern in ((self.datasets_path, "*/*/*/.complete"), (self.exports_path, "*/.complete")):
+            for completed in directory.glob(pattern):
+                for source in completed.read_text().splitlines():
+                    dependents.setdefault(source, []).append(completed)
+
+        def remove(path: Path) -> None:
+            for dependent in dependents.pop(path.relative_to(self.path).as_posix(), []):
+                remove(dependent)
+            path.unlink(missing_ok=True)
+
+        remove(marker)
 
     def available_inputs(
         self, *, dataset: str | None = None, concept_step: str = "concept", extraction_step: str = "extraction"
@@ -178,16 +120,14 @@ class WeavEHRProject(FileStorage):
         filter returns an empty DataFrame with the same columns.
         """
         name, version = split_dataset(dataset) if dataset is not None else ("", "")
-        concepts = self._completed_dataset(concept_step)
-        extraction = self._completed_dataset(extraction_step)
-        files = concept_input_files(concepts.data_path) if concepts is not None else []
-        if extraction is not None:
-            files.extend(extraction_input_files(extraction_step, extraction.data_path))
-
+        files = []
+        for step, discover in ((concept_step, concept_input_files), (extraction_step, extraction_input_files)):
+            for source, release_version in self.completed_releases(step):
+                if (not name or source == name) and (not version or release_version == version):
+                    data = self.completed_dataset(step, source, release_version).data_path
+                    files.extend(discover(data, source, release_version))
         rows = []
         for file in files:
-            if (name and file.dataset != name) or (version and file.version != version):
-                continue
             columns = input_schema(file.path)
             extensions = [column for column in columns if column not in QUERY_COLUMNS]
             kind = "concept" if file.concept is not None else "event"
@@ -201,64 +141,18 @@ class WeavEHRProject(FileStorage):
         }
         return pl.DataFrame(rows, schema=schema, orient="row").sort("dataset", "version", "kind", "selector")
 
-    def add_workspace_dir(self, name: str, overwrite: bool = False) -> WorkspaceDir:
-        """Create and register a new workspace directory.
-
-        Args:
-            name: Name for the workspace directory
-            overwrite: If True, remove existing workspace before creating
-
-        Returns:
-            The created WorkspaceDir instance
-        """
+    def add_workspace_dir(
+        self, name: str, dataset: str | None = None, version: str | None = None, *, overwrite: bool = False
+    ) -> WorkspaceDir:
         self.require_writable()
-        dir_path = self.workspace_path / name
+        return WorkspaceDir(self.workspace_dir_path(name, dataset, version), overwrite=overwrite)
 
-        workspace_dir = WorkspaceDir(dir_path, overwrite=overwrite)
-        logger.debug(
-            "Registered workspace '%s' at %s",
-            name,
-            dir_path,
-        )
-        self._workspace[name] = workspace_dir
-        return workspace_dir
-
-    def add_dataset(self, name: str, overwrite: bool = False) -> MEDSDataset:
-        """Create and register a new MEDS dataset.
-
-        Args:
-            name: Name for the dataset
-            overwrite: If True, remove existing dataset before creating
-
-        Returns:
-            The created MEDSDataset instance
-        """
+    def add_dataset(
+        self, name: str, dataset: str | None = None, version: str | None = None, *, overwrite: bool = False
+    ) -> MEDSDataset:
         self.require_writable()
-        dataset_path = self.dataset_path(name)
-
-        dataset = MEDSDataset(dataset_path, overwrite=overwrite)
-        logger.debug(
-            "Registered dataset '%s' at %s",
-            name,
-            dataset_path,
-        )
-        self.datasets[name] = dataset
-        return dataset
-
-    def _discover_datasets(self) -> dict[str, MEDSDataset]:
-        """Open datasets from earlier sessions in the same access mode as the project."""
-        datasets = {}
-        if not self.datasets_path.is_dir():
-            return datasets
-
-        for dataset_path in sorted(self.datasets_path.iterdir()):
-            if not dataset_path.is_dir():
-                continue
-
-            logger.debug(
-                "Discovered existing dataset '%s' at %s",
-                dataset_path.name,
-                dataset_path,
-            )
-            datasets[dataset_path.name] = MEDSDataset(dataset_path, read_only=self._read_only)
-        return datasets
+        path = self.dataset_path(name, dataset, version)
+        with self.write_lock:
+            if overwrite:
+                self._invalidate(path / self.COMPLETION_MARKER)
+            return MEDSDataset(path, overwrite=overwrite)

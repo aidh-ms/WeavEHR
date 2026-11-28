@@ -24,10 +24,10 @@ class TestPersistenceStep:
     ) -> None:
         with caplog.at_level(logging.INFO, logger="weavehr"):
             project = run_persistence(tmp_path, extraction_config)
-        source_count = len(list((project.workspace_path / "persistence" / "testdb" / "1.0").glob("*.parquet")))
+        source_count = len(list((project.workspace_path / "testdb" / "1.0" / "persistence").glob("*.parquet")))
         assert caplog.messages.count(f"Persisting testdb/1.0 ({source_count} source files selected)") == 1
 
-        output = project.workspace_path / "persistence" / "testdb" / "1.0" / "vitals.parquet"
+        output = project.workspace_path / "testdb" / "1.0" / "persistence" / "vitals.parquet"
         assert pl.read_parquet(output).columns == [
             "subject_id",
             "stay_id",
@@ -55,12 +55,12 @@ class TestPersistenceStep:
         extraction_config.write_text(extraction_config.read_text().replace(str(data_dir), str(raw)))
 
         project = run_persistence(tmp_path, extraction_config)
-        output = project.workspace_path / "persistence" / "testdb" / "1.0" / "measurements.parquet"
+        output = project.workspace_path / "testdb" / "1.0" / "persistence" / "measurements.parquet"
         assert pl.read_parquet(output)["weight_kg"].to_list() == [80.0, 60.0]
 
     def test_rerun_is_skipped_while_workspace_exists(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_persistence(tmp_path, extraction_config)
-        output = project.workspace_path / "persistence" / "testdb" / "1.0" / "vitals.parquet"
+        output = project.workspace_path / "testdb" / "1.0" / "persistence" / "vitals.parquet"
         first_mtime = output.stat().st_mtime_ns
 
         run_persistence(tmp_path, extraction_config)
@@ -70,8 +70,8 @@ class TestPersistenceStep:
     def test_rerun_after_workspace_removed_persists_again(self, tmp_path: Path, extraction_config: Path) -> None:
         """The persisted tables are the workspace, so removing it must re-run the step."""
         project = run_persistence(tmp_path, extraction_config)
-        shutil.rmtree(project.workspace_path / "persistence")
+        shutil.rmtree(project.workspace_path / "testdb" / "1.0" / "persistence")
 
         run_persistence(tmp_path, extraction_config)
 
-        assert (project.workspace_path / "persistence" / "testdb" / "1.0" / "vitals.parquet").exists()
+        assert (project.workspace_path / "testdb" / "1.0" / "persistence" / "vitals.parquet").exists()

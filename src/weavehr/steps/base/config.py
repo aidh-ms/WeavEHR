@@ -7,9 +7,18 @@ settings.
 
 from abc import ABCMeta
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from weavehr.config.base import BaseConfig
+from weavehr.config.base import BaseConfig, path_component
+
+
+class DatasetRelease(BaseModel):
+    """A configured source dataset and release."""
+
+    name: str
+    version: str
+
+    _validate_component = field_validator("name", "version")(path_component)
 
 
 class DatasetConfig(BaseModel):

@@ -804,18 +804,17 @@ category (`HISPANIC/LATINO - CUBAN` is `hispanic`); `PORTUGUESE` is `white` and
 
 ## Output layout
 
-Each concept is written per dataset and dataset version:
+A concept step reads the completed extraction for each release in `mapping_configs`.
+Each mapped concept produces a Parquet file with the MEDS event columns and that concept's extension columns:
 
 ```
-datasets/concept/data/<concept name>/<concept version>/<dataset>/<dataset version>.parquet
+datasets/<dataset>/<version>/concept/data/<concept name>/<concept version>.parquet
 ```
 
-so a single concept step can process several versions of the same dataset (e.g. `mimic-iv/2.2` and `mimic-iv/3.1`) without their outputs colliding.
-
-with the standard MEDS columns (`subject_id`, `time`, `code`, `numeric_value`, `text_value`) plus the concept's extension columns. Cross-dataset analysis is then a matter of scanning the per-dataset files of the same concept.
+The concept definition is shared across datasets. Each release has its own mapping, output files and vocabulary.
 
 ## Adding a new concept
 
 1. Define it in `configs/concepts/<category>/<your_concept>.yml` (name, version, and unit if it has one).
-2. For each dataset, find the relevant source codes — `datasets/extraction/metadata/codes.parquet` is your friend — and write a mapping (or several mapping documents separated by `---`) in `configs/datasets/<dataset>/<version>/mappings/<your_concept>.yml`.
+2. For each dataset, find the relevant source codes in `datasets/<dataset>/<version>/extraction/metadata/codes.parquet` and write a mapping (or several mapping documents separated by `---`) in `configs/datasets/<dataset>/<version>/mappings/<your_concept>.yml`.
 3. Re-run the concept step (with `overwrite: true`, or `includes` limited to your concept while iterating).

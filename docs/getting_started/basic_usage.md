@@ -56,7 +56,7 @@ with WeavEHRProject(project_path) as project:
     concept_step.run()
 ```
 
-By default a step is **skipped** if an earlier run of it completed, so re-running the script is cheap; an interrupted step runs again from scratch. Set `overwrite: true` in a step's YAML to force re-computation.
+Extraction and concepts skip completed releases by default. Adding a release processes just that release. To rebuild one, select it in the step YAML and set `overwrite: true`.
 
 To see what is happening during a run, enable logging:
 
@@ -68,29 +68,14 @@ configure_logging(level="INFO")  # or "DEBUG"
 
 ## 4. Explore the output
 
-The project directory now contains one MEDS dataset per step:
+For MIMIC-IV 3.1, the results are in `datasets/mimic-iv/3.1/extraction/` and `datasets/mimic-iv/3.1/concept/`. Each directory contains its Parquet data, metadata and saved configuration.
 
-```
-output/project/
-├── configs/        # snapshot of every config used in this project
-├── workspace/      # intermediate per-step files
-└── datasets/
-    ├── extraction/
-    │   ├── data/mimic-iv/3.1/<table>/<EVENT>.parquet
-    │   └── metadata/{dataset.json, codes.parquet}
-    └── concept/
-        ├── data/<concept>/<concept version>/<dataset>/<dataset version>.parquet
-        └── metadata/{dataset.json, codes.parquet}
-```
-
-All data files share the MEDS event schema — `subject_id`, `time`, `code`, `numeric_value`, `text_value` — plus any extension columns the configs define (e.g. `hadm_id`, `stay_id`). Read them with any Parquet-capable tool:
+All data files share the MEDS event schema — `subject_id`, `time`, `code`, `numeric_value`, `text_value` — plus any extension columns the configs define (e.g. `hadm_id`, `stay_id`). Query one release with `scan_events()`:
 
 ```python
-import polars as pl
+from weavehr import scan_events
 
-heart_rate = pl.scan_parquet(
-    project_path / "datasets" / "concept" / "data" / "heart_rate" / "1.0.0" / "mimic-iv.parquet"
-).collect()
+heart_rate = scan_events(project_path, "heart_rate.1.0.0", dataset="mimic-iv/3.1").collect()
 ```
 
 `metadata/codes.parquet` lists every distinct code in a dataset — useful for discovering what was extracted and for building concept mappings of your own.

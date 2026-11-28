@@ -42,7 +42,7 @@ def run(tmp_path: Path, extraction_config: Path, concept_config: Path, mappings:
 
 
 def output(project: WeavEHRProject, name: str) -> Path:
-    return project.datasets_path / "concept" / "data" / name / "1.0.0" / "testdb" / "1.0.parquet"
+    return project.datasets_path / "testdb" / "1.0" / "concept" / "data" / name / "1.0.0.parquet"
 
 
 def table_yaml(source: dict) -> str:

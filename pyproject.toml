@@ -22,6 +22,7 @@ classifiers = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "filelock>=3.13",
     "meds>=0.4.0",
     "polars>=2.1.0",
     "pyarrow>=24.0.0",

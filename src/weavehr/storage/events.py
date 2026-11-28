@@ -83,66 +83,33 @@ def matching_concept_files(files: Sequence[InputFile], selector: str) -> list[In
     ]
 
 
-def concept_input_files(concept_data_path: Path) -> list[InputFile]:
-    """List concept Parquet files with their dataset, version and concept path.
-
-    Concept files are laid out as
-    ``<concept path>/<concept version>/<dataset>/<dataset version>.parquet``;
-    files with fewer path parts are skipped with a warning.
-    """
-    input_files: list[InputFile] = []
-    for file_path in sorted(concept_data_path.rglob("*.parquet")):
-        relative_parts = file_path.relative_to(concept_data_path).parts
-
-        if len(relative_parts) < 4:
-            logger.warning(
-                "Skipping concept file with unexpected path structure: %s",
-                file_path,
-            )
+def concept_input_files(data_path: Path, dataset: str, version: str) -> list[InputFile]:
+    """Discover ``<concept path>/<concept version>.parquet`` within one release."""
+    files = []
+    for path in sorted(data_path.rglob("*.parquet")):
+        concept = path.parent.relative_to(data_path)
+        if not concept.parts:
+            logger.warning("Skipping concept file with unexpected path structure: %s", path)
             continue
-
-        input_files.append(
-            InputFile(
-                path=file_path,
-                dataset=relative_parts[-2],
-                version=file_path.stem,
-                concept=Path(*relative_parts[:-3]),
-                concept_version=relative_parts[-3],
-            )
-        )
-    return input_files
+        files.append(InputFile(path=path, dataset=dataset, version=version, concept=concept, concept_version=path.stem))
+    return files
 
 
-def extraction_input_files(step_name: str, extraction_data_path: Path) -> list[InputFile]:
-    """List extraction Parquet files with their dataset, version, table and event.
-
-    Extraction files are laid out as ``<dataset>/<version>/<table>/<event>.parquet``,
-    so the dataset is the first path part, not the file's parent directory (the table).
-
-    Raises:
-        ValueError: If a file is an unfinished extraction file or does not follow
-            the layout, i.e. the named step is not a completed extraction step
-    """
-    input_files: list[InputFile] = []
-    for file_path in sorted(extraction_data_path.rglob("*.parquet")):
-        relative_path = file_path.relative_to(extraction_data_path)
-        # The extraction appends through `<event>.tmp.parquet` and renames it before it
-        # completes, so such a file means the output is not what a completed run leaves.
-        if file_path.name.endswith(".tmp.parquet"):
+def extraction_input_files(data_path: Path, dataset: str, version: str) -> list[InputFile]:
+    """Discover ``<table>/<event>.parquet`` within one completed release."""
+    files = []
+    for path in sorted(data_path.rglob("*.parquet")):
+        relative = path.relative_to(data_path)
+        if path.name.endswith(".tmp.parquet"):
             raise ValueError(
-                f"Input '{step_name}' contains an unfinished extraction file {relative_path}; "
-                "re-run the extraction step"
+                f"{dataset}/{version} contains an unfinished extraction file {relative}; re-run extraction"
             )
-        if len(relative_path.parts) != 4:
+        if len(relative.parts) != 2:
             raise ValueError(
-                f"Input '{step_name}' is not an extraction output: unexpected file {relative_path} "
-                "(expected <dataset>/<version>/<table>/<event>.parquet)"
+                f"{data_path} is not an extraction output: unexpected file {relative} (expected <table>/<event>.parquet)"
             )
-        dataset, version, table, _ = relative_path.parts
-        input_files.append(
-            InputFile(path=file_path, dataset=dataset, version=version, table=table, event=file_path.stem)
-        )
-    return input_files
+        files.append(InputFile(path=path, dataset=dataset, version=version, table=relative.parts[0], event=path.stem))
+    return files
 
 
 def input_schema(path: Path) -> pl.Schema:

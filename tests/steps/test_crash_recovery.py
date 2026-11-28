@@ -7,11 +7,14 @@ compares every dataset with a clean run.
 
 import shutil
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import polars as pl
 import pytest
+import yaml
 
 import weavehr.storage.base
 from weavehr import ConceptStep, ExtractionStep, PersistenceStep, ShardingStep, WeavEHRProject
@@ -141,7 +144,7 @@ class Pipeline:
 
     def install_crash(self, m: pytest.MonkeyPatch, project: WeavEHRProject, step: str, point: str) -> None:
         if point == "after_config_snapshot":
-            m.setattr(ConfigurableBaseStep, "setup_config", crash_after(ConfigurableBaseStep.setup_config))
+            m.setattr(ConfigurableBaseStep, "_write_snapshot", crash_after(ConfigurableBaseStep._write_snapshot))
         elif point == "during_first_write":
             crash_on_write(m, 1)
         elif point == "during_last_write":
@@ -168,7 +171,7 @@ class Pipeline:
             m.setattr(ConfigurableBaseStep, "collect", crash_after(ConfigurableBaseStep.collect))
         elif point == "during_dataset_reset":
             # the deletion of the old dataset stops before it reaches the completion marker
-            dataset = project.datasets_path / step
+            dataset = output_dir(project.path, step)
             original_rmtree = weavehr.storage.base.rmtree
 
             def rmtree(path: Any) -> None:
@@ -186,13 +189,18 @@ class Pipeline:
     def assert_matches_reference(self) -> None:
         for step in STEPS:
             assert dataset_contents(self.project_path, step) == dataset_contents(self.reference_path, step), step
-            assert (self.project_path / "datasets" / step / ConfigurableBaseStep.COMPLETION_MARKER).exists(), step
-        assert not list((self.project_path / "workspace").glob("_concept_routed_sources"))
+            assert marker(self, step).is_file(), step
+        assert not list((self.project_path / "workspace").rglob("_concept_routed_sources*"))
+
+
+def output_dir(project_path: Path, step: str) -> Path:
+    project = WeavEHRProject(project_path, read_only=True)
+    return project.dataset_path(step) if step == "sharding" else project.dataset_path(step, "testdb", "1.0")
 
 
 def dataset_contents(project_path: Path, step: str) -> dict[str, list[tuple]]:
     """Rows of every parquet file of a step's dataset (data and metadata), by relative path."""
-    dataset = project_path / "datasets" / step
+    dataset = output_dir(project_path, step)
     return {
         path.relative_to(dataset).as_posix(): pl.read_parquet(path).sort(pl.all()).rows()
         for path in sorted(dataset.rglob("*.parquet"))
@@ -209,7 +217,7 @@ def pipeline(
 
 
 def marker(pipeline: Pipeline, step: str) -> Path:
-    return pipeline.project_path / "datasets" / step / ConfigurableBaseStep.COMPLETION_MARKER
+    return output_dir(pipeline.project_path, step) / ConfigurableBaseStep.COMPLETION_MARKER
 
 
 @pytest.mark.parametrize("point", CRASH_POINTS)
@@ -247,7 +255,7 @@ def test_interrupted_persistence_is_redone(
     load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
 
     def persisted(path: Path) -> dict[str, list[tuple]]:
-        workspace = path / "workspace" / "persistence"
+        workspace = path / "workspace" / "testdb" / "1.0" / "persistence"
         return {
             p.relative_to(workspace).as_posix(): pl.read_parquet(p).rows() for p in sorted(workspace.rglob("*.parquet"))
         }
@@ -261,8 +269,135 @@ def test_interrupted_persistence_is_redone(
             crash_on_write(m, 1 if point == "during_first_write" else len(written))
             with pytest.raises(SimulatedCrash):
                 PersistenceStep.load(project, extraction_config).run()
-        assert not (project.datasets_path / "persistence" / ConfigurableBaseStep.COMPLETION_MARKER).exists()
+        assert not project.completion_marker("persistence", "testdb", "1.0").exists()
 
         PersistenceStep.load(project, extraction_config).run()
 
     assert persisted(tmp_path / "project") == persisted(tmp_path / "reference")
+
+
+def test_adding_retrying_and_replacing_one_release(
+    tmp_path: Path, extraction_config: Path, concept_config: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After publishing v1, add v2, interrupt it, then change only v1 under custom step names."""
+    configs = tmp_path / "config"
+    first = configs / "testdb" / "1.0"
+    second = configs / "testdb" / "2.0"
+    for folder, filename in [("tables", "measurements.yml"), ("mappings", "patient_weight.yml")]:
+        (second / folder).mkdir(parents=True)
+        shutil.copy(first / folder / filename, second / folder / filename)
+    for release in (first, second):
+        load_extracation_config(release / "tables")
+    load_concept_config(configs / "concepts", [first / "mappings", second / "mappings"])
+
+    project = WeavEHRProject(tmp_path / "project")
+    extract = yaml.safe_load(extraction_config.read_text())
+    extract["name"] = "Raw"
+    concepts = yaml.safe_load(concept_config.read_text())
+    concepts.update(name="Clinical")
+    concepts["config"]["extraction_step"] = "Raw"
+    extraction_config.write_text(yaml.safe_dump(extract))
+    concept_config.write_text(yaml.safe_dump(concepts))
+    sharding_config = tmp_path / "pool.yml"
+    sharding_config.write_text(
+        "name: Cohort\nversion: 1.0.0\nconfig:\n  concept_step: Clinical\n"
+        "  datasets: [testdb/1.0]\n  concepts: [heart_rate]\n"
+    )
+
+    # Global markers from a project using the old layout do not describe any release.
+    for step_name in ("raw", "clinical"):
+        old_dir = project.datasets_path / step_name
+        old_dir.mkdir()
+        (old_dir / ".complete").touch()
+
+    def harmonise() -> None:
+        ExtractionStep.load(project, extraction_config).run()
+        ConceptStep.load(project, concept_config).run()
+
+    def markers(version: str) -> list[int]:
+        return [project.completion_marker(step, "testdb", version).stat().st_mtime_ns for step in ("Raw", "Clinical")]
+
+    harmonise()
+    ShardingStep.load(project, sharding_config).run()
+    v1_markers = markers("1.0")
+    for conf, key, path in [(extract, "data", extraction_config), (concepts, "mapping_configs", concept_config)]:
+        entries = conf["config"][key]
+        entries.append({**entries[0], "version": "2.0"})
+        path.write_text(yaml.safe_dump(conf))
+    with monkeypatch.context() as m:
+        crash_on_write(m, 1)
+        with pytest.raises(SimulatedCrash):
+            harmonise()
+    assert markers("1.0") == v1_markers
+    assert not project.completion_marker("Raw", "testdb", "2.0").exists()
+    harmonise()
+    assert markers("1.0") == v1_markers
+    v2_markers = markers("2.0")
+    assert project.completion_marker("Cohort").is_file()
+    for version in ("1.0", "2.0"):
+        for step, key in [("Raw", "data"), ("Clinical", "mapping_configs")]:
+            output = project.completed_dataset(step, "testdb", version)
+            snapshot = yaml.safe_load((output.path / "configs" / "step.yml").read_text())
+            assert [(r["name"], r["version"]) for r in snapshot["config"][key]] == [("testdb", version)]
+    v2 = project.completed_dataset("Clinical", "testdb", "2.0")
+    assert pl.read_parquet(v2.metadata_path / "codes.parquet")["code"].to_list() == ["patient_weight//kg"]
+    pooled = project.completed_dataset("Cohort")
+    assert pl.read_parquet(pooled.metadata_path / "codes.parquet")["code"].to_list() == ["heart_rate//bpm"]
+
+    extract["overwrite"] = True
+    extract["config"]["data"] = extract["config"]["data"][:1]
+    extraction_config.write_text(yaml.safe_dump(extract))
+    vitals = data_dir / "vitals.csv"
+    vitals.write_text(vitals.read_text().replace("220045,80,bpm", "220045,99,bpm"))
+    ExtractionStep.load(project, extraction_config).run()
+    assert not project.completion_marker("Clinical", "testdb", "1.0").exists()
+    assert not project.completion_marker("Cohort").exists()
+    assert markers("2.0") == v2_markers
+
+    ConceptStep.load(project, concept_config).run()
+    ShardingStep.load(project, sharding_config).run()
+    assert markers("2.0") == v2_markers
+    shards = project.completed_dataset("Cohort").data_path
+    assert sorted(pl.read_parquet(shards / "*.parquet")["numeric_value"].to_list()) == [82, 99]
+
+
+def test_concept_run_waits_for_concurrent_extraction_overwrite(
+    tmp_path: Path, extraction_config: Path, concept_config: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pipeline = Pipeline(tmp_path, extraction_config, concept_config)
+    pipeline.run(pipeline.project_path)
+    writer = WeavEHRProject(pipeline.project_path)
+    reader = WeavEHRProject(pipeline.project_path)
+    extraction = pipeline.load(writer, "extraction", overwrite=True)
+    concept = pipeline.load(reader, "concept")
+    vitals = data_dir / "vitals.csv"
+    vitals.write_text(vitals.read_text().replace("220045,80,bpm", "220045,99,bpm"))
+    extracting, resume, started = Event(), Event(), Event()
+    real_extract = extraction.extract
+
+    def pause_extraction() -> None:
+        extracting.set()
+        assert resume.wait(10)
+        real_extract()
+
+    def run_concept() -> None:
+        started.set()
+        concept.run()
+
+    monkeypatch.setattr(extraction, "extract", pause_extraction)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        upstream = workers.submit(extraction.run)
+        try:
+            assert extracting.wait(10)
+            assert not reader.completion_marker("concept", "testdb", "1.0").exists()
+            downstream = workers.submit(run_concept)
+            assert started.wait(10)
+            with pytest.raises(TimeoutError):
+                downstream.result(timeout=0.1)
+        finally:
+            resume.set()
+        upstream.result()
+        downstream.result()
+
+    data = reader.completed_dataset("concept", "testdb", "1.0").data_path
+    assert sorted(pl.read_parquet(data / "heart_rate" / "1.0.0.parquet")["numeric_value"].to_list()) == [82, 99]

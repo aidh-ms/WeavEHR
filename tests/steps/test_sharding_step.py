@@ -1,7 +1,6 @@
 """Tests for the sharding step."""
 
 import itertools
-import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -16,23 +15,6 @@ from pydantic import ValidationError
 from weavehr.steps.sharding.config.step import ShardingStepConfig
 from weavehr.steps.sharding.step import ShardingStep
 from weavehr.storage.project import WeavEHRProject
-
-
-def write_concept_file(path: Path, subject_ids: list[int], code: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    df = pl.DataFrame(
-        {
-            "subject_id": subject_ids,
-            "time": [None] * len(subject_ids),
-            "code": [code] * len(subject_ids),
-            "numeric_value": [float(i) for i in subject_ids],
-            "text_value": [None] * len(subject_ids),
-            # Extra columns are intentionally different between concept files.
-            # The sharding step keeps the stable MEDS-like long columns only.
-            "source_column": ["source"] * len(subject_ids),
-        }
-    ).with_columns(pl.col("time").cast(pl.Datetime("us")))
-    df.write_parquet(path)
 
 
 def test_sharding_config_defaults(tmp_path: Path) -> None:
@@ -58,40 +40,18 @@ config:
 
 
 def test_sharding_writes_subject_grouped_long_format_shards(tmp_path: Path) -> None:
-    project_path = tmp_path / "project"
-    config_file = tmp_path / "sharding.yml"
-    config_file.write_text(
-        """\
-name: Sharding
-version: 1.0.0
-overwrite: true
-
-config:
-  concept_step: Concept
-  datasets:
-    - testdb
-  concepts:
-    - heart_rate
-  subjects_per_shard: 2
-"""
+    output = shard_input(
+        tmp_path,
+        {
+            "testdb/1.0/heart_rate/1.0.0.parquet": event_frame([1, 2, 3], "heart_rate//bpm"),
+            "otherdb/1.0/lactate/1.0.0.parquet": event_frame([1, 2, 3], "lactate//mmol/l"),
+        },
+        {"concept_step": "Concept", "datasets": ["testdb"], "concepts": ["heart_rate"], "subjects_per_shard": 2},
     )
+    assert pl.read_parquet(output / "metadata/codes.parquet")["code"].to_list() == ["heart_rate//bpm"]
+    assert ShardingStepConfig.load(output / "configs/step.yml").config.datasets == ["testdb/1.0"]
+    output_files = sorted((output / "data").glob("*.parquet"))
 
-    with WeavEHRProject(project_path) as project:
-        concept_dataset = project.add_dataset("concept")
-        write_concept_file(
-            concept_dataset.data_path / "heart_rate" / "1.0.0" / "testdb" / "1.0.parquet",
-            [1, 2, 3],
-            "heart_rate//bpm",
-        )
-        write_concept_file(
-            concept_dataset.data_path / "lactate" / "1.0.0" / "otherdb" / "1.0.parquet",
-            [1, 2, 3],
-            "lactate//mmol/l",
-        )
-
-        ShardingStep.load(project, config_file).run()
-
-    output_files = sorted((project_path / "datasets" / "sharding" / "data").glob("*.parquet"))
     assert [file.name for file in output_files] == ["shard_00000.parquet", "shard_00001.parquet"]
 
     shard_0 = pl.read_parquet(output_files[0])
@@ -113,34 +73,12 @@ config:
 
 
 def test_sharding_filters_configured_subjects(tmp_path: Path) -> None:
-    project_path = tmp_path / "project"
-    config_file = tmp_path / "sharding.yml"
-    config_file.write_text(
-        """\
-name: Sharding
-version: 1.0.0
-overwrite: true
-
-config:
-  concept_step: Concept
-  subjects:
-    - 2
-  subjects_per_shard: 100
-"""
+    output = shard_input(
+        tmp_path,
+        {"testdb/1.0/heart_rate/1.0.0.parquet": event_frame([1, 2, 3], "heart_rate//bpm")},
+        {"concept_step": "Concept", "subjects": [2]},
     )
-
-    with WeavEHRProject(project_path) as project:
-        concept_dataset = project.add_dataset("concept")
-        write_concept_file(
-            concept_dataset.data_path / "heart_rate" / "1.0.0" / "testdb" / "1.0.parquet",
-            [1, 2, 3],
-            "heart_rate//bpm",
-        )
-
-        ShardingStep.load(project, config_file).run()
-
-    output_file = project_path / "datasets" / "sharding" / "data" / "shard_00000.parquet"
-    shard = pl.read_parquet(output_file)
+    (shard,) = read_shards(output)
 
     assert shard["subject_id"].to_list() == [2]
 
@@ -148,79 +86,30 @@ config:
 def test_sharding_filters_concepts_using_real_concept_output_structure(
     tmp_path: Path,
 ) -> None:
-    project_path = tmp_path / "project"
-    config_file = tmp_path / "sharding.yml"
-    config_file.write_text(
-        """\
-name: Sharding
-version: 1.0.0
-overwrite: true
-
-config:
-  concept_step: Concept
-  concepts:
-    - heart_rate
-  subjects_per_shard: 100
-"""
+    output = shard_input(
+        tmp_path,
+        {
+            "testdb/1.0/heart_rate/1.0.0.parquet": event_frame([1, 2], "heart_rate//bpm"),
+            "testdb/1.0/lactate/1.0.0.parquet": event_frame([1, 2], "lactate//mmol/l"),
+        },
+        {"concept_step": "Concept", "concepts": ["heart_rate"]},
     )
-
-    with WeavEHRProject(project_path) as project:
-        concept_dataset = project.add_dataset("concept")
-
-        write_concept_file(
-            concept_dataset.data_path / "heart_rate" / "1.0.0" / "testdb" / "1.0.parquet",
-            [1, 2],
-            "heart_rate//bpm",
-        )
-        write_concept_file(
-            concept_dataset.data_path / "lactate" / "1.0.0" / "testdb" / "1.0.parquet",
-            [1, 2],
-            "lactate//mmol/l",
-        )
-
-        ShardingStep.load(project, config_file).run()
-
-    output_file = project_path / "datasets" / "sharding" / "data" / "shard_00000.parquet"
-    shard = pl.read_parquet(output_file)
+    (shard,) = read_shards(output)
 
     assert shard["code"].unique().to_list() == ["heart_rate//bpm"]
 
 
-def write_sharding_config(config_file: Path, subjects_per_shard: int) -> None:
-    config_file.write_text(
-        f"""\
-name: Sharding
-version: 1.0.0
-overwrite: true
-
-config:
-  concept_step: Concept
-  subjects_per_shard: {subjects_per_shard}
-"""
-    )
-
-
 def test_sharding_keeps_same_subject_id_from_different_datasets_separate(tmp_path: Path) -> None:
-    project_path = tmp_path / "project"
-    config_file = tmp_path / "sharding.yml"
-    write_sharding_config(config_file, subjects_per_shard=1)
+    output = shard_input(
+        tmp_path,
+        {
+            "db_a/1.0/heart_rate/1.0.0.parquet": event_frame([1], "heart_rate//bpm"),
+            "db_b/2.0/heart_rate/1.0.0.parquet": event_frame([1], "heart_rate//bpm"),
+        },
+        {"concept_step": "Concept", "datasets": ["db_a", "db_b"], "subjects_per_shard": 1},
+    )
+    output_files = sorted((output / "data").glob("*.parquet"))
 
-    with WeavEHRProject(project_path) as project:
-        concept_dataset = project.add_dataset("concept")
-        write_concept_file(
-            concept_dataset.data_path / "heart_rate" / "1.0.0" / "db_a" / "1.0.parquet",
-            [1],
-            "heart_rate//bpm",
-        )
-        write_concept_file(
-            concept_dataset.data_path / "heart_rate" / "1.0.0" / "db_b" / "2.0.parquet",
-            [1],
-            "heart_rate//bpm",
-        )
-
-        ShardingStep.load(project, config_file).run()
-
-    output_files = sorted((project_path / "datasets" / "sharding" / "data").glob("*.parquet"))
     # One subject per shard: subject 1 of db_a and subject 1 of db_b are two subjects, not one.
     assert [file.name for file in output_files] == ["shard_00000.parquet", "shard_00001.parquet"]
 
@@ -231,28 +120,15 @@ def test_sharding_keeps_same_subject_id_from_different_datasets_separate(tmp_pat
 
 
 def test_sharding_counts_subjects_per_dataset_across_shard_boundaries(tmp_path: Path) -> None:
-    project_path = tmp_path / "project"
-    config_file = tmp_path / "sharding.yml"
-    write_sharding_config(config_file, subjects_per_shard=3)
-
-    with WeavEHRProject(project_path) as project:
-        concept_dataset = project.add_dataset("concept")
-        for dataset in ["db_a", "db_b"]:
-            write_concept_file(
-                concept_dataset.data_path / "heart_rate" / "1.0.0" / dataset / "1.0.parquet",
-                [1, 2],
-                "heart_rate//bpm",
-            )
-            write_concept_file(
-                concept_dataset.data_path / "lactate" / "1.0.0" / dataset / "1.0.parquet",
-                [2, 1],
-                "lactate//mmol/l",
-            )
-
-        ShardingStep.load(project, config_file).run()
-
-    output_files = sorted((project_path / "datasets" / "sharding" / "data").glob("*.parquet"))
-    shards = [pl.read_parquet(file) for file in output_files]
+    files = {
+        f"{dataset}/1.0/{name}/1.0.0.parquet": event_frame(subjects, code)
+        for dataset in ["db_a", "db_b"]
+        for name, subjects, code in [("heart_rate", [1, 2], "heart_rate//bpm"), ("lactate", [2, 1], "lactate//mmol/l")]
+    }
+    output = shard_input(
+        tmp_path, files, {"concept_step": "Concept", "datasets": ["db_a", "db_b"], "subjects_per_shard": 3}
+    )
+    shards = read_shards(output)
 
     assert [shard.select("dataset", "subject_id", "code").rows() for shard in shards] == [
         [
@@ -272,24 +148,22 @@ def test_sharding_counts_subjects_per_dataset_across_shard_boundaries(tmp_path: 
 
 def test_single_pass_sharding_matches_per_shard_filtering(tmp_path: Path) -> None:
     """The partitioned single-pass write must equal filtering the combined input once per shard."""
-    project_path = tmp_path / "project"
-    config_file = tmp_path / "sharding.yml"
-    write_sharding_config(config_file, subjects_per_shard=4)
-
-    with WeavEHRProject(project_path) as project:
-        concept_dataset = project.add_dataset("concept")
-        concept_files = [
-            concept_dataset.data_path / "heart_rate" / "1.0.0" / "db_a" / "1.0.parquet",
-            concept_dataset.data_path / "lactate" / "1.0.0" / "db_a" / "1.0.parquet",
-            concept_dataset.data_path / "heart_rate" / "1.0.0" / "db_b" / "3.1.parquet",
+    files = {
+        "db_a/1.0/heart_rate/1.0.0.parquet": event_frame([5, 3, 1, 9, 7], "heart_rate//bpm"),
+        "db_a/1.0/lactate/1.0.0.parquet": event_frame([3, 9, 2], "lactate//mmol/l"),
+        "db_b/3.1/heart_rate/1.0.0.parquet": event_frame([1, 2, 3, 4], "heart_rate//bpm"),
+    }
+    output = shard_input(
+        tmp_path, files, {"concept_step": "Concept", "datasets": ["db_a", "db_b"], "subjects_per_shard": 4}
+    )
+    combined = pl.concat(
+        [
+            frame.with_columns(
+                pl.lit(path.split("/")[0]).alias("dataset"), pl.lit(path.split("/")[0]).alias("subject_namespace")
+            )
+            for path, frame in files.items()
         ]
-        write_concept_file(concept_files[0], [5, 3, 1, 9, 7], "heart_rate//bpm")
-        write_concept_file(concept_files[1], [3, 9, 2], "lactate//mmol/l")
-        write_concept_file(concept_files[2], [1, 2, 3, 4], "heart_rate//bpm")
-
-        ShardingStep.load(project, config_file).run()
-
-        combined = ShardingStep._scan_core_columns(concept_files).collect()
+    )
 
     keys = combined.select("dataset", "subject_id").unique().sort("dataset", "subject_id").rows()
     expected = [
@@ -299,14 +173,11 @@ def test_single_pass_sharding_matches_per_shard_filtering(tmp_path: Path) -> Non
         for chunk in (keys[start : start + 4] for start in range(0, len(keys), 4))
     ]
 
-    output_files = sorted((project_path / "datasets" / "sharding" / "data").glob("*.parquet"))
+    output_files = sorted((output / "data").glob("*.parquet"))
     assert len(output_files) == len(expected) == 3
     for output_file, expected_shard in zip(output_files, expected, strict=True):
         assert_frame_equal(pl.read_parquet(output_file), expected_shard)
 
-
-# Helpers for extraction input: extraction output is laid out as
-# <dataset>/<version>/<table>/<event>.parquet and is complete once datasets/<step>/.complete exists.
 
 T0 = datetime(2024, 1, 1, 8)
 T1 = datetime(2024, 1, 1, 9)
@@ -351,22 +222,23 @@ def shard_input(
     files: dict[str, pl.DataFrame],
     config: dict[str, Any],
     *,
-    input_dataset: str = "extraction",
     complete: bool = True,
 ) -> Path:
-    """Write ``files`` below the data directory of ``input_dataset``, run the sharding step, return its dataset dir."""
+    """Seed each release with its own data files and completion marker, then shard the selected sources."""
     project_path = tmp_path / "project"
     config_file = write_step_config(tmp_path, config)
     with WeavEHRProject(project_path) as project:
-        dataset = project.add_dataset(input_dataset)
+        step_name = config.get("concept_step") or config["extraction_step"]
         for relative_path, frame in files.items():
-            file_path = dataset.data_path / relative_path
+            name, version, *parts = Path(relative_path).parts
+            release_dir = project.dataset_path(step_name, name, version)
+            file_path = release_dir.joinpath("data", *parts)
             file_path.parent.mkdir(parents=True, exist_ok=True)
             frame.write_parquet(file_path)
-        if complete:
-            (dataset.path / ShardingStep.COMPLETION_MARKER).touch()
+            if complete:
+                (release_dir / ShardingStep.COMPLETION_MARKER).touch()
         ShardingStep.load(project, config_file).run()
-    return project_path / "datasets" / "sharding"
+    return project.dataset_path("sharding")
 
 
 def shard_extraction(tmp_path: Path, files: dict[str, pl.DataFrame], **config: Any) -> Path:
@@ -380,10 +252,9 @@ def read_shards(sharding_path: Path) -> list[pl.DataFrame]:
 
 def assert_nothing_written(tmp_path: Path) -> None:
     """A failed sharding run leaves neither shards nor a completion marker."""
-    project_path = tmp_path / "project"
-    assert not (project_path / "datasets" / "sharding" / ShardingStep.COMPLETION_MARKER).exists()
-    assert not list((project_path / "datasets" / "sharding").rglob("shard_*.parquet"))
-    assert not list((project_path / "workspace" / "sharding").rglob("shard_*.parquet"))
+    output = tmp_path / "project" / "exports" / "sharding"
+    assert not (output / ShardingStep.COMPLETION_MARKER).exists()
+    assert not list(output.rglob("shard_*.parquet"))
 
 
 @pytest.mark.parametrize(
@@ -413,6 +284,7 @@ def test_sharding_extraction_input_writes_shards(tmp_path: Path) -> None:
             "db_b/2.0/t1/A.parquet": event_frame([1], "A", times=[T2]),
             "db_b/2.0/t3/C.parquet": event_frame([3], "C", times=[T0]),
         },
+        datasets=["db_a/1.0", "db_b/2.0"],
     )
 
     (shard,) = read_shards(sharding_path)
@@ -450,9 +322,9 @@ def test_sharding_extraction_input_requires_completion_marker(tmp_path: Path, wr
 @pytest.mark.parametrize(
     ("relative_path", "message"),
     [
-        ("db/1.0/t/A.tmp.parquet", r"unfinished extraction file db/1.0/t/A.tmp.parquet"),
-        ("db/1.0/t/extra/A.parquet", r"is not an extraction output: unexpected file db/1.0/t/extra/A.parquet"),
-        ("db/1.0/A.parquet", r"is not an extraction output: unexpected file db/1.0/A.parquet"),
+        ("db/1.0/t/A.tmp.parquet", r"unfinished extraction file t/A.tmp.parquet"),
+        ("db/1.0/t/extra/A.parquet", r"is not an extraction output: unexpected file t/extra/A.parquet"),
+        ("db/1.0/A.parquet", r"is not an extraction output: unexpected file A.parquet"),
     ],
     ids=["tmp", "too-deep", "too-shallow"],
 )
@@ -464,20 +336,6 @@ def test_sharding_extraction_input_rejects_tmp_and_unexpected_files(
     with pytest.raises(ValueError, match=message):
         shard_extraction(tmp_path, files)
     assert_nothing_written(tmp_path)
-
-
-def test_release_paths_are_literal_for_sharding_and_vocabulary(tmp_path: Path) -> None:
-    output = shard_extraction(
-        tmp_path,
-        {"db/v[1]/t/A.parquet": event_frame([17], "selected"), "db/v1/t/A.parquet": event_frame([23], "other")},
-        datasets=["db/v[1]"],
-    )
-    (shard,) = read_shards(output)
-    assert shard.select("subject_id", "code").rows() == [(17, "selected")]
-    project = WeavEHRProject(tmp_path / "project")
-    source = project.add_dataset("extraction")
-    source.write_codes()
-    assert set(pl.read_parquet(source.metadata_path / "codes.parquet", glob=False)["code"]) == {"selected", "other"}
 
 
 def test_sharding_extraction_input_filters_dataset_version(tmp_path: Path) -> None:
@@ -506,6 +364,7 @@ def test_sharding_event_selection_excludes_by_dataset_table_event(tmp_path: Path
             "db_b/1.0/t1/EV.parquet": event_frame([1], "b-t1"),
             "db_b/1.0/t2/EV.parquet": event_frame([1], "b-t2"),
         },
+        datasets=["db_a", "db_b"],
         exclude_events=["db_a/t1/EV"],
     )
 
@@ -676,13 +535,12 @@ def test_sharding_extension_columns_with_concept_input(tmp_path: Path) -> None:
     sharding_path = shard_input(
         tmp_path,
         {
-            "heart_rate/1.0.0/testdb/1.0.parquet": event_frame(
+            "testdb/1.0/heart_rate/1.0.0.parquet": event_frame(
                 [1], "heart_rate//bpm", stay_id=pl.Series(["100"], dtype=pl.String)
             ),
-            "lactate/1.0.0/testdb/1.0.parquet": event_frame([1], "lactate//mmol/l"),
+            "testdb/1.0/lactate/1.0.0.parquet": event_frame([1], "lactate//mmol/l"),
         },
         {"concept_step": "Concept", "extension_columns": ["stay_id"]},
-        input_dataset="concept",
     )
 
     (shard,) = read_shards(sharding_path)
@@ -707,12 +565,12 @@ order, so the shard has them in ascending order only if ``numeric_value`` breaks
 def test_ungrouped_shards_equal_main_plus_namespace_column(tmp_path: Path, input_kind: str) -> None:
     """Without subject groups the shards equal keying by (dataset, subject_id), plus subject_namespace == dataset."""
     if input_kind == "concept":
-        files = {f"{name}/1.0.0/{dataset}/1.0.parquet": frame for (dataset, name), frame in UNGROUPED_FRAMES.items()}
+        files = {f"{dataset}/1.0/{name}/1.0.0.parquet": frame for (dataset, name), frame in UNGROUPED_FRAMES.items()}
         config: dict[str, Any] = {"concept_step": "Concept"}
     else:
         files = {f"{dataset}/1.0/{name}/EV.parquet": frame for (dataset, name), frame in UNGROUPED_FRAMES.items()}
         config = {"extraction_step": "Extraction"}
-    sharding_path = shard_input(tmp_path, files, {**config, "subjects_per_shard": 2}, input_dataset=input_kind)
+    sharding_path = shard_input(tmp_path, files, {**config, "datasets": ["db_a", "db_b"], "subjects_per_shard": 2})
 
     # Shards as keyed by (dataset, subject_id), sorted by dataset, subject_id, time and code, then by the
     # tie-breakers numeric_value and text_value with nulls last.
@@ -780,7 +638,7 @@ def test_sharding_breaks_ties_with_concept_input(tmp_path: Path) -> None:
     sharding_path = shard_input(
         tmp_path,
         {
-            "heart_rate/1.0.0/testdb/1.0.parquet": event_frame(
+            "testdb/1.0/heart_rate/1.0.0.parquet": event_frame(
                 [1] * len(rows),
                 "heart_rate//bpm",
                 times=[T0] * len(rows),
@@ -790,7 +648,6 @@ def test_sharding_breaks_ties_with_concept_input(tmp_path: Path) -> None:
             )
         },
         {"concept_step": "Concept", "extension_columns": ["stay_id"]},
-        input_dataset="concept",
     )
 
     (shard,) = read_shards(sharding_path)
@@ -895,27 +752,51 @@ def test_sharding_writes_fixed_row_groups_and_byte_identical_files(
     assert shard_files[0].read_bytes() == shard_files[1].read_bytes()
 
 
-def test_dataset_filter_without_match_warns(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """A datasets entry that matches no input file is reported, and the other entries still apply."""
-    with caplog.at_level(logging.WARNING, logger="weavehr"):
-        sharding_path = shard_extraction(
-            tmp_path, {"db/1.0/t/A.parquet": event_frame([1], "A")}, datasets=["db", "nope/1.0"]
+@pytest.mark.parametrize("selectors", [["db", "nope/1.0"], ["db/9.9"]])
+def test_unknown_release_fails(tmp_path: Path, selectors: list[str]) -> None:
+    """A missing member of a requested pool must not silently drop out."""
+    with pytest.raises(FileNotFoundError, match="has no completed output"):
+        shard_extraction(tmp_path, {"db/1.0/t/A.parquet": event_frame([1], "A")}, datasets=selectors)
+    assert_nothing_written(tmp_path)
+
+
+@pytest.mark.parametrize("selectors", [[], ["db"], ["db/1.0", "db/2.0"]])
+def test_pool_requires_one_release_per_source(tmp_path: Path, selectors: list[str]) -> None:
+    with pytest.raises(ValueError, match="select|Select"):
+        shard_extraction(
+            tmp_path,
+            {"db/1.0/t/A.parquet": event_frame([1], "A"), "db/2.0/t/B.parquet": event_frame([1], "B")},
+            datasets=selectors,
         )
-
-    assert "dataset filter 'nope/1.0' matches no input file" in caplog.messages
-    assert not any("'db'" in message for message in caplog.messages)
-    (shard,) = read_shards(sharding_path)
-    assert shard["code"].to_list() == ["A"]
+    assert_nothing_written(tmp_path)
 
 
-def test_empty_selection_writes_no_shards(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """Filters that leave no input file skip the shards with a warning and still complete, as before."""
-    with caplog.at_level(logging.WARNING, logger="weavehr"):
-        sharding_path = shard_extraction(tmp_path, {"db/1.0/t/A.parquet": event_frame([1], "A")}, datasets=["db/9.9"])
+def test_release_paths_are_literal_for_sharding_and_vocabulary(tmp_path: Path) -> None:
+    output = shard_extraction(
+        tmp_path,
+        {"db/v[1]/t/A.parquet": event_frame([17], "selected"), "db/v1/t/A.parquet": event_frame([23], "other")},
+        datasets=["db/v[1]"],
+    )
+    (shard,) = read_shards(output)
+    assert shard.select("subject_id", "code").rows() == [(17, "selected")]
+    project = WeavEHRProject(tmp_path / "project")
+    source = project.add_dataset("extraction", "db", "v[1]")
+    source.write_codes()
+    assert pl.read_parquet(source.metadata_path / "codes.parquet", glob=False)["code"].to_list() == ["selected"]
 
-    assert read_shards(sharding_path) == []
-    assert (sharding_path / ShardingStep.COMPLETION_MARKER).exists()
-    assert any(message.startswith("Skipping sharding step: no input files selected") for message in caplog.messages)
+
+def test_explicit_multi_version_pool_keeps_overlapping_ids_in_separate_shards(tmp_path: Path) -> None:
+    output = shard_extraction(
+        tmp_path,
+        {"db/1.0/t/A.parquet": event_frame([1], "old"), "db/2.0/t/A.parquet": event_frame([1], "new")},
+        datasets=["db/2.0", "db/1.0"],
+        allow_multiple_versions=True,
+        subjects_per_shard=1,
+    )
+    assert [
+        shard.select("dataset", "subject_namespace", "subject_id", "code").row(0) for shard in read_shards(output)
+    ] == [("db/1.0", "db/1.0", 1, "old"), ("db/2.0", "db/2.0", 1, "new")]
+    assert set(pl.read_parquet(output / "metadata/codes.parquet")["code"]) == {"old", "new"}
 
 
 def test_zero_row_event_file(tmp_path: Path) -> None:

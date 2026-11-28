@@ -62,13 +62,13 @@ def scan_events(
     concept_step: str = "concept",
     extraction_step: str = "extraction",
 ) -> pl.LazyFrame:
-    """Lazily scan harmonised concepts and/or extracted MEDS events from one dataset.
+    """Lazily scan harmonised concepts and/or extracted MEDS events from one completed dataset release.
 
     Args:
         project: Existing project or its directory. Paths are opened read-only.
         concepts: YAML concept identifiers (heart_rate.1.0.0 or the full identifier),
             or an unambiguous concept name.
-        dataset: Dataset name, or name/version when the project holds multiple versions.
+        dataset: Dataset name/version, or a name with one completed version in the selected steps.
         events: Extraction streams as dataset/table or dataset/table/EVENT. A bare event
             name selects matching streams across tables of the requested dataset.
         codes: Exact MEDS code(s) in extraction. With events, restrict those streams.
@@ -91,17 +91,24 @@ def scan_events(
     name, version = split_dataset(dataset)
     if not isinstance(project, WeavEHRProject):
         project = WeavEHRProject(project, read_only=True)
-    files = concept_input_files(project.completed_dataset(concept_step).data_path) if concepts else []
+    steps = []
+    if concepts:
+        steps.append((concept_step, concept_input_files))
     if events or codes:
-        files.extend(extraction_input_files(extraction_step, project.completed_dataset(extraction_step).data_path))
+        steps.append((extraction_step, extraction_input_files))
+    if not version:
+        versions = sorted({v for step, _ in steps for n, v in project.completed_releases(step) if n == name})
+        if not versions:
+            raise FileNotFoundError(f"No completed output for {dataset!r} in steps {[step for step, _ in steps]}")
+        if len(versions) > 1:
+            raise ValueError(f"Specify dataset as {name}/<version>. Available versions: {', '.join(versions)}")
+        version = versions[0]
 
-    files = [f for f in files if f.dataset == name and (not version or f.version == version)]
-    if not files:
-        raise KeyError(f"No output for dataset {dataset!r} in the selected steps")
-    versions = sorted({f.version for f in files})
-    if len(versions) > 1:
-        raise ValueError(f"Specify dataset as {name}/<version>. Available versions: {', '.join(versions)}")
-
+    files = [
+        file
+        for step, discover in steps
+        for file in discover(project.completed_dataset(step, name, version).data_path, name, version)
+    ]
     selected = _select([f for f in files if f.concept is not None], concepts, "concept", dataset)
     raw = [f for f in files if f.event is not None]
     if events:

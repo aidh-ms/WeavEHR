@@ -1213,7 +1213,7 @@ def _run_pipeline(
 
 
 def _concept_output(project: WeavEHRProject, name: str) -> pl.DataFrame:
-    path = project.datasets_path / "concept" / "data" / name / "1.0.0" / DATASET / "1.0.parquet"
+    path = project.datasets_path / DATASET / "1.0" / "concept" / "data" / name / "1.0.0.parquet"
     return pl.read_parquet(path).sort("time")
 
 
@@ -1264,7 +1264,7 @@ def test_end_to_end_sofa_renal_concept(tmp_path: Path) -> None:
     assert df.schema["numeric_value"] == pl.Float32
     assert df["dataset"].unique().to_list() == [DATASET]
 
-    codes = pl.read_parquet(project.datasets_path / "concept" / "metadata" / "codes.parquet")
+    codes = pl.read_parquet(project.datasets_path / DATASET / "1.0" / "concept" / "metadata" / "codes.parquet")
     assert "sofa_renal//points" in codes["code"].to_list()
 
 
@@ -1311,7 +1311,7 @@ def test_end_to_end_total_sofa_chain(tmp_path: Path) -> None:
 
     # As the three parts arrive, GCS falls from 12 to 7 to 3 (CNS 2, 3, 4).
     # The later recorded total 12 takes precedence over those older parts.
-    assert not (project.datasets_path / "concept" / "data" / "gcs_components").exists()
+    assert not (project.datasets_path / DATASET / "1.0" / "concept" / "data" / "gcs_components").exists()
     assert _concept_output(project, "gcs_total")["numeric_value"].to_list() == [12.0]
     assert _concept_output(project, "gcs")["numeric_value"].to_list() == [12.0, 7.0, 3.0, 12.0]
     # The worst CNS 4 and coagulation 3 persist in total SOFA despite recovery.

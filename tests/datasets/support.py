@@ -732,7 +732,7 @@ def run_concepts(
     ]
     schemas = extracted_event_schemas(dataset, version)
     project = WeavEHRProject(root / "project")
-    extraction = project.add_dataset(EXTRACTION_STEP.lower())
+    extraction = project.add_dataset(EXTRACTION_STEP.lower(), dataset, version)
     for key, source in sources.items():
         table, event = _source_key(key)
         if not any(t == table and e in (None, event) for t, e in read):
@@ -742,11 +742,12 @@ def run_concepts(
             frame = extracted_rows(dataset=dataset, version=version, table=table, event=event, rows=rows)
         else:
             frame = _typed_frame(MEDS_SCHEMA, rows, f"source {key!r} (not extracted by {dataset} {version})")
-        target = extraction.data_path / dataset / version / table / f"{event}.parquet"
+        target = extraction.data_path / table / f"{event}.parquet"
         target.parent.mkdir(parents=True, exist_ok=True)
         frame.write_parquet(target)
     extraction.write_metadata({})
     extraction.write_codes()
+    project.completion_marker(EXTRACTION_STEP, dataset, version).touch()
 
     step_config = root / "concept_step.yml"
     mapping_config: dict[str, Any] = {"name": dataset, "version": version}
@@ -769,10 +770,10 @@ def run_concepts(
     finally:
         concept_config_registry.clear()
 
-    data_path = project.datasets[CONCEPT_STEP.lower()].data_path
+    data_path = project.completed_dataset(CONCEPT_STEP, dataset, version).data_path
     outputs = {}
     for name, concept in loaded.items():
-        output_file = data_path.joinpath(*concept.identifier_tuple[1:], dataset, f"{version}.parquet")
+        output_file = data_path / concept.name / f"{concept.version}.parquet"
         if output_file.exists():
             outputs[name] = pl.read_parquet(output_file)
     return outputs

@@ -86,7 +86,7 @@ def project(tmp_path: Path, demo_dirs: None) -> WeavEHRProject:
 
 class TestInheritedExtraction:
     def test_inherited_table_with_path_override(self, project: WeavEHRProject) -> None:
-        output = project.datasets_path / "extraction" / "data" / "testdb-demo" / "1.0" / "vitals" / "CHART.parquet"
+        output = project.datasets_path / "testdb-demo" / "1.0" / "extraction" / "data" / "vitals" / "CHART.parquet"
         assert output.exists()
 
         df = pl.read_parquet(output)
@@ -94,18 +94,18 @@ class TestInheritedExtraction:
         assert "CHART//220045//Heart Rate//bpm" in df["code"].to_list()
 
     def test_tombstoned_table_is_not_extracted(self, project: WeavEHRProject) -> None:
-        demo_data = project.datasets_path / "extraction" / "data" / "testdb-demo"
-        assert not (demo_data / "1.0" / "measurements").exists()
+        demo_data = project.datasets_path / "testdb-demo" / "1.0" / "extraction" / "data"
+        assert not (demo_data / "measurements").exists()
 
     def test_base_dataset_is_unaffected(self, project: WeavEHRProject) -> None:
-        base_data = project.datasets_path / "extraction" / "data" / "testdb" / "1.0"
+        base_data = project.datasets_path / "testdb" / "1.0" / "extraction" / "data"
         assert (base_data / "vitals" / "CHART.parquet").exists()
         assert (base_data / "measurements" / "WEIGHT.parquet").exists()
 
 
 class TestInheritedConcepts:
     def test_concept_mapping_is_inherited_by_demo(self, project: WeavEHRProject) -> None:
-        output = project.datasets_path / "concept" / "data" / "heart_rate" / "1.0.0" / "testdb-demo" / "1.0.parquet"
+        output = project.datasets_path / "testdb-demo" / "1.0" / "concept" / "data" / "heart_rate" / "1.0.0.parquet"
         assert output.exists()
 
         df = pl.read_parquet(output)
@@ -114,5 +114,5 @@ class TestInheritedConcepts:
         assert df["dataset"].unique().to_list() == ["testdb-demo"]
 
     def test_base_concept_still_extracted(self, project: WeavEHRProject) -> None:
-        output = project.datasets_path / "concept" / "data" / "heart_rate" / "1.0.0" / "testdb" / "1.0.parquet"
+        output = project.datasets_path / "testdb" / "1.0" / "concept" / "data" / "heart_rate" / "1.0.0.parquet"
         assert output.exists()

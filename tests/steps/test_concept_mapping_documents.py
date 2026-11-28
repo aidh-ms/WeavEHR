@@ -29,7 +29,7 @@ def run(tmp_path: Path, extraction_config: Path, concept_config: Path, mappings:
 
 
 def output(project: WeavEHRProject, name: str) -> pl.DataFrame:
-    path = project.datasets_path / "concept" / "data" / name / "1.0.0" / "testdb" / "1.0.parquet"
+    path = project.datasets_path / "testdb" / "1.0" / "concept" / "data" / name / "1.0.0.parquet"
     return pl.read_parquet(path).sort("subject_id", "time", "numeric_value")
 
 
@@ -91,8 +91,8 @@ def test_simple_and_derived_mappings_are_combined(
     assert df["stay_id"].to_list() == ["100", "100", None]
 
     # Neither the combined mappings' parts nor a simple mapping's own parts are left behind.
-    output_dir = project.datasets_path / "concept" / "data" / "vital" / "1.0.0" / "testdb"
-    assert [path.name for path in output_dir.iterdir()] == ["1.0.parquet"]
+    output_dir = project.datasets_path / "testdb" / "1.0" / "concept" / "data" / "vital"
+    assert [path.name for path in output_dir.iterdir()] == ["1.0.0.parquet"]
     assert not [path for path in (tmp_path / "project").rglob("*") if path.suffix in {".parts", ".tmp"}]
 
 

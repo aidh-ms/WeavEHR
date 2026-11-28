@@ -67,7 +67,7 @@ class TestExtractionStep:
     def test_writes_meds_parquet_per_event(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_extraction(tmp_path, extraction_config)
 
-        output = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
+        output = project.datasets_path / "testdb/1.0/extraction/data/vitals/CHART.parquet"
         assert output.exists()
 
         df = pl.read_parquet(output)
@@ -82,13 +82,13 @@ class TestExtractionStep:
     def test_output_is_moved_from_workspace_to_dataset(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_extraction(tmp_path, extraction_config)
 
-        data_path = project.datasets_path / "extraction" / "data"
+        data_path = project.dataset_path("extraction", "testdb", "1.0") / "data"
         assert sorted(p.relative_to(data_path).as_posix() for p in data_path.rglob("*.parquet")) == [
-            "testdb/1.0/measurements/HEIGHT.parquet",
-            "testdb/1.0/measurements/WEIGHT.parquet",
-            "testdb/1.0/vitals/CHART.parquet",
+            "measurements/HEIGHT.parquet",
+            "measurements/WEIGHT.parquet",
+            "vitals/CHART.parquet",
         ]
-        assert not list((project.workspace_path / "extraction").rglob("*.parquet"))
+        assert not list((project.workspace_path / "testdb" / "1.0" / "extraction").rglob("*.parquet"))
 
     @pytest.mark.parametrize(
         ("include_event_name", "expected_codes"),
@@ -123,16 +123,14 @@ class TestExtractionStep:
             extraction_config,
             include_event_name_in_code=include_event_name,
         )
-        df = pl.read_parquet(
-            project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
-        )
+        df = pl.read_parquet(project.dataset_path("extraction", "testdb", "1.0") / "data" / "vitals" / "CHART.parquet")
 
         assert set(df["code"].to_list()) == expected_codes
 
     def test_join_and_values(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_extraction(tmp_path, extraction_config)
         df = pl.read_parquet(
-            project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
+            project.dataset_path("extraction", "testdb", "1.0") / "data" / "vitals" / "CHART.parquet"
         ).sort("time")
 
         heart_rates = df.filter(pl.col("code").str.contains("Heart Rate"))
@@ -163,7 +161,7 @@ class TestExtractionStep:
             extraction_config,
             include_event_name_in_code=include_event_name,
         )
-        base = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "measurements"
+        base = project.dataset_path("extraction", "testdb", "1.0") / "data" / "measurements"
 
         weight = pl.read_parquet(base / "WEIGHT.parquet")
         height = pl.read_parquet(base / "HEIGHT.parquet")
@@ -209,47 +207,12 @@ class TestExtractionStep:
         project = run_extraction(tmp_path, extraction_config)
 
         weight = pl.read_parquet(
-            project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "measurements" / "WEIGHT.parquet"
+            project.dataset_path("extraction", "testdb", "1.0") / "data" / "measurements" / "WEIGHT.parquet"
         )
         assert weight.select("code", "numeric_value").rows() == [("WEIGHT//heavy", 80.0), ("WEIGHT//light", 60.0)]
 
-        output_dir = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "measurements"
+        output_dir = project.dataset_path("extraction", "testdb", "1.0") / "data" / "measurements"
         assert sorted(p.name for p in output_dir.iterdir()) == ["HEIGHT.parquet", "WEIGHT.parquet"]
-
-    def test_appends_to_existing_event_output(self, tmp_path: Path, extraction_config: Path) -> None:
-        project = WeavEHRProject(tmp_path / "project")
-        load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
-        step = ExtractionStep.load(project, extraction_config)
-        step.setup_config()
-        step.setup_project()
-
-        workspace = project.workspace_path / "extraction" / "testdb" / "1.0" / "measurements"
-        workspace.mkdir(parents=True)
-        existing = pl.DataFrame(
-            {
-                "subject_id": [9],
-                "time": [datetime(2023, 1, 1)],
-                "code": ["WEIGHT//earlier"],
-                "numeric_value": [1.0],
-                "text_value": [None],
-                "stay_id": [90],
-            },
-            schema={
-                "subject_id": pl.Int64,
-                "time": pl.Datetime(time_unit="us"),
-                "code": pl.String,
-                "numeric_value": pl.Float32,
-                "text_value": pl.String,
-                "stay_id": pl.Int64,
-            },
-        )
-        existing.write_parquet(workspace / "WEIGHT.parquet")
-
-        step.extract()
-
-        weight = pl.read_parquet(workspace / "WEIGHT.parquet")
-        assert weight["numeric_value"].to_list() == [1.0, 80.0, 60.0]
-        assert sorted(p.name for p in workspace.iterdir()) == ["HEIGHT.parquet", "WEIGHT.parquet"]
 
     @pytest.mark.parametrize(
         ("include_event_name", "expected_code"),
@@ -270,31 +233,30 @@ class TestExtractionStep:
             extraction_config,
             include_event_name_in_code=include_event_name,
         )
-        metadata_path = project.datasets_path / "extraction" / "metadata"
+        metadata_path = project.dataset_path("extraction", "testdb", "1.0") / "metadata"
 
         assert (metadata_path / "dataset.json").exists()
 
         codes = pl.read_parquet(metadata_path / "codes.parquet")
         assert expected_code in codes["code"].to_list()
 
-    def test_rerun_is_skipped_without_overwrite(self, tmp_path: Path, extraction_config: Path) -> None:
+    def test_vocabulary_and_snapshot_follow_table_selection(self, tmp_path: Path, extraction_config: Path) -> None:
+        with extraction_config.open("a") as f:
+            f.write('      includes: ["testdb.1.0.measurements"]\n')
         project = run_extraction(tmp_path, extraction_config)
-        output = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
-        first_mtime = output.stat().st_mtime_ns
-
-        load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
-
-        assert (project.datasets_path / "extraction" / ".complete").exists()
-        step = ExtractionStep.load(project, extraction_config)
-        step.run()
-        assert output.stat().st_mtime_ns == first_mtime
+        output = project.completed_dataset("extraction", "testdb", "1.0")
+        assert {p.name for p in (output.path / "configs" / "table").rglob("*.yml")} == {"measurements.yml"}
+        assert set(pl.read_parquet(output.metadata_path / "codes.parquet")["code"]) == {
+            "PRE//WEIGHT//kg//POST",
+            "HEIGHT//m",
+        }
 
     def test_rerun_is_skipped_after_workspace_removed(self, tmp_path: Path, extraction_config: Path) -> None:
         """The workspace is empty after a run, so removing it must not trigger a full re-extraction."""
         project = run_extraction(tmp_path, extraction_config)
-        output = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
+        output = project.dataset_path("extraction", "testdb", "1.0") / "data" / "vitals" / "CHART.parquet"
         first_mtime = output.stat().st_mtime_ns
-        shutil.rmtree(project.workspace_path / "extraction")
+        shutil.rmtree(project.workspace_path / "testdb" / "1.0" / "extraction")
 
         load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
         ExtractionStep.load(project, extraction_config).run()
@@ -316,28 +278,28 @@ class TestExtractionStep:
         with caplog.at_level(logging.INFO, logger="weavehr"), pytest.raises(RuntimeError):
             step.run()
         assert not any(msg.startswith("Finished step") for msg in caplog.messages)
-        marker = project.datasets_path / "extraction" / ".complete"
-        assert (project.workspace_path / "extraction").exists()
-        assert (project.datasets_path / "extraction").exists()
+        marker = project.dataset_path("extraction", "testdb", "1.0") / ".complete"
+        assert (project.workspace_path / "testdb" / "1.0" / "extraction").exists()
+        assert (project.dataset_path("extraction", "testdb", "1.0")).exists()
         assert not marker.exists()
 
         load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
         ExtractionStep.load(project, extraction_config).run()
 
-        dataset_output = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
+        dataset_output = project.dataset_path("extraction", "testdb", "1.0") / "data" / "vitals" / "CHART.parquet"
         assert dataset_output.exists(), "interrupted run was treated as complete and skipped"
         assert pl.read_parquet(dataset_output).height == 4
-        assert (project.datasets_path / "extraction" / "metadata" / "codes.parquet").exists()
+        assert (project.dataset_path("extraction", "testdb", "1.0") / "metadata" / "codes.parquet").exists()
         assert marker.exists()
 
     def test_rerun_after_dataset_removed_does_not_duplicate_rows(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_extraction(tmp_path, extraction_config)
-        shutil.rmtree(project.datasets_path / "extraction")
+        shutil.rmtree(project.dataset_path("extraction", "testdb", "1.0"))
 
         load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
         ExtractionStep.load(project, extraction_config).run()
 
-        dataset_output = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
+        dataset_output = project.dataset_path("extraction", "testdb", "1.0") / "data" / "vitals" / "CHART.parquet"
         assert pl.read_parquet(dataset_output).height == 4
 
     def test_no_matching_tables_warns_and_skips(
@@ -364,8 +326,8 @@ config:
         assert any(
             r.levelno == logging.WARNING and "No tables selected for test/1.0" in r.getMessage() for r in caplog.records
         )
-        data_path = project.datasets_path / "extraction" / "data"
-        assert list(data_path.rglob("*.parquet")) == []
+        data_path = project.dataset_path("extraction", "test", "1.0") / "data"
+        assert data_path.is_dir() and not list(data_path.rglob("*.parquet"))
 
     def test_schema_error_identifies_the_table(self, tmp_path: Path, data_dir: Path, extraction_config: Path) -> None:
         source = data_dir / "measurements.csv"
@@ -393,21 +355,21 @@ config:
         assert len(finished) == 1
         assert finished[0].endswith(f"Output: {step.output_path}")
 
-        data_path = project.datasets_path / "extraction" / "data"
+        data_path = project.dataset_path("extraction", "testdb", "1.0") / "data"
         # measurements still processed, vitals skipped
-        assert (data_path / "testdb" / "1.0" / "measurements" / "WEIGHT.parquet").exists()
-        assert not (data_path / "testdb" / "1.0" / "vitals" / "CHART.parquet").exists()
+        assert (data_path / "measurements" / "WEIGHT.parquet").exists()
+        assert not (data_path / "vitals" / "CHART.parquet").exists()
 
     def test_config_snapshot_saved_to_project(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_extraction(tmp_path, extraction_config)
-        snapshot = project.configs_path / "table" / "testdb" / "1.0" / "vitals.yml"
+        snapshot = project.dataset_path("extraction", "testdb", "1.0") / "configs/table/testdb/1.0/vitals.yml"
         assert snapshot.exists()
 
     def test_skipped_step_keeps_config_snapshot(
         self, tmp_path: Path, extraction_config: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         project = run_extraction(tmp_path, extraction_config)
-        snapshot = project.configs_path / "table" / "testdb" / "1.0" / "vitals.yml"
+        snapshot = project.dataset_path("extraction", "testdb", "1.0") / "configs/table/testdb/1.0/vitals.yml"
         original = snapshot.read_text()
 
         # Change a table config after the completed run, then re-run without overwrite.
@@ -484,7 +446,7 @@ config:
         load_extracation_config(config_dir)
         ExtractionStep.load(project, config_file).run()
 
-        output = project.datasets_path / "extraction" / "data" / "pqdb" / "1.0" / "vitals" / "CHART.parquet"
+        output = project.dataset_path("extraction", "pqdb", "1.0") / "data" / "vitals" / "CHART.parquet"
         assert output.exists()
 
         df = pl.read_parquet(output).sort("subject_id")
@@ -556,7 +518,7 @@ config:
         load_extracation_config(config_dir)
         ExtractionStep.load(project, config_file).run()
 
-        output = project.datasets_path / "extraction" / "data" / "decimaldb" / "1.0" / "vitals" / "CHART.parquet"
+        output = project.dataset_path("extraction", "decimaldb", "1.0") / "data" / "vitals" / "CHART.parquet"
         df = pl.read_parquet(output).sort("subject_id")
 
         assert df.height == 2
@@ -619,7 +581,7 @@ config:
         load_extracation_config(tmp_path / "config" / "partdb" / "1.0" / "tables")
         ExtractionStep.load(project, config_file).run()
 
-        output = project.datasets_path / "extraction" / "data" / "partdb" / "1.0" / "observations" / "OBS.parquet"
+        output = project.dataset_path("extraction", "partdb", "1.0") / "data" / "observations" / "OBS.parquet"
         df = pl.read_parquet(output).sort("subject_id")
         # both part files are read and concatenated
         assert df.height == 2
@@ -698,7 +660,7 @@ config:
         load_extracation_config(config_dir)
         ExtractionStep.load(project, config_file).run()
 
-        output = project.datasets_path / "extraction" / "data" / "joindb" / "1.0" / "events" / "EVENT.parquet"
+        output = project.dataset_path("extraction", "joindb", "1.0") / "data" / "events" / "EVENT.parquet"
         df = pl.read_parquet(output).sort("subject_id")
         expected = events.filter(pl.col("subject_id").is_first_distinct()).sort("subject_id")
         assert df["numeric_value"].to_list() == expected["value"].to_list()

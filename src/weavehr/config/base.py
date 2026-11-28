@@ -14,6 +14,13 @@ import yaml
 from pydantic import BaseModel, Field, computed_field
 
 
+def path_component(value: str) -> str:
+    """Validate a single name used to address files inside a project."""
+    if not value or not value.isprintable() or value in (".", "..") or Path(value).name != value or "\\" in value:
+        raise ValueError(f"Expected a single path component, got {value!r}")
+    return value
+
+
 class BaseConfig(BaseModel, metaclass=ABCMeta):
     """Abstract base class for configuration objects.
 

@@ -149,10 +149,8 @@ post_join_callbacks:
 Within the extraction step's output dataset, files are organised by provenance:
 
 ```
-datasets/extraction/data/<dataset>/<version>/<table>/<EVENT>.parquet
+datasets/<dataset>/<version>/extraction/data/<table>/<EVENT>.parquet
 ```
-
-If the same event file already exists (e.g. when several table configs write to the same event), new rows are appended.
 
 ## Adding a new dataset
 

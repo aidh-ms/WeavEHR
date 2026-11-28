@@ -31,8 +31,8 @@ class Step:
         self._registry = {concept.identifier: concept for concept in concepts}
         self._root = root
 
-    def concept_output_file(self, concept: ConceptConfig, dataset: str, version: str) -> Path:
-        return self._root / concept.name / concept.version / dataset / f"{version}.parquet"
+    def concept_output_file(self, concept: ConceptConfig) -> Path:
+        return self._root / concept.name / f"{concept.version}.parquet"
 
 
 class Recording(BaseConceptTransformer):
@@ -73,7 +73,7 @@ def source(name: str, version: str = "1.0.0", unit: str = "u") -> ConceptConfig:
 
 
 def write_output(step: Step, concept: ConceptConfig, *values: float) -> None:
-    output_file = step.concept_output_file(concept, DATASET, DATASET_VERSION)
+    output_file = step.concept_output_file(concept)
     output_file.parent.mkdir(parents=True, exist_ok=True)
     pl.DataFrame(
         {
@@ -96,7 +96,7 @@ def config(*identifiers: str) -> ComplexDatasetConceptConfig:
 
 
 def output_of(step: Step, concept: ConceptConfig) -> pl.DataFrame:
-    return pl.read_parquet(step.concept_output_file(concept, DATASET, DATASET_VERSION))
+    return pl.read_parquet(step.concept_output_file(concept))
 
 
 def test_dependencies_are_resolved_and_keyed_by_name(tmp_path: Path, concept: ConceptConfig) -> None:
@@ -159,7 +159,7 @@ def test_preserved_infusion_metadata_reaches_a_downstream_transform(tmp_path: Pa
     norepinephrine = source("norepinephrine_rate", unit="mcg/kg/min")
     step = Step(tmp_path, norepinephrine)
     write_output(step, norepinephrine, 0.25, 0.125, 0.0)
-    path = step.concept_output_file(norepinephrine, DATASET, DATASET_VERSION)
+    path = step.concept_output_file(norepinephrine)
     dependency = pl.read_parquet(path).with_columns(
         pl.Series("orderid", ["101", "102", "102"]),
         pl.Series("linkorderid", ["101", "101", "101"]),
@@ -228,7 +228,7 @@ class TestTolerantDependencies:
         TolerantRecording(concept, config(urine.identifier), cast(ConceptStep, step))()
 
         # the concept is simply not computable for this dataset; no empty parquet is left behind
-        assert not step.concept_output_file(concept, DATASET, DATASET_VERSION).exists()
+        assert not step.concept_output_file(concept).exists()
 
 
 def test_duplicate_dependency_names_are_rejected(tmp_path: Path, concept: ConceptConfig) -> None:
