@@ -49,7 +49,7 @@ See the [export guide](export.md) for both options. An interactive query reads t
 
 Steps executed with `run()` follow the same lifecycle:
 
-1. **Load configurations** — each entry in the step's `config_files` list is read recursively from disk into the step's configuration registry, honouring `includes`/`excludes` and `overwrite`. The merged registry is saved to `<project>/configs/`.
+1. **Load configurations** — WeavEHR loads the registry on first use and saves it under `<project>/configs/`.
 2. **Set up directories** — a workspace directory (`workspace/<step name>`) and a MEDS dataset (`datasets/<step name>`) are created.
 3. **Extract** — the step's core logic writes Parquet files into its workspace.
 4. **Collect** — the workspace's Parquet files are moved into `datasets/<step name>/data/`, so the data is not stored twice, and MEDS metadata is generated: `metadata/dataset.json` (dataset metadata plus ETL/MEDS version info) and `metadata/codes.parquet` (the vocabulary of all distinct codes in the output).
@@ -68,12 +68,6 @@ All step YAML files share this structure:
 name: Extraction          # step name; lowercased, it names the output directories
 version: 1.0.0
 overwrite: false          # true: re-run even if a completed run exists
-
-config_files:             # configurations to load into the step's registry
-  - path: /path/to/configs/
-    overwrite: false      # replace configs already registered under the same identifier
-    includes: []          # optional: only load these config identifiers
-    excludes: []          # optional: skip these config identifiers
 
 dataset:                  # optional metadata written to the output dataset.json
   metadata:
@@ -98,14 +92,14 @@ For dataset-bound configs the name, dataset, and version are inferred from the f
 
 ## Loading configurations
 
-Importing `weavehr` does not load any configuration. The dataset and concept configurations bundled in `configs/` are loaded into the global registries (`dataset_config_registry`, `concept_config_registry`) when the first step is created, once per process. To load custom configurations as well, call `auto_load_configs` once at startup, before creating a step:
+Importing `weavehr` does not load any configuration. The dataset and concept configurations bundled in `configs/` are loaded into the global registries (`dataset_config_registry`, `concept_config_registry`) when the first step is created, once per process. To load custom configurations as well, call `load_configs` once at startup, before creating a step:
 
 ```python
 from pathlib import Path
 
-from weavehr import auto_load_configs
+from weavehr import load_configs
 
-auto_load_configs(
+load_configs(
     load_bundled=True,  # also load the bundled configs (default)
     custom_config_path=Path("my_configs"),  # or a list of paths; same layout as configs/
     dataset_filter=["my-icu", "mimic-iv"],  # optional: only load these datasets' tables and mappings
@@ -116,10 +110,10 @@ auto_load_configs(
 - A dataset version directory in a custom root (`my_configs/datasets/mimic-iv/3.1/`) replaces the same version of the bundled configs entirely. To change only some files, add an `extends.yml` that references the same dataset and version (`dataset: mimic-iv`, `version: "3.1"`): the base is then taken from the next root that has it, and the custom directory only needs the files it changes ([versioning](versioning.md) describes how files merge). This works with `load_bundled=False` too.
 - Mappings in a custom root attach to concepts of any root, e.g. a `my_configs/datasets/my-icu/1.0/mappings/heart_rate.yml` adds `my-icu` to the bundled `heart_rate` concept.
 - `dataset_filter` lists dataset names; every other dataset is skipped in all roots. All concepts are still loaded.
-- Configurations are loaded once per process: later `auto_load_configs` calls log a warning, ignore their arguments and return `True`, and steps no longer load the bundled configs. `load_bundled=False` without a `custom_config_path` raises a `ValueError`.
+- Configurations are loaded once per process: later `load_configs` calls log a warning, ignore their arguments and return `True`, and steps no longer load the bundled configs. `load_bundled=False` without a `custom_config_path` raises a `ValueError`.
 - The sharding step's subject-group check finds `extends.yml` chains in the custom roots loaded here, so they need not be repeated in its `config_roots`.
 
-Set the environment variable `WEAVEHR_AUTO_LOAD_CONFIGS=0` (also `false`, `no`, `off`) to disable loading on step creation entirely, e.g. in tests or when you register every config yourself. An explicit `auto_load_configs()` call ignores it.
+Set the environment variable `WEAVEHR_AUTO_LOAD_CONFIGS=0` (also `false`, `no`, `off`) to disable loading on step creation entirely, e.g. in tests or when you register every config yourself. An explicit `load_configs()` call ignores it.
 
 ## The MEDS output
 

@@ -62,7 +62,7 @@ config/
     └── mappings/<name>.yml                            # per-dataset concept mapping(s) (type: simple|derived|complex; separate mappings with ---)
 ```
 
-Dataset, version, and name are inferred from file paths for dataset-bound configs. A version dir with an `extends.yml` (keys: `dataset`, `version`) inherits all configs from the referenced version: files deep-merge (dicts merge, lists/scalars replace; a multi-document mapping file replaces wholesale), `deleted: true` tombstones an inherited config, chains resolve recursively, and identity always comes from the extending version's directory (`src/weavehr/config/inheritance.py`; hooks in `registry.load_configs` and `ConceptConfig.load`). Diffs stack forward in time: the oldest fully-specified version is the reference (mimic-iv 2.2 is the reference; 3.1 and mimic-iv-demo 2.2 are marker-only extends; mimic-iv-ed-demo 2.2 is a marker-only extends of mimic-iv-ed 2.2; eicu-demo 2.0 extends eicu-crd 2.0 with one path override; omop 5.3.1 is the OMOP reference and 5.4 extends it, restating the four tables whose schema changed; aumc 1.5.0 extends omop 5.4). A version dir may contain *only* an `extends.yml`. Bundled: mimic-iv 3.1 (most complete), mimic-iv-ed 2.2, mimic-iv-ed-demo 2.2, eicu-crd 2.0, eicu-demo 2.0, nwicu 0.1.0; ~90 shared concepts. Step configs (see `example/config/{extraction,concept}.yml`) select `config_files` (with optional `includes`/`excludes` by identifier) and dataset data paths.
+Dataset, version, and name are inferred from file paths for dataset-bound configs. A version dir with an `extends.yml` (keys: `dataset`, `version`) inherits all configs from the referenced version: files deep-merge (dicts merge, lists/scalars replace; a multi-document mapping file replaces wholesale), `deleted: true` tombstones an inherited config, chains resolve recursively, and identity always comes from the extending version's directory (`src/weavehr/config/inheritance.py`; hooks in `registry.load_configs` and `ConceptConfig.load`). Diffs stack forward in time: the oldest fully-specified version is the reference (mimic-iv 2.2 is the reference; 3.1 and mimic-iv-demo 2.2 are marker-only extends; mimic-iv-ed-demo 2.2 is a marker-only extends of mimic-iv-ed 2.2; eicu-demo 2.0 extends eicu-crd 2.0 with one path override; omop 5.3.1 is the OMOP reference and 5.4 extends it, restating the four tables whose schema changed; aumc 1.5.0 extends omop 5.4). A version dir may contain *only* an `extends.yml`. Bundled: mimic-iv 3.1 (most complete), mimic-iv-ed 2.2, mimic-iv-ed-demo 2.2, eicu-crd 2.0, eicu-demo 2.0, nwicu 0.1.0; ~90 shared concepts. Step configs select source releases in `config.data` for extraction and `config.mapping_configs` for harmonisation (see `example/config/`).
 
 ## Important Conventions
 
@@ -73,7 +73,7 @@ Dataset, version, and name are inferred from file paths for dataset-bound config
 
 ## Common Workflows
 
-**Add a dataset:** create `config/datasets/<name>/<version>/tables/*.yml` table configs (pure YAML, no Python); reference from an extraction step config under `config_files` + `config.data`; verify via `datasets/extraction/metadata/codes.parquet`.
+**Add a dataset:** create `config/datasets/<name>/<version>/tables/*.yml` table configs (pure YAML, no Python); reference the release under `config.data`; verify via `datasets/<name>/<version>/extraction/metadata/codes.parquet`.
 
 **Add a concept:** define `config/concepts/<category>/<name>.yml`, then add a same-named mapping YAML per dataset under `config/datasets/<dataset>/<version>/mappings/`.
 

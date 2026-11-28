@@ -12,17 +12,14 @@ Create `config/extraction.yml` in your working directory. It tells WeavEHR which
 name: Extraction
 version: 1.0.0
 
-config_files:
-  - path: /path/to/WeavEHR/configs/datasets/mimic-iv/3.1/tables/
-
 config:
   data:
     - name: mimic-iv
+      version: "3.1"
       path: /path/to/physionet.org/files/mimiciv/3.1
 ```
 
-- `config_files` points at directories of table configurations (here: the bundled MIMIC-IV ones). You can list several directories to process multiple datasets in one run, and restrict which configs are loaded with `includes:` / `excludes:` lists of config identifiers.
-- `config.data` maps each dataset name to the local root of its raw files. The name must match the `dataset` referenced by the table configs (the bundled ones use `mimic-iv`, `mimic-iv-ed`, `eicu-crd`, `nwicu`).
+Each `config.data` entry selects a dataset version and its raw input directory. WeavEHR loads its bundled table definitions automatically.
 
 ## 2. Configure the concept step
 
@@ -32,19 +29,14 @@ Create `config/concept.yml`:
 name: Concept
 version: 1.0.0
 
-config_files:
-  - path: /path/to/WeavEHR/configs/concepts
-
 config:
   extraction_step: Extraction
-  dataset_configs:
+  mapping_configs:
     - name: mimic-iv
-      path: /path/to/WeavEHR/configs/datasets/mimic-iv/3.1/mappings/
+      version: "3.1"
 ```
 
-- `config_files` points at the dataset-agnostic concept dictionary.
-- `extraction_step` names the extraction step whose output should be used as input.
-- `dataset_configs` points at the per-dataset concept mappings.
+`extraction_step` names the input step. Each entry in `mapping_configs` selects the release to harmonise using its registered mappings.
 
 ## 3. Run the pipeline
 
