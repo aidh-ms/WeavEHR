@@ -7,6 +7,7 @@ code patterns, and outputs MEDS-compliant Parquet files.
 
 import gc
 import shutil
+from collections import defaultdict
 from functools import cached_property
 from graphlib import TopologicalSorter
 from pathlib import Path
@@ -76,6 +77,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                 dataset,
                 version,
                 routed_cache_dir,
+                self.codes_df,
             )
 
             def extract_mapped(concept: ConceptConfig, mappings: list[DatasetConceptConfigUnion]) -> None:
@@ -351,21 +353,6 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             how="diagonal_relaxed",
         )
 
-    def _matching_codes_for_patterns(
-        self,
-        event_name: str,
-        patterns: list[str],
-    ) -> list[str]:
-        expr = None
-        for pattern in patterns:
-            current = self._code_matches(event_name, pattern)
-            expr = current if expr is None else expr | current
-
-        if expr is None:
-            return []
-
-        return self.codes_df.lazy().filter(expr).select("code").collect().get_column("code").to_list()
-
     @staticmethod
     def _simple_mappings(concept: ConceptConfig, dataset: str, version: str) -> list[MappingConfig]:
         """Return the mappings of all of a concept's simple mappings for one dataset version."""
@@ -376,80 +363,40 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             for mapping in dataset_concept.mappings
         ]
 
-    def _build_code_concept_routes(
-        self,
-        dataset: str,
-        version: str,
-        data_path: Path,
-    ) -> pl.DataFrame:
-        event_name = data_path.stem
-        rows: list[dict[str, str]] = []
-
-        for concept in self._registry.values():
-            for mapping in self._simple_mappings(concept, dataset, version):
-                if mapping.pattern.extensions or mapping.filters:
-                    continue
-
-                mapping_paths = self.event_paths(dataset, version, mapping.pattern.table, mapping.pattern.event)
-
-                if data_path not in mapping_paths:
-                    continue
-
-                for code in self._matching_codes_for_patterns(
-                    event_name,
-                    [mapping.pattern.code],
-                ):
-                    rows.append(
-                        {
-                            "source_code": code,
-                            "concept_identifier": concept.identifier,
-                        }
-                    )
-
-        if not rows:
-            return pl.DataFrame(
-                schema={
-                    "source_code": pl.String,
-                    "concept_identifier": pl.String,
-                }
-            )
-
-        return pl.DataFrame(rows).unique()
-
     def _prepare_routed_sources(
         self,
         dataset: str,
         version: str,
         cache_dir: Path,
+        codes: pl.DataFrame,
     ) -> dict[tuple[Path, str], list[Path]]:
         extraction_dataset = self.extraction_dataset
         if extraction_dataset is None:
             return {}
 
-        source_paths: set[Path] = set()
-
+        # Gather routing rules by source file once for this release. Apply its vocabulary
+        # one file at a time so only that file's routing table needs to be materialised.
+        rules_by_path: dict[Path, list[tuple[str, str]]] = defaultdict(list)
         for concept in self._registry.values():
             for mapping in self._simple_mappings(concept, dataset, version):
                 if mapping.pattern.extensions or mapping.filters:
                     continue
-
-                data_paths = self.event_paths(dataset, version, mapping.pattern.table, mapping.pattern.event)
-
-                source_paths.update(data_path for data_path in data_paths if data_path.exists())
+                for path in self.event_paths(dataset, version, mapping.pattern.table, mapping.pattern.event):
+                    if path.is_file():
+                        rules_by_path[path].append((concept.identifier, mapping.pattern.code))
 
         routed_sources: dict[tuple[Path, str], list[Path]] = {}
-
-        for data_path in sorted(source_paths):
-            routes = self._build_code_concept_routes(
-                dataset,
-                version,
-                data_path,
-            )
-
-            if routes.is_empty():
+        for data_path, rules in rules_by_path.items():
+            if len(rules) < 2:
                 continue
-
-            # Routing only pays off when multiple concepts share a source.
+            routes = pl.concat(
+                [
+                    codes.filter(self._code_matches(data_path.stem, pattern)).select(
+                        source_code="code", concept_identifier=pl.lit(identifier)
+                    )
+                    for identifier, pattern in rules
+                ]
+            ).unique()
             if routes["concept_identifier"].n_unique() < 2:
                 continue
 
