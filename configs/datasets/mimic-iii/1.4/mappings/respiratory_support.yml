@@ -10,7 +10,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(strip_str(text_value), "^([(]S[)] CMV|APRV|APRV/Biphasic[+]ApnPress|APRV/Biphasic[+]ApnVol|APV [(]cmv[)]|Ambient|Apnea
+  - text_value.str.strip_chars().str.contains("^([(]S[)] CMV|APRV|APRV/Biphasic[+]ApnPress|APRV/Biphasic[+]ApnVol|APV [(]cmv[)]|Ambient|Apnea
     Ventilation|CMV|CMV/ASSIST|CMV/ASSIST/AutoFlow|CMV/AutoFlow|CPAP/PPS|CPAP/PSV|CPAP/PSV[+]Apn TCPL|CPAP/PSV[+]ApnPres|CPAP/PSV[+]ApnVol|MMV|MMV/AutoFlow|MMV/PSV|MMV/PSV/AutoFlow|P-CMV|PCV[+]|PCV[+]/PSV|PCV[+]Assist|PRES/AC|PRVC/AC|PRVC/SIMV|PSV/SBT|SIMV|SIMV/AutoFlow|SIMV/PRES|SIMV/PSV|SIMV/PSV/AutoFlow|SIMV/VOL|SYNCHRON
     MASTER|SYNCHRON SLAVE|VOL/AC)$")
 - pattern:
@@ -23,7 +23,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(strip_str(text_value), "^(Bipap mask|CPAP mask)$")
+  - text_value.str.strip_chars().str.contains("^(Bipap mask|CPAP mask)$")
 - pattern:
     table: chartevents
     event: CHART
@@ -34,7 +34,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - strip_str(text_value) == "CPAP"
+  - text_value.str.strip_chars() == "CPAP"
 - pattern:
     table: chartevents
     event: CHART
@@ -45,7 +45,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - strip_str(text_value) == "High flow nasal cannula"
+  - text_value.str.strip_chars() == "High flow nasal cannula"
 - pattern:
     table: chartevents
     event: CHART
@@ -56,7 +56,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(strip_str(text_value), "^(Non-rebreather|Face tent|Aerosol-cool|Venti mask|Medium conc mask|Ultrasonic neb|Vapomist|Oxymizer|High
+  - text_value.str.strip_chars().str.contains("^(Non-rebreather|Face tent|Aerosol-cool|Venti mask|Medium conc mask|Ultrasonic neb|Vapomist|Oxymizer|High
     flow neb|Nasal cannula|Trach mask)$")
 - pattern:
     table: chartevents
@@ -68,7 +68,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - strip_str(text_value) == "None"
+  - text_value.str.strip_chars() == "None"
 - pattern:
     table: chartevents
     event: CHART
@@ -78,7 +78,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(strip_str(text_value), "^Ventilator$")
+  - text_value.str.strip_chars().str.contains("^Ventilator$")
   level: ventilator
 - pattern:
     table: chartevents
@@ -89,7 +89,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - strip_str(text_value) != "Other/Remarks"
+  - text_value.str.strip_chars() != "Other/Remarks"
   level: ventilator
 - pattern:
     table: chartevents
@@ -100,7 +100,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(strip_str(text_value), "(?i)^(CPAP|BIPAP).*")
+  - text_value.str.strip_chars().str.contains("(?i)^(CPAP|BIPAP).*")
   level: noninvasive
 - pattern:
     table: chartevents
@@ -111,7 +111,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(strip_str(text_value), "^(Cannula|Nasal Cannula|Face Tent|Aerosol-Cool|Trach Mask|Hi Flow Neb|Non-Rebreather|Venti
+  - text_value.str.strip_chars().str.contains("^(Cannula|Nasal Cannula|Face Tent|Aerosol-Cool|Trach Mask|Hi Flow Neb|Non-Rebreather|Venti
     Mask|Medium Conc Mask|Vapotherm|T-Piece|Hood|Hut|TranstrachealCat|Heated Neb|Ultrasonic Neb)$")
   level: oxygen
 - pattern:
@@ -124,4 +124,4 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - strip_str(text_value) == "None"
+  - text_value.str.strip_chars() == "None"

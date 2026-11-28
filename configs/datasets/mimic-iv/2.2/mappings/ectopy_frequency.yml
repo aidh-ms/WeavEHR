@@ -13,7 +13,7 @@ mappings:
     columns: &columns
       text_value: col(text_value)
     filters:
-      - str_contains(strip_str(text_value), "(?i)^none$")
+      - text_value.str.strip_chars().str.contains("(?i)^none$")
   - pattern: &both
       table: chartevents
       event: CHART
@@ -21,19 +21,19 @@ mappings:
     level: rare
     columns: *columns
     filters:
-      - str_contains(strip_str(text_value), "(?i)^rare$")
+      - text_value.str.strip_chars().str.contains("(?i)^rare$")
   - pattern: *both
     level: occasional
     columns: *columns
     filters:
-      - str_contains(strip_str(text_value), "(?i)^occasional$")
+      - text_value.str.strip_chars().str.contains("(?i)^occasional$")
   - pattern: *both
     level: frequent
     columns: *columns
     filters:
-      - str_contains(strip_str(text_value), "(?i)^frequent$")
+      - text_value.str.strip_chars().str.contains("(?i)^frequent$")
   - pattern: *both
     level: runs
     columns: *columns
     filters:
-      - str_contains(strip_str(text_value), "(?i)^runs")
+      - text_value.str.strip_chars().str.contains("(?i)^runs")

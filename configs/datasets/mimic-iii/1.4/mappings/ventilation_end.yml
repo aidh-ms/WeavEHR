@@ -28,7 +28,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(text_value, "^(Extubated|Self Extubation)$")
+  - text_value.str.contains("^(Extubated|Self Extubation)$")
 - pattern:
     table: chartevents
     event: CHART
@@ -38,7 +38,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(text_value, "^(Cannula|Nasal Cannula|Face Tent|Aerosol-Cool|Trach Mask|Hi Flow Neb|Non-Rebreather|Venti Mask|Medium Conc Mask|Vapotherm|T-Piece|Hood|Hut|TranstrachealCat|Heated
+  - text_value.str.contains("^(Cannula|Nasal Cannula|Face Tent|Aerosol-Cool|Trach Mask|Hi Flow Neb|Non-Rebreather|Venti Mask|Medium Conc Mask|Vapotherm|T-Piece|Hood|Hut|TranstrachealCat|Heated
     Neb|Ultrasonic Neb)$")
 - pattern:
     table: chartevents
@@ -49,7 +49,7 @@ mappings:
     extension:
       stay_id: col(stay_id)
   filters:
-  - str_contains(strip_str(text_value), "^(Nasal cannula|Face tent|Aerosol-cool|Trach mask|High flow neb|Non-rebreather|Venti mask|Medium conc mask|T-piece|High
+  - text_value.str.strip_chars().str.contains("^(Nasal cannula|Face tent|Aerosol-cool|Trach mask|High flow neb|Non-rebreather|Venti mask|Medium conc mask|T-piece|High
     flow nasal cannula|Ultrasonic neb|Vapomist)$")
 - pattern:
     table: procedureevents_mv

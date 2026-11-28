@@ -20,4 +20,4 @@ mappings:
     level: tracheostomy
     columns: *device_columns
     filters:
-      - str_contains(code, "eostoma")
+      - code.str.contains("eostoma")

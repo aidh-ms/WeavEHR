@@ -19,7 +19,7 @@ mappings:
       # 1,226,978 calcium rows.
       numeric_value: >-
         replace(
-          str_contains(labmeasurenameinterface, "(?i)^mmol/l$"),
+          labmeasurenameinterface.str.contains("(?i)^mmol/l$"),
           numeric_value * 4.008,
           numeric_value
         )

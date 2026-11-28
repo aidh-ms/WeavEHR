@@ -15,7 +15,7 @@ mappings:
       numeric_value: >-
         replace(
           numeric_value == None,
-          cast(strip_str(text_value, " %"), "float32"),
+          cast(text_value.str.strip_chars(" %"), "float32"),
           replace(
             (numeric_value >= 0.2) & (numeric_value <= 1),
             numeric_value * 100,
@@ -34,5 +34,5 @@ mappings:
       - >-
         replace(
           labmeasurenameinterface == None, True,
-          not str_contains(labmeasurenameinterface, "(?i)^\\s*(?:l\\s*/\\s*min|mm\\s*(?:hg|\\(hg\\)))\\s*$")
+          not labmeasurenameinterface.str.contains("(?i)^\\s*(?:l\\s*/\\s*min|mm\\s*(?:hg|\\(hg\\)))\\s*$")
         )

@@ -23,7 +23,7 @@ mappings:
       extension:
         stay_id: col(visit_occurrence_id)
     filters:
-      - str_contains(code, "//40486624//|NIV")
+      - code.str.contains("//40486624//|NIV")
   - pattern:
       table: procedure_occurrence
       event: PROCEDURE
@@ -31,7 +31,7 @@ mappings:
     level: invasive
     columns: *source_columns
     filters: &not_niv
-      - not str_contains(code, "NIV")
+      - not code.str.contains("NIV")
   - pattern:
       table: procedure_occurrence
       event: PROCEDURE

@@ -15,7 +15,7 @@ mappings:
     columns:
       numeric_value: >-
         replace(
-          str_contains(labmeasurenameinterface, "(?i)^meq/l$"),
+          labmeasurenameinterface.str.contains("(?i)^meq/l$"),
           numeric_value * 1.215,
           numeric_value
         )

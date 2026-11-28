@@ -373,7 +373,7 @@ mappings:
     columns:
       numeric_value: col(numeric_value) / 10
     filters:
-      - str_contains(code, "220045")
+      - code.str.contains("220045")
       - col(numeric_value) > 8
 """
         )
