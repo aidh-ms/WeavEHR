@@ -51,6 +51,12 @@ with WeavEHRProject(project_path) as project:
 
 A `WindowedConceptTransformer` warns when a dataset mapping omits a declared input. The transformer class or the mapping's `kwargs.optional_inputs` can mark that input as optional.
 
+Extraction inputs are required per release. On a build, `optional: true` on a `config.data` entry
+allows its source directory to be absent. If the source is present, all selected table and join
+files must exist. Check those paths before resetting any existing output or invalidating dependants.
+Reuse completed releases without accessing their raw files. Report failed releases after processing
+the others. See [extraction configuration](docs/user_guide/extraction.md#step-configuration).
+
 ### Configuration layout (`config/`)
 
 ```

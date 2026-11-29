@@ -61,6 +61,12 @@ rerun the pipeline. With the default `overwrite: false`, only 2.2 runs. If it fa
 rerunning clears its partial output and retries it. A completed release keeps its data
 and the snapshot that describes it.
 
+Extraction processes independent releases even when another release fails. It reports failures
+after processing the other entries, so the next run can reuse the ones that finished.
+An [optional extraction release](extraction.md#step-configuration) can be skipped when its raw
+directory is absent. Concept processing and sharding still require every release they explicitly
+select. List only the releases you need in those steps.
+
 To rebuild one release, set `overwrite: true` on its entry in `config.data` or
 `config.mapping_configs`. Keep the full release list in the YAML. Each entry inherits
 the step's `overwrite` setting unless it sets its own `true` or `false`.
@@ -195,8 +201,9 @@ set_log_level("DEBUG")  # change verbosity later
 
 For each dataset, `INFO` reports how many tables were selected for extraction, how many source
 files were selected for persistence, and how many concepts are mapped or unmapped. Mapping counts describe configuration
-coverage. Individual unmapped concept names appear at `DEBUG`. A missing source file produces a warning.
-A release or table filter that selects no table configurations raises an error.
+coverage. Individual unmapped concept names appear at `DEBUG`. The extraction summary distinguishes
+completed, reused, skipped and failed releases. A run that skips every entry because its optional
+sources are absent reports the skips and succeeds.
 
 Each completed step reports its elapsed time and output directory. A reused step reports
 its existing output. Set `overwrite: true` in the step configuration to rerun it.

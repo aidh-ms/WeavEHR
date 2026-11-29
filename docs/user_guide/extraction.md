@@ -18,9 +18,26 @@ config:
     - name: mimic-iv         # must match the dataset of the loaded table configs
       version: "3.1"
       path: /path/to/physionet.org/files/mimiciv/3.1
+    - name: eicu-demo
+      version: "2.0"
+      path: /data/eicu-crd-demo/2.0
+      optional: true
 ```
 
-`config.data` maps dataset names to local data roots. Table configs whose dataset has no entry are skipped with a warning, as are tables whose source file does not exist — so a partial download still processes whatever is available.
+Each entry in `config.data` selects one release. By default its data directory must exist.
+Use `optional: true` for a release available at only some sites. Extraction skips it when its
+data directory is absent. Once the directory exists,
+every selected source table and its join files are required. For a partial download, use
+`includes` or `excludes` on the release to select the tables you intend to extract.
+For example, `includes: ["mimic-iv.3.1.labevents"]` selects the MIMIC-IV lab events and
+requires their lab-item dictionary. Every include must match a registered table for that release.
+A misspelled include fails even when another include matches.
+
+Before starting or overwriting a release, extraction checks its selected file paths and reports
+all missing inputs together. A failed check preserves any previous output and its dependants.
+A completed release that can be reused needs no access to its raw data directory.
+If an earlier WeavEHR version warned about a missing table and marked the release complete,
+restore the missing file and set `overwrite: true` on that release to include it.
 
 ## Table configuration
 

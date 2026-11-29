@@ -6,7 +6,9 @@ joins, and outputs MEDS-compliant Parquet files.
 """
 
 import gc
+from collections.abc import Iterator
 from pathlib import Path
+from stat import S_ISDIR
 from typing import Callable
 
 import polars as pl
@@ -16,7 +18,7 @@ from polars import LazyFrame
 
 from weavehr.callbacks.interpreter import parse_expr
 from weavehr.logging import get_logger
-from weavehr.steps.base.step import ReleaseStep
+from weavehr.steps.base.step import ReleaseStep, SkipRelease
 from weavehr.steps.extraction.config.event import EventConfig
 from weavehr.steps.extraction.config.step import DatasetConfig, ExtractionStepConfig
 from weavehr.steps.extraction.config.table import BaseTableConfig, TableConfig, TableType
@@ -44,6 +46,7 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
     """
 
     release_field = "data"
+    _resolved_sources: dict[str, Path | list[Path]]
 
     @classmethod
     def load(cls, project: WeavEHRProject, config_path: Path) -> "ExtractionStep":
@@ -65,6 +68,7 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         return self._registry.filter(cfg.name, cfg.version, includes=cfg.includes, excludes=cfg.excludes)
 
     def _validate_inputs(self) -> None:
+        cfg = self.release
         if not self._tables:
             # Earlier runs could publish a release with no selected table definitions or data.
             if (
@@ -75,9 +79,50 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
             ):
                 self._project.invalidate_output(self._step_name, *self._scope)
             raise ValueError(
-                f"No tables selected for {self.release.name}/{self.release.version}. "
-                "Check the dataset version and table filters."
+                f"No tables selected for {cfg.name}/{cfg.version}. "
+                f"Check the dataset version and table filters (includes={cfg.includes}, excludes={cfg.excludes})."
             )
+
+        if cfg.includes:
+            registered = {table.identifier for table in self._registry.filter(cfg.name, cfg.version)}
+            unknown = [name for name in cfg.includes if self._registry.get_identifier(name) not in registered]
+            if unknown:
+                raise ValueError(f"Unknown table includes for {cfg.name}/{cfg.version}: {', '.join(unknown)}")
+
+    def _required_sources(self) -> Iterator[BaseTableConfig]:
+        """Yield the source definitions read by this release, including lookup tables."""
+        return (source for table in self._tables for source in (table, *table.join))
+
+    def _prepare_build(self) -> None:
+        cfg = self.release
+        release = f"{cfg.name}/{cfg.version}"
+        try:
+            mode = cfg.path.stat().st_mode
+        except FileNotFoundError as exc:
+            if cfg.optional:
+                raise SkipRelease(f"optional raw dataset directory is absent: {cfg.path}") from exc
+            raise FileNotFoundError(f"Raw dataset directory missing for {release}: {cfg.path}") from exc
+        if not S_ISDIR(mode):
+            raise NotADirectoryError(f"Expected a raw dataset directory for {release}: {cfg.path}")
+
+        source_paths = {source.path for source in self._required_sources()}
+        resolved: dict[str, Path | list[Path]] = {}
+        missing = []
+        for source_path in sorted(source_paths):
+            try:
+                resolved[source_path] = self._resolve_source(source_path, cfg.path)
+            except FileNotFoundError as exc:
+                missing.append(str(exc))
+        if missing:
+            raise FileNotFoundError(f"Missing source files for {release}:\n" + "\n".join(missing))
+        # Keep the partition list fixed even if a file disappears between preflight and scanning.
+        self._resolved_sources = resolved
+
+    def _snapshot(self) -> dict:
+        snapshot = super()._snapshot()
+        # Optionality controls this invocation and has no effect on extracted data.
+        snapshot["config"][self.release_field][0].pop("optional")
+        return snapshot
 
     def setup_config(self) -> None:
         """Snapshot the resolved tables selected for this release."""
@@ -93,17 +138,15 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         for table in tables:
             logger.debug("Extracting table %s/%s/%s", cfg.name, cfg.version, table.name)
             try:
-                self._extract(table, cfg.path)
+                self._extract(table)
             except Exception as exc:
                 exc.add_note(f"While extracting {cfg.name}/{cfg.version}/{table.name}")
                 raise
 
-    def _extract(self, table: TableConfig, path: Path) -> None:
-        try:
-            lf = self.build_table_frame(table, lambda t: self._scan_table(t, path))
-        except FileNotFoundError as e:
-            logger.warning("Skipping table %s: %s", table.name, e)
-            return
+    def _extract(self, table: TableConfig) -> None:
+        lf = self.build_table_frame(
+            table, lambda source: self._scan_source(source, self._resolved_sources[source.path])
+        )
 
         include_event_name = (
             table.settings.include_event_name_in_code
@@ -303,7 +346,7 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         return event_lf
 
     @staticmethod
-    def _resolve_source(table: BaseTableConfig, path: Path) -> Path | list[Path]:
+    def _resolve_source(source_path: str, path: Path) -> Path | list[Path]:
         """Resolve a table path to a concrete source for Polars scanners.
 
         A plain path must point at a single existing file. A path containing a
@@ -312,14 +355,14 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         files (e.g. HiRID's ``observation_tables/parquet/part-*.parquet``).
         Both ``scan_parquet`` and ``scan_csv`` accept the resulting list.
         """
-        if any(char in table.path for char in "*?["):
-            matches = sorted(path.glob(table.path))
+        if any(char in source_path for char in "*?["):
+            matches = sorted(candidate for candidate in path.glob(source_path) if candidate.is_file())
             if not matches:
-                raise FileNotFoundError(f"no files match ({path / table.path})")
+                raise FileNotFoundError(f"no files match ({path / source_path})")
             return matches
 
-        file_path = path / table.path
-        if not file_path.exists():
+        file_path = path / source_path
+        if not file_path.is_file():
             raise FileNotFoundError(f"file not found ({file_path})")
         return file_path
 
@@ -334,8 +377,11 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         Returns:
             LazyFrame with the transformed table data
         """
-        source = cls._resolve_source(table, path)
+        return cls._scan_source(table, cls._resolve_source(table.path, path))
 
+    @staticmethod
+    def _scan_source(table: BaseTableConfig, source: Path | list[Path]) -> pl.LazyFrame:
+        """Read the previously resolved source files using the declared schema."""
         if table.type == TableType.PARQUET:
             sources = [source] if isinstance(source, Path) else source
             arrow_dataset = ds.dataset(sources, format="parquet")

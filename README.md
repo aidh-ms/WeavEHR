@@ -126,6 +126,9 @@ config:
       path: /path/to/physionet.org/files/mimiciv/3.1
 ```
 
+Extraction requires the selected tables and their join files. For a partial download or a
+release available only at some sites, see [extraction configuration](docs/user_guide/extraction.md#step-configuration).
+
 **2. Configure the concept step** (`config/concept.yml`) — select the concept dictionary and per-dataset mappings:
 
 ```yaml

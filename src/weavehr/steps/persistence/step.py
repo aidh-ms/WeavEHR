@@ -6,6 +6,7 @@ The generated files are independent artifacts and are not used by the
 extraction step.
 """
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import polars as pl
@@ -15,6 +16,7 @@ from weavehr.logging import get_logger
 from weavehr.steps.extraction.config.step import ExtractionStepConfig
 from weavehr.steps.extraction.config.table import (
     BaseTableConfig,
+    TableConfig,
     TableType,
 )
 from weavehr.steps.extraction.registry import dataset_config_registry
@@ -26,6 +28,8 @@ logger = get_logger(__name__)
 
 class PersistenceStep(ExtractionStep):
     """Persist configured source CSV columns as Parquet files."""
+
+    _sources: dict[tuple[Path, ...], tuple[str, dict[str, DataTypeClass]]]
 
     @classmethod
     def load(
@@ -46,37 +50,45 @@ class PersistenceStep(ExtractionStep):
             dataset_config_registry,
         )
 
+    def _required_sources(self) -> Iterator[BaseTableConfig]:
+        """Persistence only consumes CSV sources, including CSV lookup tables."""
+        return (source for source in super()._required_sources() if source.type in {TableType.CSV, TableType.CSVGZ})
+
+    def _prepare_build(self) -> None:
+        super()._prepare_build()
+        self._sources = {}
+        output_sources: dict[str, str] = {}
+        for table in self._required_sources():
+            paths = self._resolved_sources[table.path]
+            files = tuple(p.resolve() for p in paths) if isinstance(paths, list) else (paths.resolve(),)
+            if files not in self._sources:
+                name = table.name if isinstance(table, TableConfig) else self._get_table_name(table.path)
+                if name in output_sources:
+                    raise ValueError(
+                        f"Persistence output '{name}.parquet' would be written by both "
+                        f"'{output_sources[name]}' and '{table.path}'."
+                    )
+                output_sources[name] = table.path
+                self._sources[files] = (name, {})
+
+            _, dtypes = self._sources[files]
+            for column_name, dtype in table.dtypes.items():
+                if column_name in dtypes and dtypes[column_name] != dtype:
+                    raise ValueError(
+                        f"Conflicting dtypes for column '{column_name}' in source table '{table.path}': "
+                        f"{dtypes[column_name]} and {dtype}"
+                    )
+                dtypes[column_name] = dtype
+
     def extract(self) -> None:
         """Persist the source columns selected by the extraction configuration."""
         assert self._workspace_dir is not None
-
         dataset = self.release
-        sources: dict[
-            Path,
-            tuple[str, dict[str, DataTypeClass]],
-        ] = {}
-
-        for table in self._tables:
-            self._register_source(
-                sources=sources,
-                table=table,
-                table_name=table.name,
-                dataset_path=dataset.path,
-            )
-
-            for join_table in table.join:
-                self._register_source(
-                    sources=sources,
-                    table=join_table,
-                    table_name=self._get_table_name(join_table.path),
-                    dataset_path=dataset.path,
-                )
-
-        logger.info("Persisting %s/%s (%d source files selected)", dataset.name, dataset.version, len(sources))
-        for source_file, (table_name, dtypes) in sources.items():
+        logger.info("Persisting %s/%s (%d source files selected)", dataset.name, dataset.version, len(self._sources))
+        for source_files, (table_name, dtypes) in self._sources.items():
             try:
                 self._persist_table(
-                    source_file=source_file,
+                    source_files=source_files,
                     table_name=table_name,
                     dtypes=dtypes,
                 )
@@ -86,7 +98,7 @@ class PersistenceStep(ExtractionStep):
 
     def _persist_table(
         self,
-        source_file: Path,
+        source_files: tuple[Path, ...],
         table_name: str,
         dtypes: dict[str, DataTypeClass],
     ) -> None:
@@ -107,12 +119,12 @@ class PersistenceStep(ExtractionStep):
             "Persisting %d configured columns from source table '%s' from %s to %s",
             len(dtypes),
             table_name,
-            source_file,
+            source_files,
             output_file,
         )
 
         pl.scan_csv(
-            source_file,
+            list(source_files),
             glob=False,
             schema_overrides=dtypes,
             infer_schema=False,
@@ -150,58 +162,4 @@ class PersistenceStep(ExtractionStep):
         logger.debug(
             "Skipping MEDS collection for step '%s'; persisted source tables remain in the workspace",
             self._step_name,
-        )
-
-    def _register_source(
-        self,
-        sources: dict[
-            Path,
-            tuple[str, dict[str, DataTypeClass]],
-        ],
-        table: BaseTableConfig,
-        table_name: str,
-        dataset_path: Path,
-    ) -> None:
-        """Register the columns required from one source table."""
-        if table.type not in {TableType.CSV, TableType.CSVGZ}:
-            logger.debug(
-                "Skipping non-CSV source table '%s'",
-                table.path,
-            )
-            return
-
-        source_file = (dataset_path / table.path).resolve()
-
-        if not source_file.exists():
-            logger.warning(
-                "Skipping source table '%s': file not found at %s",
-                table_name,
-                source_file,
-            )
-            return
-
-        if source_file not in sources:
-            sources[source_file] = (
-                table_name,
-                dict(table.dtypes),
-            )
-            return
-
-        existing_name, existing_dtypes = sources[source_file]
-
-        for column_name, dtype in table.dtypes.items():
-            existing_dtype = existing_dtypes.get(column_name)
-
-            if existing_dtype is not None and existing_dtype != dtype:
-                raise ValueError(
-                    f"Conflicting dtypes for column '{column_name}' in "
-                    f"source table '{source_file}': "
-                    f"{existing_dtype} and {dtype}"
-                )
-
-            existing_dtypes[column_name] = dtype
-
-        sources[source_file] = (
-            existing_name,
-            existing_dtypes,
         )

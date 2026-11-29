@@ -6,7 +6,7 @@ from contextlib import AbstractContextManager, ExitStack, nullcontext
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
-from typing import ClassVar, Self
+from typing import ClassVar, Literal, Self
 
 import yaml
 
@@ -20,6 +20,10 @@ from weavehr.storage.workspace import WorkspaceDir
 from weavehr.utils.loader import ensure_configs_loaded
 
 logger = get_logger(__name__)
+
+
+class SkipRelease(Exception):
+    """The release is optional and its source directory is absent."""
 
 
 class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
@@ -87,6 +91,9 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
             self._run_lock.release()
 
     def _run(self) -> None:
+        self._run_output()
+
+    def _run_output(self) -> Literal["built", "reused"]:
         marker = self.completion_marker
         with self._project.output_lock(marker), ExitStack() as inputs_held:
             with self._project.write_lock:
@@ -96,12 +103,15 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
             if not self._scope:
                 for source in inputs:
                     inputs_held.enter_context(self._project.output_lock(source))
-            self._build(marker, inputs)
+            return self._build(marker, inputs)
 
     def _validate_inputs(self) -> None:
         """Check the configured input before reusing or resetting this output."""
 
-    def _build(self, marker: Path, inputs: list[Path]) -> None:
+    def _prepare_build(self) -> None:
+        """Check inputs needed for a new build before invalidating any published output."""
+
+    def _build(self, marker: Path, inputs: list[Path]) -> Literal["built", "reused"]:
         if marker in inputs:
             raise ValueError(f"Step {self._step_name!r} cannot replace its own input")
         for source in inputs:
@@ -120,8 +130,9 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
                 self._step_name,
                 self.output_path,
             )
-            return
+            return "reused"
 
+        self._prepare_build()
         started = perf_counter()
         logger.info("Running step '%s' in %s", self._step_name, marker.parent)
         self.setup_project(reset=True)
@@ -137,6 +148,7 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         logger.info(
             "Finished step '%s' in %.1fs. Output: %s", self._step_name, perf_counter() - started, self.output_path
         )
+        return "built"
 
     def _snapshot(self) -> dict:
         # Overwrite controls this invocation, not the data in the output.
@@ -226,8 +238,29 @@ class ReleaseStep[SCT: BaseStepConfig, CT: BaseConfig, RC: DatasetRelease](Confi
         releases = self.releases
         if len({(r.name, r.version) for r in releases}) != len(releases):
             raise ValueError("A dataset release appears more than once in the step configuration")
+        results: list[str] = []
+        failures: list[Exception] = []
         try:
-            for self._active_release in releases:
-                super()._run()
+            for release in releases:
+                self._active_release = release
+                name = f"{release.name}/{release.version}"
+                try:
+                    outcome = self._run_output()
+                except SkipRelease as exc:
+                    logger.warning("Skipping %s for %s: %s", self._step_name, name, exc)
+                    results.append(f"{name} skipped")
+                except Exception as exc:
+                    exc.add_note(f"While running {self._step_name} for {name}")
+                    failures.append(exc)
+                    results.append(f"{name} failed")
+                else:
+                    results.append(f"{name} {outcome}")
         finally:
             self._active_release = None
+
+        if len(results) != 1:
+            logger.info("Step '%s': %s", self._step_name, ", ".join(results) or "no releases selected")
+        if len(failures) == 1:
+            raise failures[0]
+        if failures:
+            raise ExceptionGroup(f"Step '{self._step_name}' failed for {len(failures)} releases", failures)

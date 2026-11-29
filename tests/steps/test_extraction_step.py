@@ -64,6 +64,40 @@ class TestExtractionStep:
 
         assert ExtractionStep._scan_table(table, source).collect()["value"].to_list() == [10]
 
+    @pytest.mark.parametrize("extension", ["csv", "parquet"])
+    def test_losing_one_matched_partition_fails_the_release(
+        self,
+        tmp_path: Path,
+        data_dir: Path,
+        table_config_dir: Path,
+        extraction_config: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        extension: str,
+    ) -> None:
+        table = table_config_dir / "measurements.yml"
+        table.write_text(table.read_text().replace("measurements.csv", f"part-*.{extension}"))
+        rows = pl.read_csv(data_dir / "measurements.csv")
+        for index in range(2):
+            part = data_dir / f"part-{index}.{extension}"
+            if extension == "csv":
+                rows.slice(index, 1).write_csv(part)
+            else:
+                rows.slice(index, 1).write_parquet(part)
+
+        project = WeavEHRProject(tmp_path / "project")
+        load_extracation_config(table_config_dir)
+        step = ExtractionStep.load(project, extraction_config)
+        extract = step.extract
+
+        def lose_second_partition() -> None:
+            (data_dir / f"part-1.{extension}").unlink()
+            extract()
+
+        monkeypatch.setattr(step, "extract", lose_second_partition)
+        with pytest.raises(FileNotFoundError):
+            step.run()
+        assert not step.completion_marker.exists()
+
     def test_writes_meds_parquet_per_event(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_extraction(tmp_path, extraction_config)
 
@@ -353,27 +387,193 @@ class TestExtractionStep:
 
         assert "While extracting testdb/1.0/measurements" in error.value.__notes__
 
-    def test_missing_source_file_is_skipped(
-        self, tmp_path: Path, data_dir: Path, extraction_config: Path, caplog: pytest.LogCaptureFixture
+    @pytest.mark.parametrize("optional", [False, True])
+    def test_missing_selected_inputs_fail_together_and_can_be_restored(
+        self, tmp_path: Path, table_config_dir: Path, data_dir: Path, extraction_config: Path, optional: bool
     ) -> None:
-        (data_dir / "vitals.csv").unlink()
-
+        if optional:
+            with extraction_config.open("a") as f:
+                f.write("      optional: true\n")
+        # A missing primary input and a lookup glob matching only a directory.
+        vitals = table_config_dir / "vitals.yml"
+        vitals.write_text(vitals.read_text().replace("path: items.csv", "path: item*.csv"))
+        (data_dir / "items-directory.csv").mkdir()
+        missing = [data_dir / "measurements.csv", data_dir / "items.csv"]
+        originals = [path.read_bytes() for path in missing]
+        for path in missing:
+            path.unlink()
         project = WeavEHRProject(tmp_path / "project")
-        load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
-        with caplog.at_level(logging.INFO, logger="weavehr"):
-            step = ExtractionStep.load(project, extraction_config)
+        load_extracation_config(table_config_dir)
+        step = ExtractionStep.load(project, extraction_config)
+
+        with pytest.raises(FileNotFoundError) as error:
             step.run()
+        assert "measurements.csv" in str(error.value)
+        assert "item*.csv" in str(error.value)
+        assert not step.completion_marker.exists()
 
-        assert any(r.levelno == logging.WARNING and "vitals.csv" in r.getMessage() for r in caplog.records)
-        assert not any("Writing event" in msg for msg in caplog.messages)
-        finished = [msg for msg in caplog.messages if msg.startswith("Finished step 'extraction' in ")]
-        assert len(finished) == 1
-        assert finished[0].endswith(f"Output: {step.output_path}")
+        for path, content in zip(missing, originals, strict=True):
+            path.write_bytes(content)
+        step.run()
+        assert step.completion_marker.is_file()
+        clean = WeavEHRProject(tmp_path / "clean")
+        ExtractionStep.load(clean, extraction_config).run()
+        expected = clean.completed_dataset("extraction", "testdb", "1.0").data_path
+        for file in expected.rglob("*.parquet"):
+            actual = step.output_path / file.relative_to(expected)
+            assert pl.read_parquet(actual).equals(pl.read_parquet(file))
 
-        data_path = project.dataset_path("extraction", "testdb", "1.0") / "data"
-        # measurements still processed, vitals skipped
-        assert (data_path / "measurements" / "WEIGHT.parquet").exists()
-        assert not (data_path / "vitals" / "CHART.parquet").exists()
+    def test_input_disappearing_during_extraction_cannot_publish_partial_output(
+        self,
+        tmp_path: Path,
+        data_dir: Path,
+        table_config_dir: Path,
+        extraction_config: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        load_extracation_config(table_config_dir)
+        project = WeavEHRProject(tmp_path / "project")
+        step = ExtractionStep.load(project, extraction_config)
+        extract = step.extract
+
+        def lose_lookup_before_scan() -> None:
+            (data_dir / "items.csv").unlink()
+            extract()
+
+        monkeypatch.setattr(step, "extract", lose_lookup_before_scan)
+        with pytest.raises(FileNotFoundError, match=r"items\.csv"):
+            step.run()
+        assert not step.completion_marker.exists()
+
+    @pytest.mark.parametrize("optional", [False, True])
+    def test_later_release_finishes_when_first_source_directory_is_absent(
+        self,
+        tmp_path: Path,
+        table_config_dir: Path,
+        data_dir: Path,
+        extraction_config: Path,
+        caplog: pytest.LogCaptureFixture,
+        optional: bool,
+    ) -> None:
+        source = data_dir.rename(tmp_path / "second-source")
+        second_tables = shutil.copytree(table_config_dir, tmp_path / "config/testdb/2.0/tables")
+        with extraction_config.open("a") as f:
+            if optional:
+                f.write("      optional: true\n")
+            f.write(f'    - name: testdb\n      version: "2.0"\n      path: {source}\n')
+        project = WeavEHRProject(tmp_path / "project")
+        load_extracation_config(table_config_dir)
+        load_extracation_config(second_tables)
+        step = ExtractionStep.load(project, extraction_config)
+        with caplog.at_level(logging.INFO, logger="weavehr"):
+            if optional:
+                step.run()
+            else:
+                with pytest.raises(FileNotFoundError, match=str(data_dir)):
+                    step.run()
+        status = "skipped" if optional else "failed"
+        assert any(f"testdb/1.0 {status}" in msg and "testdb/2.0 built" in msg for msg in caplog.messages)
+        assert not project.completion_marker("extraction", "testdb", "1.0").exists()
+        output = project.completed_dataset("extraction", "testdb", "2.0")
+        assert pl.read_parquet(output.data_path / "vitals/CHART.parquet").height == 4
+
+        shutil.copytree(source, data_dir)
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="weavehr"):
+            step.run()
+        assert any("testdb/1.0 built" in msg and "testdb/2.0 reused" in msg for msg in caplog.messages)
+
+    def test_multiple_failed_releases_raise_their_individual_errors(
+        self, tmp_path: Path, table_config_dir: Path, data_dir: Path, extraction_config: Path
+    ) -> None:
+        (data_dir / "items.csv").unlink()
+        missing = tmp_path / "absent"
+        second_tables = shutil.copytree(table_config_dir, tmp_path / "config/testdb/2.0/tables")
+        with extraction_config.open("a") as f:
+            f.write(f'    - name: testdb\n      version: "2.0"\n      path: {missing}\n')
+        load_extracation_config(table_config_dir)
+        load_extracation_config(second_tables)
+        project = WeavEHRProject(tmp_path / "project")
+        with pytest.raises(ExceptionGroup) as group:
+            ExtractionStep.load(project, extraction_config).run()
+        first, second = group.value.exceptions
+        assert isinstance(first, FileNotFoundError) and "items.csv" in str(first)
+        assert isinstance(second, FileNotFoundError) and str(missing) in str(second)
+        for error, version in [(first, "1.0"), (second, "2.0")]:
+            assert any(f"testdb/{version}" in note for note in error.__notes__)
+            assert not project.completion_marker("extraction", "testdb", version).exists()
+
+    def test_absent_optional_release_alone_can_be_skipped_then_built(
+        self,
+        tmp_path: Path,
+        data_dir: Path,
+        table_config_dir: Path,
+        extraction_config: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        offline = data_dir.rename(tmp_path / "offline")
+        with extraction_config.open("a") as f:
+            f.write("      optional: true\n")
+        load_extracation_config(table_config_dir)
+        project = WeavEHRProject(tmp_path / "project")
+        step = ExtractionStep.load(project, extraction_config)
+        with caplog.at_level(logging.WARNING, logger="weavehr"):
+            step.run()
+        assert any("testdb/1.0" in message for message in caplog.messages)
+        assert not step.completion_marker.exists()
+        offline.rename(data_dir)
+        step.run()
+        assert step.completion_marker.is_file()
+
+    def test_reuse_offline_and_failed_overwrite_preserve_published_outputs(
+        self, tmp_path: Path, extraction_config: Path, data_dir: Path
+    ) -> None:
+        project = run_extraction(tmp_path, extraction_config)
+        marker = project.completion_marker("extraction", "testdb", "1.0")
+        data = project.completed_dataset("extraction", "testdb", "1.0").data_path / "vitals/CHART.parquet"
+        export_marker = project.add_dataset("pool").path / ".complete"
+        export_marker.write_text(marker.relative_to(project.path).as_posix() + "\n")
+        timestamps = {path: path.stat().st_mtime_ns for path in (marker, data, export_marker)}
+
+        offline = data_dir.rename(tmp_path / "offline")
+        ExtractionStep.load(project, extraction_config).run()
+        assert {path: path.stat().st_mtime_ns for path in timestamps} == timestamps
+
+        offline.rename(data_dir)
+        (data_dir / "items.csv").unlink()
+        with extraction_config.open("a") as f:
+            f.write("      overwrite: true\n")
+        with pytest.raises(FileNotFoundError, match=r"items\.csv"):
+            ExtractionStep.load(project, extraction_config).run()
+        assert {path: path.stat().st_mtime_ns for path in timestamps} == timestamps
+        assert pl.read_parquet(data).height == 4
+
+    def test_mixed_valid_and_unknown_includes_fail(
+        self, tmp_path: Path, extraction_config: Path, table_config_dir: Path
+    ) -> None:
+        with extraction_config.open("a") as f:
+            f.write('      includes: ["testdb.1.0.measurements", "testdb.1.0.vitlas"]\n')
+        project = WeavEHRProject(tmp_path / "project")
+        load_extracation_config(table_config_dir)
+        step = ExtractionStep.load(project, extraction_config)
+        with pytest.raises(ValueError, match="vitlas"):
+            step.run()
+        assert not step.completion_marker.exists()
+
+    def test_header_only_selected_table_completes_without_excluded_sources(
+        self, tmp_path: Path, extraction_config: Path, data_dir: Path
+    ) -> None:
+        with extraction_config.open("a") as f:
+            f.write('      includes: ["testdb.1.0.measurements"]\n')
+        (data_dir / "vitals.csv").unlink()
+        (data_dir / "items.csv").unlink()
+        measurements = data_dir / "measurements.csv"
+        measurements.write_text(measurements.read_text().splitlines(keepends=True)[0])
+
+        project = run_extraction(tmp_path, extraction_config)
+        output = project.completed_dataset("extraction", "testdb", "1.0")
+        assert pl.read_parquet(output.data_path / "measurements/WEIGHT.parquet").is_empty()
+        assert not (output.data_path / "vitals").exists()
 
     def test_config_snapshot_saved_to_project(self, tmp_path: Path, extraction_config: Path) -> None:
         project = run_extraction(tmp_path, extraction_config)
