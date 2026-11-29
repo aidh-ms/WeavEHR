@@ -61,7 +61,7 @@ mappings:
       stay_id: col(stay_id)
   filters:
   - drop_na(text_value)
-  - strip_str(text_value) != "Other"
+  - text_value.str.strip_chars() != "Other"
 - pattern:
     table: chartevents
     event: CHART

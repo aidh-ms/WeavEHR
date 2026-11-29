@@ -18,4 +18,4 @@ mappings:
       extension:
         stay_id: col(stay_id)
     filters:
-      - str_contains(text_value, "(?i)^(off|suspended)$")
+      - text_value.str.contains("(?i)^(off|suspended)$")

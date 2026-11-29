@@ -28,7 +28,7 @@ mappings:
     numeric_value: col(numeric_value)
     text_value: col(text_value)
   filters:
-  - str_contains(rateuom, "^(?i:mlhr|mL/hour|mL/hr)$")
+  - rateuom.str.contains("^(?i:mlhr|mL/hour|mL/hr)$")
 - pattern:
     table: inputevents_cv
     event: INFUSION_RATE
@@ -37,4 +37,4 @@ mappings:
     numeric_value: col(numeric_value) * 2
     text_value: col(text_value)
   filters:
-  - str_contains(rateuom, "^(?i:mlhr|mL/hour|mL/hr)$")
+  - rateuom.str.contains("^(?i:mlhr|mL/hour|mL/hr)$")
