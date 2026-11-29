@@ -68,6 +68,57 @@ def test_read_events_uses_explicit_release_before_run(tmp_path: Path, concept_co
     assert selected.select("dataset", "version", "subject_id").collect().rows() == [("testdb", "2.0", 2)]
 
 
+def test_missing_extraction_marker_allows_later_concept_release_to_build(
+    tmp_path: Path, extraction_config: Path, concept_config: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = tmp_path / "config"
+    dataset = config / "testdb" / "1.0"
+    load_extracation_config(dataset / "tables")
+    load_concept_config(config / "concepts", [dataset / "mappings"])
+    project = WeavEHRProject(tmp_path / "project")
+    ExtractionStep.load(project, extraction_config).run()
+
+    settings = yaml.safe_load(concept_config.read_text())
+    settings["config"]["mapping_configs"].insert(0, {"name": "testdb", "version": "2.0"})
+    concept_config.write_text(yaml.safe_dump(settings))
+    step = ConceptStep.load(project, concept_config)
+    missing_input = project.completion_marker("extraction", "testdb", "2.0")
+
+    with caplog.at_level(logging.INFO, logger="weavehr"):
+        with pytest.raises(FileNotFoundError) as error:
+            step.run()
+
+    assert str(missing_input) in str(error.value)
+    assert "Step 'concept': testdb/2.0 failed, testdb/1.0 built" in caplog.messages
+    assert not project.completion_marker("concept", "testdb", "2.0").exists()
+    assert project.completion_marker("concept", "testdb", "1.0").is_file()
+    assert pl.read_parquet(concept_path(project, "heart_rate"))["numeric_value"].sort().to_list() == [80.0, 82.0]
+
+
+def test_changing_to_missing_extraction_withdraws_concept_and_dependent_export(
+    tmp_path: Path, project: WeavEHRProject, concept_config: Path
+) -> None:
+    sharding = tmp_path / "sharding.yml"
+    sharding.write_text("name: Sharding\nversion: 1.0.0\nconfig:\n  concept_step: Concept\n  concepts: [heart_rate]\n")
+    ShardingStep.load(project, sharding).run()
+    heart_rate = project.completed_dataset("concept", "testdb", "1.0").data_path / "heart_rate" / "1.0.0.parquet"
+    shard = project.completed_dataset("sharding").data_path / "shard_00000.parquet"
+    prior_data = {path: path.read_bytes() for path in (heart_rate, shard)}
+
+    config = yaml.safe_load(concept_config.read_text())
+    config["config"]["extraction_step"] = "OtherExtraction"
+    concept_config.write_text(yaml.safe_dump(config))
+    with pytest.raises(FileNotFoundError) as error:
+        ConceptStep.load(project, concept_config).run()
+
+    assert str(project.completion_marker("otherextraction", "testdb", "1.0")) in str(error.value)
+    assert project.completion_marker("extraction", "testdb", "1.0").is_file()
+    assert not project.completion_marker("concept", "testdb", "1.0").exists()
+    assert not project.completion_marker("sharding").exists()
+    for path, contents in prior_data.items():
+        assert path.read_bytes() == contents
+
+
 def test_unmapped_concepts_are_summarised_once_per_dataset(
     tmp_path: Path, extraction_config: Path, concept_config: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

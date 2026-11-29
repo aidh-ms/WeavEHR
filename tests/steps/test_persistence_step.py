@@ -106,6 +106,38 @@ class TestPersistenceStep:
         output = project.workspace_dir_path("persistence", "testdb", "1.0") / "measurements.parquet"
         assert pl.read_parquet(output)["weight_kg"].to_list() == [80.0, 60.0]
 
+    def test_persists_partitioned_lookups_under_stable_names(
+        self, tmp_path: Path, extraction_config: Path, table_config_dir: Path, data_dir: Path
+    ) -> None:
+        table_file = table_config_dir / "vitals.yml"
+        table = yaml.safe_load(table_file.read_text())
+        lookup = table["join"][0]
+        table["join"] = [{**lookup, "path": path} for path in ["labels/part-*.csv", "units/part-*.csv", "codes-?.csv"]]
+        table_file.write_text(yaml.safe_dump(table))
+        for name, path in [("labels", "labels/part-0.csv"), ("units", "units/part-0.csv"), ("codes", "codes-0.csv")]:
+            shard = data_dir / path
+            shard.parent.mkdir(exist_ok=True)
+            shard.write_text(f"itemid,label\n1,{name}\n")
+
+        project = run_persistence(tmp_path, extraction_config)
+        output = project.workspace_dir_path("persistence", "testdb", "1.0")
+        assert {p.stem for p in output.glob("*.parquet")} == {"vitals", "measurements", "labels", "units", "codes"}
+        for name in ["labels", "units", "codes"]:
+            assert pl.read_parquet(output / f"{name}.parquet")["label"].to_list() == [name]
+
+    def test_unnameable_lookup_glob_fails_before_build(
+        self, tmp_path: Path, extraction_config: Path, table_config_dir: Path, data_dir: Path
+    ) -> None:
+        table = table_config_dir / "vitals.yml"
+        table.write_text(table.read_text().replace("path: items.csv", 'path: "*-lookup.csv"'))
+        (data_dir / "items.csv").rename(data_dir / "items-lookup.csv")
+
+        with pytest.raises(ValueError, match="Cannot name persisted lookup") as error:
+            run_persistence(tmp_path, extraction_config)
+        assert "*-lookup.csv" in str(error.value)
+        project = WeavEHRProject(tmp_path / "project")
+        assert not project.completion_marker("persistence", "testdb", "1.0").exists()
+
     def test_colliding_lookup_outputs_preserve_previous_build(
         self, tmp_path: Path, extraction_config: Path, table_config_dir: Path, data_dir: Path
     ) -> None:
@@ -119,8 +151,8 @@ class TestPersistenceStep:
         table = yaml.safe_load(table_path.read_text())
         lookup = table["join"][0]
         table["join"] = []
-        for label in ["labels", "units"]:
-            (data_dir / label).mkdir()
+        for label in ["labels/lookup", "units/lookup"]:
+            (data_dir / label).mkdir(parents=True)
             shutil.copyfile(data_dir / "items.csv", data_dir / label / "part-0.csv")
             table["join"].append({**lookup, "path": f"{label}/part-*.csv"})
         table_path.write_text(yaml.safe_dump(table))
@@ -130,7 +162,10 @@ class TestPersistenceStep:
 
         with pytest.raises(ValueError) as error:
             PersistenceStep.load(project, extraction_config).run()
-        assert all(name in str(error.value) for name in ["part-*.parquet", "labels/part-*.csv", "units/part-*.csv"])
+        assert all(
+            name in str(error.value)
+            for name in ["lookup.parquet", "labels/lookup/part-*.csv", "units/lookup/part-*.csv"]
+        )
         assert marker.stat().st_mtime_ns == published_at
         assert output.read_bytes() == previous
 

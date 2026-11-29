@@ -22,10 +22,6 @@ from weavehr.utils.loader import ensure_configs_loaded
 logger = get_logger(__name__)
 
 
-class SkipRelease(Exception):
-    """The release is optional and its source directory is absent."""
-
-
 class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
     """Collect one named MEDS output and track the inputs that produced it."""
 
@@ -114,17 +110,14 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
     def _build(self, marker: Path, inputs: list[Path]) -> Literal["built", "reused"]:
         if marker in inputs:
             raise ValueError(f"Step {self._step_name!r} cannot replace its own input")
-        for source in inputs:
-            if not source.is_file():
-                available = ", ".join("/".join(r) for r in self._project.completed_releases(source.parent.name))
-                raise FileNotFoundError(
-                    f"Input has no completed output (missing {source}). Available releases: {available or 'none'}"
-                )
         self._validate_inputs()
         dependencies = "".join(f"{p.relative_to(self._project.path).as_posix()}\n" for p in inputs)
+        missing_input = next((source for source in inputs if not source.is_file()), None)
         with self._project.write_lock:
-            reusable = not self._overwrite and marker.is_file() and marker.read_text() == dependencies
-        if reusable and self.output_path.is_dir() and self._snapshot_matches():
+            published = marker.is_file()
+            inputs_match = published and marker.read_text() == dependencies
+        current = missing_input is None and inputs_match and self.output_path.is_dir() and self._snapshot_matches()
+        if current and not self._overwrite:
             logger.info(
                 "Reusing completed step '%s' (set overwrite: true to rerun). Output: %s",
                 self._step_name,
@@ -132,7 +125,27 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
             )
             return "reused"
 
-        self._prepare_build()
+        try:
+            if missing_input is not None:
+                available = self._project.completed_releases(missing_input.parent.name)
+                choices = ", ".join("/".join(release) for release in available) or "none"
+                raise FileNotFoundError(
+                    f"Input has no completed output (missing {missing_input}). Available releases: {choices}"
+                )
+            self._prepare_build()
+        except Exception:
+            if current:
+                logger.warning(
+                    "Overwrite preflight failed. We are keeping the previously published output at %s.", marker.parent
+                )
+            elif published:
+                self._project.invalidate_output(self._step_name, *self._scope)
+                logger.warning(
+                    "Withdrew the stale output at %s and its dependents after preflight failed. "
+                    "Their files remain on disk for inspection.",
+                    marker.parent,
+                )
+            raise
         started = perf_counter()
         logger.info("Running step '%s' in %s", self._step_name, marker.parent)
         self.setup_project(reset=True)
@@ -246,9 +259,6 @@ class ReleaseStep[SCT: BaseStepConfig, CT: BaseConfig, RC: DatasetRelease](Confi
                 name = f"{release.name}/{release.version}"
                 try:
                     outcome = self._run_output()
-                except SkipRelease as exc:
-                    logger.warning("Skipping %s for %s: %s", self._step_name, name, exc)
-                    results.append(f"{name} skipped")
                 except Exception as exc:
                     exc.add_note(f"While running {self._step_name} for {name}")
                     failures.append(exc)

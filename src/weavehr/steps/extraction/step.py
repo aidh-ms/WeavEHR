@@ -18,7 +18,7 @@ from polars import LazyFrame
 
 from weavehr.callbacks.interpreter import parse_expr
 from weavehr.logging import get_logger
-from weavehr.steps.base.step import ReleaseStep, SkipRelease
+from weavehr.steps.base.step import ReleaseStep
 from weavehr.steps.extraction.config.event import EventConfig
 from weavehr.steps.extraction.config.step import DatasetConfig, ExtractionStepConfig
 from weavehr.steps.extraction.config.table import BaseTableConfig, TableConfig, TableType
@@ -83,11 +83,12 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
                 f"Check the dataset version and table filters (includes={cfg.includes}, excludes={cfg.excludes})."
             )
 
-        if cfg.includes:
+        if cfg.includes or cfg.excludes:
             registered = {table.identifier for table in self._registry.filter(cfg.name, cfg.version)}
-            unknown = [name for name in cfg.includes if self._registry.get_identifier(name) not in registered]
-            if unknown:
-                raise ValueError(f"Unknown table includes for {cfg.name}/{cfg.version}: {', '.join(unknown)}")
+            for label, selectors in (("includes", cfg.includes), ("excludes", cfg.excludes)):
+                unknown = [name for name in selectors or [] if self._registry.get_identifier(name) not in registered]
+                if unknown:
+                    raise ValueError(f"Unknown table {label} for {cfg.name}/{cfg.version}: {', '.join(unknown)}")
 
     def _required_sources(self) -> Iterator[BaseTableConfig]:
         """Yield the source definitions read by this release, including lookup tables."""
@@ -99,8 +100,6 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         try:
             mode = cfg.path.stat().st_mode
         except FileNotFoundError as exc:
-            if cfg.optional:
-                raise SkipRelease(f"optional raw dataset directory is absent: {cfg.path}") from exc
             raise FileNotFoundError(f"Raw dataset directory missing for {release}: {cfg.path}") from exc
         if not S_ISDIR(mode):
             raise NotADirectoryError(f"Expected a raw dataset directory for {release}: {cfg.path}")
@@ -117,12 +116,6 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
             raise FileNotFoundError(f"Missing source files for {release}:\n" + "\n".join(missing))
         # Keep the partition list fixed even if a file disappears between preflight and scanning.
         self._resolved_sources = resolved
-
-    def _snapshot(self) -> dict:
-        snapshot = super()._snapshot()
-        # Optionality controls this invocation and has no effect on extracted data.
-        snapshot["config"][self.release_field][0].pop("optional")
-        return snapshot
 
     def setup_config(self) -> None:
         """Snapshot the resolved tables selected for this release."""

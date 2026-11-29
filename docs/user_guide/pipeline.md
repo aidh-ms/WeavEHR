@@ -61,11 +61,11 @@ rerun the pipeline. With the default `overwrite: false`, only 2.2 runs. If it fa
 rerunning clears its partial output and retries it. A completed release keeps its data
 and the snapshot that describes it.
 
-Extraction processes independent releases even when another release fails. It reports failures
-after processing the other entries, so the next run can reuse the ones that finished.
-An [optional extraction release](extraction.md#step-configuration) can be skipped when its raw
-directory is absent. Concept processing and sharding still require every release they explicitly
-select. List only the releases you need in those steps.
+Extraction, concept processing and persistence each attempt all selected releases, even if one fails.
+The next run can reuse releases that finished. After the last release, `run()` raises the original
+exception for one failure or an `ExceptionGroup` for multiple failures. In Python,
+`except* FileNotFoundError` handles missing-file errors in either case.
+Every explicitly selected release is required. Omit releases you do not need from the relevant step configs.
 
 To rebuild one release, set `overwrite: true` on its entry in `config.data` or
 `config.mapping_configs`. Keep the full release list in the YAML. Each entry inherits
@@ -81,12 +81,22 @@ config:
 A change to an output's step settings, such as its extension columns, triggers a rebuild
 on the next run. Changes to raw files or to registered table and concept definitions
 still require `overwrite: true`.
+
+If you change the extraction settings or table selection and the required files are missing,
+WeavEHR withdraws the previous extraction's completion marker and those of its dependants.
+The same applies if a concept step's `extraction_step` changes and the new upstream step has
+no completed output for that release. The existing files remain on disk for inspection.
+If only `overwrite: true` requests a rebuild of an otherwise reusable extraction and its raw
+files are missing, WeavEHR raises the error and warns that the previous output remains available.
+
 Re-extracting a release invalidates its dependent concept output. Run the concept step
 again before reading those concepts. For a pooled output, rerun the sharding step
 after rebuilding its inputs.
 
-Persistence also tracks completion per release. Its selected raw columns stay in
-`workspace/datasets/<dataset>/<version>/persistence/`. A sharding export writes its config snapshot,
+Persistence writes selected raw CSV columns to `workspace/datasets/<dataset>/<version>/persistence/`.
+For partitioned CSV lookups, `labels/part-*.csv` and `labels-*.csv` each yield `labels.parquet`.
+A lookup needs a stable name, and distinct sources must have distinct output names.
+A sharding export writes its config snapshot,
 completion marker, data and vocabulary together under `exports/<step>/`.
 
 ### Running jobs on a cluster
@@ -201,9 +211,8 @@ set_log_level("DEBUG")  # change verbosity later
 
 For each dataset, `INFO` reports how many tables were selected for extraction, how many source
 files were selected for persistence, and how many concepts are mapped or unmapped. Mapping counts describe configuration
-coverage. Individual unmapped concept names appear at `DEBUG`. The extraction summary distinguishes
-completed, reused, skipped and failed releases. A run that skips every entry because its optional
-sources are absent reports the skips and succeeds.
+coverage. Individual unmapped concept names appear at `DEBUG`. The release summary uses
+`built`, `reused` and `failed` for extraction, concept processing and persistence.
 
 Each completed step reports its elapsed time and output directory. A reused step reports
 its existing output. Set `overwrite: true` in the step configuration to rerun it.

@@ -6,7 +6,7 @@ including dataset path specifications and custom extraction settings.
 
 from pathlib import Path
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from weavehr.steps.base.config import BaseStepConfig, DatasetRelease
 
@@ -21,13 +21,13 @@ class DatasetConfig(DatasetRelease):
             by table configurations.
         version: Version string for the dataset.
         path: Filesystem path to the dataset directory.
-        optional: Skip this release when its raw dataset directory is absent.
         includes: Optional list of sections to include from the dataset config file.
         excludes: Optional list of sections to exclude from the dataset config file.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     path: Path = Field(..., description="Path to the dataset.")
-    optional: bool = Field(default=False, description="Skip this release if its raw dataset directory is absent.")
     includes: list[str] | None = Field(default=None, description="List of sections to include from the config file.")
     excludes: list[str] | None = Field(default=None, description="List of sections to exclude from the config file.")
 

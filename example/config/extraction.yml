@@ -2,7 +2,7 @@ name: Extraction
 version: 1.0.0
 
 config:
-  # If a release is skipped here, remove it from the explicit selections in concept.yml and sharding.yml.
+  # Keep the releases you intend to process here and in concept.yml and sharding.yml.
   data:
     - name: mimic-iv
       version: "3.1"
@@ -10,8 +10,6 @@ config:
     - name: eicu-crd
       version: "2.0"
       path: /workspaces/example/data/physionet.org/files/eicu-crd/2.0
-      optional: true
     - name: nwicu
       version: "0.1.0"
       path: /workspaces/example/data/physionet.org/files/nwicu-northwestern-icu/0.1.0
-      optional: true

@@ -56,7 +56,7 @@ with WeavEHRProject(project_path) as project:
     concept_step.run()
 ```
 
-Extraction and concepts skip completed releases by default. Adding a release processes just that release. To rebuild one, select it in the step YAML and set `overwrite: true`.
+Extraction and concept processing reuse completed releases when their settings match. Adding a release processes just that release. To rebuild one, select it in the step YAML and set `overwrite: true`.
 
 To see what is happening during a run, enable logging:
 

@@ -6,7 +6,9 @@ The generated files are independent artifacts and are not used by the
 extraction step.
 """
 
+import re
 from collections.abc import Iterator
+from glob import has_magic
 from pathlib import Path
 
 import polars as pl
@@ -63,6 +65,8 @@ class PersistenceStep(ExtractionStep):
             files = tuple(p.resolve() for p in paths) if isinstance(paths, list) else (paths.resolve(),)
             if files not in self._sources:
                 name = table.name if isinstance(table, TableConfig) else self._get_table_name(table.path)
+                if has_magic(name):
+                    raise ValueError(f"Persisted table name {name!r} for {table.path!r} contains a wildcard")
                 if name in output_sources:
                     raise ValueError(
                         f"Persistence output '{name}.parquet' would be written by both "
@@ -138,7 +142,19 @@ class PersistenceStep(ExtractionStep):
     @staticmethod
     def _get_table_name(table_path: str) -> str:
         """Derive an output table name from a source file path."""
-        filename = Path(table_path).name
+        path = Path(table_path)
+        filename = path.name
+        if has_magic(filename):
+            parent = path.parent.name
+            if parent and parent != ".." and not has_magic(parent):
+                return parent
+            prefix = re.split(r"[*?\[]", filename, maxsplit=1)[0].rstrip(".-_")
+            if prefix:
+                return prefix
+            raise ValueError(
+                f"Cannot name persisted lookup {table_path!r}. "
+                "Use a named partition directory or a literal filename prefix."
+            )
 
         for suffix in (
             ".csv.gz",

@@ -51,11 +51,14 @@ with WeavEHRProject(project_path) as project:
 
 A `WindowedConceptTransformer` warns when a dataset mapping omits a declared input. The transformer class or the mapping's `kwargs.optional_inputs` can mark that input as optional.
 
-Extraction inputs are required per release. On a build, `optional: true` on a `config.data` entry
-allows its source directory to be absent. If the source is present, all selected table and join
-files must exist. Check those paths before resetting any existing output or invalidating dependants.
-Reuse completed releases without accessing their raw files. Report failed releases after processing
-the others. See [extraction configuration](docs/user_guide/extraction.md#step-configuration).
+Every selected release is required. Validate extraction `includes` and `excludes` against its
+registered tables. Reuse a matching completed release offline. Before rebuilding, check all
+selected table and join paths. If required files are missing after the selection or settings changed,
+withdraw the stale completion markers, including those of dependants, and retain the files for
+inspection. Do the same when a concept step selects a different extraction step with no completed
+output for the release. A failed preflight for an explicit overwrite of a matching extraction
+preserves it and logs a warning. Extraction, concepts and persistence report failures after attempting all releases.
+See the [release lifecycle](docs/user_guide/pipeline.md#adding-retrying-and-rebuilding-releases).
 
 ### Configuration layout (`config/`)
 

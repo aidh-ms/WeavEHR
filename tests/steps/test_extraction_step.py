@@ -11,10 +11,11 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from pydantic import ValidationError
 
-from weavehr import ExtractionStep, PersistenceStep, WeavEHRProject, dataset_config_registry, scan_events
+from weavehr import ConceptStep, ExtractionStep, PersistenceStep, WeavEHRProject, dataset_config_registry, scan_events
 from weavehr.steps.extraction.config.table import BaseTableConfig
-from tests.steps.conftest import load_extracation_config
+from tests.steps.conftest import load_concept_config, load_extracation_config
 
 
 def run_extraction(
@@ -387,13 +388,9 @@ class TestExtractionStep:
 
         assert "While extracting testdb/1.0/measurements" in error.value.__notes__
 
-    @pytest.mark.parametrize("optional", [False, True])
     def test_missing_selected_inputs_fail_together_and_can_be_restored(
-        self, tmp_path: Path, table_config_dir: Path, data_dir: Path, extraction_config: Path, optional: bool
+        self, tmp_path: Path, table_config_dir: Path, data_dir: Path, extraction_config: Path
     ) -> None:
-        if optional:
-            with extraction_config.open("a") as f:
-                f.write("      optional: true\n")
         # A missing primary input and a lookup glob matching only a directory.
         vitals = table_config_dir / "vitals.yml"
         vitals.write_text(vitals.read_text().replace("path: items.csv", "path: item*.csv"))
@@ -445,7 +442,6 @@ class TestExtractionStep:
             step.run()
         assert not step.completion_marker.exists()
 
-    @pytest.mark.parametrize("optional", [False, True])
     def test_later_release_finishes_when_first_source_directory_is_absent(
         self,
         tmp_path: Path,
@@ -453,26 +449,18 @@ class TestExtractionStep:
         data_dir: Path,
         extraction_config: Path,
         caplog: pytest.LogCaptureFixture,
-        optional: bool,
     ) -> None:
         source = data_dir.rename(tmp_path / "second-source")
         second_tables = shutil.copytree(table_config_dir, tmp_path / "config/testdb/2.0/tables")
         with extraction_config.open("a") as f:
-            if optional:
-                f.write("      optional: true\n")
             f.write(f'    - name: testdb\n      version: "2.0"\n      path: {source}\n')
         project = WeavEHRProject(tmp_path / "project")
         load_extracation_config(table_config_dir)
         load_extracation_config(second_tables)
         step = ExtractionStep.load(project, extraction_config)
-        with caplog.at_level(logging.INFO, logger="weavehr"):
-            if optional:
-                step.run()
-            else:
-                with pytest.raises(FileNotFoundError, match=str(data_dir)):
-                    step.run()
-        status = "skipped" if optional else "failed"
-        assert any(f"testdb/1.0 {status}" in msg and "testdb/2.0 built" in msg for msg in caplog.messages)
+        with caplog.at_level(logging.INFO, logger="weavehr"), pytest.raises(FileNotFoundError, match=str(data_dir)):
+            step.run()
+        assert any("testdb/1.0 failed" in msg and "testdb/2.0 built" in msg for msg in caplog.messages)
         assert not project.completion_marker("extraction", "testdb", "1.0").exists()
         output = project.completed_dataset("extraction", "testdb", "2.0")
         assert pl.read_parquet(output.data_path / "vitals/CHART.parquet").height == 4
@@ -484,7 +472,12 @@ class TestExtractionStep:
         assert any("testdb/1.0 built" in msg and "testdb/2.0 reused" in msg for msg in caplog.messages)
 
     def test_multiple_failed_releases_raise_their_individual_errors(
-        self, tmp_path: Path, table_config_dir: Path, data_dir: Path, extraction_config: Path
+        self,
+        tmp_path: Path,
+        table_config_dir: Path,
+        data_dir: Path,
+        extraction_config: Path,
+        caplog: pytest.LogCaptureFixture,
     ) -> None:
         (data_dir / "items.csv").unlink()
         missing = tmp_path / "absent"
@@ -494,8 +487,9 @@ class TestExtractionStep:
         load_extracation_config(table_config_dir)
         load_extracation_config(second_tables)
         project = WeavEHRProject(tmp_path / "project")
-        with pytest.raises(ExceptionGroup) as group:
+        with caplog.at_level(logging.INFO, logger="weavehr"), pytest.raises(ExceptionGroup) as group:
             ExtractionStep.load(project, extraction_config).run()
+        assert any("testdb/1.0 failed" in msg and "testdb/2.0 failed" in msg for msg in caplog.messages)
         first, second = group.value.exceptions
         assert isinstance(first, FileNotFoundError) and "items.csv" in str(first)
         assert isinstance(second, FileNotFoundError) and str(missing) in str(second)
@@ -503,30 +497,49 @@ class TestExtractionStep:
             assert any(f"testdb/{version}" in note for note in error.__notes__)
             assert not project.completion_marker("extraction", "testdb", version).exists()
 
-    def test_absent_optional_release_alone_can_be_skipped_then_built(
-        self,
-        tmp_path: Path,
-        data_dir: Path,
-        table_config_dir: Path,
-        extraction_config: Path,
-        caplog: pytest.LogCaptureFixture,
-    ) -> None:
-        offline = data_dir.rename(tmp_path / "offline")
+    def test_rejects_optional_release_key(self, tmp_path: Path, extraction_config: Path) -> None:
         with extraction_config.open("a") as f:
             f.write("      optional: true\n")
-        load_extracation_config(table_config_dir)
         project = WeavEHRProject(tmp_path / "project")
+        with pytest.raises(ValidationError, match="optional"):
+            ExtractionStep.load(project, extraction_config)
+
+    def test_changed_table_selection_offline_withdraws_old_output_and_dependents(
+        self, tmp_path: Path, extraction_config: Path, concept_config: Path, data_dir: Path
+    ) -> None:
+        project = run_extraction(tmp_path, extraction_config)
+        load_concept_config(tmp_path / "config/concepts", [tmp_path / "config/testdb/1.0/mappings"])
+        concepts = ConceptStep.load(project, concept_config)
+        concepts.run()
+        extraction_marker = project.completion_marker("extraction", "testdb", "1.0")
+        concept_marker = project.completion_marker("concept", "testdb", "1.0")
+        export_marker = project.add_dataset("pool").path / ".complete"
+        export_marker.write_text(concept_marker.relative_to(project.path).as_posix() + "\n")
+        extracted = project.completed_dataset("extraction", "testdb", "1.0").data_path / "vitals/CHART.parquet"
+        derived = project.completed_dataset("concept", "testdb", "1.0").data_path / "heart_rate/1.0.0.parquet"
+        timestamps = {path: path.stat().st_mtime_ns for path in (extracted, derived)}
+
+        offline = data_dir.rename(tmp_path / "offline")
+        with extraction_config.open("a") as f:
+            f.write('      includes: ["testdb.1.0.measurements"]\n')
         step = ExtractionStep.load(project, extraction_config)
-        with caplog.at_level(logging.WARNING, logger="weavehr"):
+        with pytest.raises(FileNotFoundError, match=str(data_dir)):
             step.run()
-        assert any("testdb/1.0" in message for message in caplog.messages)
-        assert not step.completion_marker.exists()
+
+        assert not any(marker.exists() for marker in (extraction_marker, concept_marker, export_marker))
+        assert {path: path.stat().st_mtime_ns for path in timestamps} == timestamps
+        with pytest.raises(FileNotFoundError, match="no completed output"):
+            concepts.run()
+        assert not concept_marker.exists()
+
         offline.rename(data_dir)
         step.run()
-        assert step.completion_marker.is_file()
+        assert extraction_marker.exists()
+        assert not extracted.exists()
+        assert (step.output_path / "measurements/WEIGHT.parquet").exists()
 
     def test_reuse_offline_and_failed_overwrite_preserve_published_outputs(
-        self, tmp_path: Path, extraction_config: Path, data_dir: Path
+        self, tmp_path: Path, extraction_config: Path, data_dir: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         project = run_extraction(tmp_path, extraction_config)
         marker = project.completion_marker("extraction", "testdb", "1.0")
@@ -535,24 +548,28 @@ class TestExtractionStep:
         export_marker.write_text(marker.relative_to(project.path).as_posix() + "\n")
         timestamps = {path: path.stat().st_mtime_ns for path in (marker, data, export_marker)}
 
-        offline = data_dir.rename(tmp_path / "offline")
+        data_dir.rename(tmp_path / "offline")
         ExtractionStep.load(project, extraction_config).run()
         assert {path: path.stat().st_mtime_ns for path in timestamps} == timestamps
 
-        offline.rename(data_dir)
-        (data_dir / "items.csv").unlink()
         with extraction_config.open("a") as f:
             f.write("      overwrite: true\n")
-        with pytest.raises(FileNotFoundError, match=r"items\.csv"):
+        with caplog.at_level(logging.WARNING, logger="weavehr"), pytest.raises(FileNotFoundError, match=str(data_dir)):
             ExtractionStep.load(project, extraction_config).run()
+        assert any(
+            f"keeping the previously published output at {marker.parent}" in record.getMessage()
+            for record in caplog.records
+            if record.levelno == logging.WARNING
+        )
         assert {path: path.stat().st_mtime_ns for path in timestamps} == timestamps
         assert pl.read_parquet(data).height == 4
 
-    def test_mixed_valid_and_unknown_includes_fail(
-        self, tmp_path: Path, extraction_config: Path, table_config_dir: Path
+    @pytest.mark.parametrize("selector", ["includes", "excludes"])
+    def test_mixed_valid_and_unknown_table_selectors_fail(
+        self, tmp_path: Path, extraction_config: Path, table_config_dir: Path, selector: str
     ) -> None:
         with extraction_config.open("a") as f:
-            f.write('      includes: ["testdb.1.0.measurements", "testdb.1.0.vitlas"]\n')
+            f.write(f'      {selector}: ["testdb.1.0.measurements", "testdb.1.0.vitlas"]\n')
         project = WeavEHRProject(tmp_path / "project")
         load_extracation_config(table_config_dir)
         step = ExtractionStep.load(project, extraction_config)
