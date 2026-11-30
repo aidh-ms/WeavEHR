@@ -1,6 +1,9 @@
 name: patient_height
 version: 1.0.0
 unit: cm
+limits:
+  min: 10
+  max: 230
 extension_columns:
   dataset: col("dataset")
   table: col("table")

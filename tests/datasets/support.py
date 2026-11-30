@@ -224,6 +224,7 @@ def map_rows(
     event: str,
     rows: Sequence[Mapping[str, Any]],
     dataset_extension_columns: dict[str, str] | None = None,
+    apply_limits: bool = True,
 ) -> pl.DataFrame:
     """Run a shipped simple mapping on synthetic extracted rows of one (table, event), in memory.
 
@@ -242,6 +243,7 @@ def map_rows(
         event: Extracted event the rows come from
         rows: Values for some extracted columns per row; see :func:`extracted_rows`
         dataset_extension_columns: Dataset-wide extension columns of the concept step config
+        apply_limits: Apply the global concept bounds after mapping the source rows
 
     Returns:
         The concept output rows, as the concept step writes them
@@ -283,7 +285,7 @@ def map_rows(
             event_name=event,
             dataset_extension_columns=dataset_extension_columns,
         )
-        frames.append(concept.limits.apply(lf).collect())
+        frames.append(concept.limits.apply(lf, enabled=apply_limits).collect())
     return pl.concat(frames, how="diagonal")
 
 

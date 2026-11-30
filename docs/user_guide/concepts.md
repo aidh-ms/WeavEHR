@@ -89,9 +89,13 @@ Limits are defined globally rather than in dataset-specific mappings.
 Dataset-specific event selection, unit conversion, structural validity
 checks and source-specific exclusions remain independent of this setting.
 
-The shipped limits primarily catch conversion errors and invalid infusion
-rates rather than general clinical outliers. See
-[Vasopressor rates](vasopressor_events.md#weights-units-and-limits).
+The shipped definitions use the inclusive bounds from the
+[ricu concept dictionary](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/inst/extdata/config/concept-dict.json)
+in each concept’s harmonised unit. A lower bound alone leaves the upper end open.
+For example, creatinine uses 0–15 mg/dL and urine output uses 0–2,000 mL per event.
+The urine bound applies before downstream calculations sum multiple events.
+WeavEHR also defines limits for phenylephrine, vasopressin and source infusion rates.
+See [Vasopressor rates](vasopressor_events.md#weights-units-and-limits).
 
 During processing, each row is annotated with `dataset`, `version`, `table`, and `event` columns describing where it came from; `extension_columns` chooses which of these (or any other [expression](expressions.md)) to keep in the output.
 

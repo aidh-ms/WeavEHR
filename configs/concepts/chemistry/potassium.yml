@@ -1,6 +1,9 @@
 name: potassium
 version: 1.0.0
 unit: mEq/L
+limits:
+  min: 0
+  max: 10
 extension_columns:
   dataset: col("dataset")
   table: col("table")

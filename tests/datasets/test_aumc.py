@@ -147,10 +147,8 @@ PARTIAL_PRESSURES = measurements(
 VALUE_SCALED = measurements(
     [
         ("hematocrit", 42869588, SOURCE, None, 0.35, 35.0, "README: a fraction becomes %"),
-        ("hematocrit", 42869588, SOURCE, None, 1.0, 100.0, "README: values up to 1 are fractions"),
         ("hematocrit", 42869588, SOURCE, None, 38.0, 38.0, "README: values already in % are kept"),
         ("endtidal_CO2", 3017485, "EtCO2 (%)", None, 5.0, 38.0, "README: EtCO2 (%) is in %, ricu's 7.6 mmHg per %"),
-        ("endtidal_CO2", 3017485, "EtCO2 (%)", None, 15.0, 114.0, "header: values up to 15 (114 mmHg) are %"),
         ("endtidal_CO2", 3017485, "End Tidal CO2 %", None, 16.0, 16.0, "README: values above 15 are kept as mmHg"),
         ("endtidal_CO2", 3035357, SOURCE, None, 10.0, 10.0, "header: 3035357 items are in mmHg, never scaled"),
         ("oxygen_saturation", 42869608, "O2-Saturatie (bloed)", UNIT, 0.97, 97.0, "README: item 12311 x 100"),
@@ -397,6 +395,28 @@ CASES = [
 @pytest.mark.parametrize("case", CASES, ids=case_id)
 def test_mapping_behaviour(case: Case) -> None:
     check_case(case, dataset=DATASET, version=VERSION)
+
+
+@pytest.mark.parametrize(
+    ("concept", "item", "source", "raw", "converted"),
+    [("hematocrit", 42869588, SOURCE, 1.0, 100.0), ("endtidal_CO2", 3017485, "EtCO2 (%)", 15.0, 114.0)],
+)
+@pytest.mark.parametrize("apply_limits", [True, False])
+def test_limits_after_unit_conversion(
+    concept: str, item: int, source: str, raw: float, converted: float, apply_limits: bool
+) -> None:
+    result = map_rows(
+        concept,
+        dataset=DATASET,
+        version=VERSION,
+        table="measurement",
+        event="MEASUREMENT",
+        rows=[{"code": code("MEASUREMENT", item, source), "numeric_value": raw}],
+        apply_limits=apply_limits,
+    )
+    assert_rows(
+        result, [{"numeric_value": None if apply_limits else converted, "out_of_range": True if apply_limits else None}]
+    )
 
 
 # --- Native extraction -----------------------------------------------------------------------------
