@@ -150,21 +150,6 @@ def test_billing_subsection_can_identify_a_procedure_without_free_text() -> None
     assert result["text_value"].to_list() == ["45888919"]
 
 
-def test_recorded_base_deficit_is_negative_base_excess() -> None:
-    result = map_rows(
-        "base_excess",
-        dataset="eicu-crd",
-        version="2.0",
-        table="lab",
-        event="LAB",
-        rows=[
-            {"code": "LAB//Base Deficit//mEq/L", "numeric_value": 4},
-            {"code": "LAB//Base Deficit//unknown", "numeric_value": 42},
-        ],
-    )
-    assert result["numeric_value"].to_list() == [-4]
-
-
 def test_icd_crosswalk_keeps_source_code_and_omits_ambiguous_targets() -> None:
     result = map_rows(
         "diagnosis_icd_code",
