@@ -57,7 +57,7 @@ Unmapped source items remain available in extraction.
 
 ## Coverage relative to IV
 
-The gaps below cover the original MIMIC-IV mappings. Additional differences in the reprodICU crosswalks are listed in [the mapping inventory](../../../docs/user_guide/reprodicu_mappings.md). III additionally maps
+The gaps below cover the original MIMIC-IV mappings. III additionally maps
 recorded GCS total, discharge notes and radiology notes.
 
 | IV concept not mapped | Reason |

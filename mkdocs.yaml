@@ -12,8 +12,6 @@ nav:
       - Extraction Configuration: "user_guide/extraction.md"
       - Dataset Versions and Variants: "user_guide/versioning.md"
       - Concept Configuration: "user_guide/concepts.md"
-      - reprodICU Mappings: "user_guide/reprodicu_mappings.md"
-      - reprodICU Coverage: "user_guide/reprodicu_coverage.md"
       - Export: "user_guide/export.md"
       - Sharding Configuration: "user_guide/sharding.md"
       - Vasopressor Rates: "user_guide/vasopressor_events.md"

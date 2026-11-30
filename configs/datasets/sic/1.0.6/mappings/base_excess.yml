@@ -8,11 +8,3 @@ mappings:
     columns:
       numeric_value: col(numeric_value)
       text_value: col(text_value)
-  - pattern:
-      table: laboratory
-      event: LAB
-      code: "^669//.*//(?i:mEq/L|mmol/L)$"
-    columns:
-      numeric_value: col(numeric_value)
-    filters:
-      - drop_na(numeric_value)

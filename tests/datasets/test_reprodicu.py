@@ -22,17 +22,21 @@ def test_free_thyroxine_converts_only_known_units() -> None:
     assert sorted(result["numeric_value"]) == pytest.approx([11, 25.74])
 
 
-def test_eicu_urine_volume_excludes_counts_and_counts_a_matching_catheter_once() -> None:
-    prefix = "INTAKE_OUTPUT//flowsheet|Flowsheet Cell Labels|I&O|Output (ml)|"
+@pytest.mark.parametrize(("concept", "expected"), [("pH_of_blood", [7.4]), ("urine_pH", [5.5, 6.0])])
+def test_nwicu_ph_uses_the_specimen_from_the_item_dictionary(concept: str, expected: list[float]) -> None:
     result = map_rows(
-        "urine_output",
-        dataset="eicu-crd",
-        version="2.0",
-        table="intakeoutput",
-        event="INTAKE_OUTPUT",
-        rows=[{"code": prefix + label, "numeric_value": 25} for label in ("Foley Cath", "Urine", "Urine Count")],
+        concept,
+        dataset="nwicu",
+        version="0.1.0",
+        table="labevents",
+        event="LAB",
+        rows=[
+            {"code": "LAB//100064//pH//pH", "numeric_value": 5.5},
+            {"code": "LAB//100262//pH", "numeric_value": 6.0},
+            {"code": "LAB//100339//pH", "numeric_value": 7.4},
+        ],
     )
-    assert result["numeric_value"].to_list() == [25, 25]
+    assert sorted(result["numeric_value"]) == pytest.approx(expected)
 
 
 def test_sic_lab_uses_the_corrected_specimen() -> None:

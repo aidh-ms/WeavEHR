@@ -12,12 +12,3 @@ mappings:
     columns:
       numeric_value: col(numeric_value)
       text_value: col(text_value)
-  # Additional disjoint source selections from reprodICU.
-  - pattern:
-      table: measurement
-      event: MEASUREMENT
-      code: ^(?:21490855|3035822)//.*//(?i:(?:cm H20|cm H2O|cmH20|cmH2O))$
-    columns:
-      numeric_value: col(numeric_value)
-    filters:
-    - drop_na(numeric_value)
