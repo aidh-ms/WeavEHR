@@ -18,4 +18,4 @@ mappings:
     numeric_value: col(numeric_value)
     text_value: col(text_value)
   filters:
-  - str_contains(rateuom, "^(?i:Uhr|units/hour|units/hr)$")
+  - rateuom.str.contains("^(?i:Uhr|units/hour|units/hr)$")

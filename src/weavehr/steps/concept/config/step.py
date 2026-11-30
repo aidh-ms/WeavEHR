@@ -6,21 +6,19 @@ including dataset-specific concept configuration paths and extraction step refer
 
 from pydantic import BaseModel, Field
 
-from weavehr.steps.base.config import BaseStepConfig
+from weavehr.steps.base.config import BaseStepConfig, DatasetRelease
 
 
-class DatasetConfig(BaseModel):
-    """Configuration for a source dataset.
-
-    Specifies the name, version, and file path for the concept definition of a dataset.
+class DatasetConfig(DatasetRelease):
+    """Configuration for a source dataset release to harmonise.
 
     Attributes:
-        name: Name identifier for the dataset
-        version: Version identifier for the dataset
+        name: Name of the dataset whose mappings to use.
+        version: Version of the dataset whose mappings to use.
+        overwrite: Override the step's overwrite setting for this release.
+        extension_columns: Dataset-wide extraction columns to preserve in concept outputs.
     """
 
-    name: str = Field(..., description="Name of the dataset.")
-    version: str = Field(..., description="Version of the dataset.")
     extension_columns: dict[str, str] = Field(
         default_factory=dict,
         description="Dataset-wide extraction columns to preserve in concept outputs.",
@@ -32,10 +30,18 @@ class CustomConfig(BaseModel):
 
     Attributes:
         extraction_step: Name of the extraction step
+        apply_limits: Whether to apply global concept limits
         mapping_configs: List of dataset-specific concept configuration values
     """
 
     extraction_step: str = Field(description="Name of the extraction step.")
+    apply_limits: bool = Field(
+        default=True,
+        description=(
+            "Apply global concept limits, setting out-of-range numeric values "
+            "to null and flagging them without removing events."
+        ),
+    )
     mapping_configs: list[DatasetConfig] = Field(
         default_factory=list, description="List of mapping-specific concept configuration values."
     )

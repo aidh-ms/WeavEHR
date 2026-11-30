@@ -13,7 +13,7 @@ mappings:
     columns: &columns
       text_value: col(text_value)
     filters:
-      - str_contains(strip_str(text_value), "(?i)^none$")
+      - text_value.str.strip_chars().str.contains("(?i)^none$")
   - pattern: &both
       table: chartevents
       event: CHART
@@ -22,23 +22,23 @@ mappings:
     columns: *columns
     filters:
       # premature ventricular contractions, ventricular bigeminy and trigeminy
-      - str_contains(strip_str(text_value), "(?i)^PVC|^vent|ventric")
+      - text_value.str.strip_chars().str.contains("(?i)^PVC|^vent|ventric")
   - pattern: *both
     level: atrial
     columns: *columns
     filters:
       # premature atrial contractions, atrial bigeminy and trigeminy
-      - str_contains(strip_str(text_value), "(?i)^PAC|atrial")
+      - text_value.str.strip_chars().str.contains("(?i)^PAC|atrial")
   - pattern: *both
     level: junctional
     columns: *columns
     filters:
       # premature junctional contractions, nodal or junctional escape beats and bigeminy
-      - str_contains(strip_str(text_value), "(?i)^PJC|nod|junc")
+      - text_value.str.strip_chars().str.contains("(?i)^PJC|nod|junc")
   # Every other label, so that no charted type is lost: the union of the patterns above.
   - pattern: *both
     level: other
     columns: *columns
     filters:
-      - strip_str(text_value) != ""
-      - not str_contains(strip_str(text_value), "(?i)^none$|^PVC|^vent|ventric|^PAC|atrial|^PJC|nod|junc")
+      - text_value.str.strip_chars() != ""
+      - not text_value.str.strip_chars().str.contains("(?i)^none$|^PVC|^vent|ventric|^PAC|atrial|^PJC|nod|junc")

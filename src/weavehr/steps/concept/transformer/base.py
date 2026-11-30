@@ -20,7 +20,6 @@ keeps the plan lazy all the way to a single streaming ``sink_parquet``.
 """
 
 from abc import ABCMeta, abstractmethod
-from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 import polars as pl
@@ -56,6 +55,15 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
     """
 
     strict_dependencies: bool = True
+
+    propagate_out_of_range: ClassVar[bool] = False
+    """Whether to preserve upstream limit violations returned by transform.
+
+    Enable only when the output retains the validity semantics of
+    the corresponding input value, as in direct unit conversions.
+    Transformers that recover values from alternative inputs should
+    leave this disabled.
+    """
 
     extension_columns: ClassVar[dict[str, str]] = {}
     """Extension columns every concept of this transformer has, as expressions on the transformed frame.
@@ -160,10 +168,16 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
             text_value=pl.coalesce(pl.col("^text_value$"), pl.lit(None, dtype=pl.String)),
             numeric_value=pl.coalesce(pl.col("^numeric_value$"), pl.lit(None, dtype=pl.Float32)),
         )
-        # Limits mean the same for every concept type: out-of-range values become null.
-        lf = self._concept.limits.apply(lf)
+        # Apply the same global limit policy as simple and derived concepts.
+        lf = self._step.apply_concept_limits(
+            self._concept,
+            lf,
+            propagate_out_of_range=self.propagate_out_of_range,
+        )
 
         extension_columns = {**self.extension_columns, **self._concept.extension_columns}
+        if "out_of_range" in extension_columns:
+            raise ValueError("out_of_range is reserved for concept limit validation")
         for col_name, col_expr in extension_columns.items():
             lf = lf.with_columns(parse_expr(lf, col_expr).alias(col_name))
 
@@ -174,11 +188,12 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
                 pl.col("code").cast(pl.String),
                 pl.col("numeric_value").cast(pl.Float32),
                 pl.col("text_value").cast(pl.String),
+                pl.col("out_of_range").cast(pl.Boolean),
             ]
             + [pl.col(col).cast(pl.String) for col in extension_columns]
         ).sort("subject_id", "time")
 
-        output_file = self._output_file(self._concept)
+        output_file = self._step.concept_output_file(self._concept)
         output_file.parent.mkdir(parents=True, exist_ok=True)
         logger.debug("Writing complex concept %s to %s", self._concept.identifier, output_file)
         lf.sink_parquet(output_file)
@@ -209,7 +224,7 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
             logger.warning("Concept %s not found in registry; treating as unavailable.", concept_id)
             return None
 
-        concept_path = self._output_file(concept)
+        concept_path = self._step.concept_output_file(concept)
         if not concept_path.exists():
             if self.strict_dependencies:
                 logger.error("Concept file %s for concept %s does not exist.", concept_path, concept.identifier)
@@ -222,7 +237,7 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
             )
             return None
 
-        return concept.name, pl.scan_parquet(concept_path)
+        return concept.name, pl.scan_parquet(concept_path, glob=False)
 
     def _read_events(self, name: str, pattern: MappingPatternConfig) -> pl.LazyFrame | None:
         """Read one of the mapping's ``events`` inputs from the extraction output.
@@ -262,10 +277,6 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
                 dataset,
             )
         return events
-
-    def _output_file(self, concept: "ConceptConfig") -> Path:
-        """Return the parquet file holding ``concept``'s output for this mapping's dataset version."""
-        return self._step.concept_output_file(concept, self._complex_config.dataset, self._complex_config.version)
 
     @abstractmethod
     def transform(self, dependencies: dict[str, pl.LazyFrame]) -> pl.LazyFrame:

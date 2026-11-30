@@ -24,7 +24,7 @@ with_stay_id = inputs.filter(pl.col("extension_columns").list.contains("stay_id"
 ```
 
 Omit `dataset` to see all releases, or pass a dataset name to see its versions. The inventory reads
-only Parquet schema metadata for matching inputs in completed steps. A stream with zero events still has
+only Parquet schema metadata for matching inputs in completed release outputs. A stream with zero events still has
 an entry. An absent stream has none. For custom step names, pass `concept_step` or `extraction_step`
 as you would to `scan_events()`.
 
@@ -57,7 +57,7 @@ open it explicitly with `WeavEHRProject(path, read_only=True)` for a series of q
 
 This example selects subjects with a recorded creatinine measurement, then retrieves their heart
 rate measurements and recorded deaths. Setting `dataset` to `"eicu-demo"` runs the same query
-against eICU.
+against eICU. Use `dataset="name/version"` when the project holds several versions of a source.
 
 ```python
 import polars as pl

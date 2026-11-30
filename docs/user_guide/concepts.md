@@ -7,7 +7,7 @@ Concepts are configured in two parts:
 1. a **concept definition** — dataset-independent, shared by everyone (`configs/concepts/<category>/<name>.yml`), and
 2. one **concept mapping per dataset** — how to find that concept in a specific dataset (`configs/datasets/<dataset>/<version>/mappings/<name>.yml`).
 
-The two are connected by file name: when a concept named `heart_rate` is loaded, WeavEHR looks for `heart_rate.yml` in every directory listed under the step's `dataset_configs`.
+The two are connected by file name: when a concept named `heart_rate` is loaded, WeavEHR looks for `heart_rate.yml` under each release's `mappings/` directory in the [configuration roots](pipeline.md#loading-configurations).
 
 ## Step configuration
 
@@ -20,10 +20,8 @@ config:
   mapping_configs:
     - name: mimic-iv                     # dataset name used during extraction
       version: "3.1"
-      path: /path/to/configs/datasets/mimic-iv/3.1/mappings/
     - name: eicu-crd
       version: "2.0"
-      path: /path/to/configs/datasets/eicu-crd/2.0/mappings/
 ```
 
 ## Concept definitions
@@ -37,19 +35,59 @@ unit: bpm
 extension_columns:           # optional extra output columns
   dataset: col("dataset")    # provenance columns added automatically per row
   table: col("table")
-# limits: {min: 0, max: 3}   # optional; only to catch conversion errors, see below
+# limits: {min: 0}           # optional inclusive numeric bounds
 ```
 
 The output code for every matched event becomes `<name>//<unit>` (e.g. `heart_rate//bpm`). Unitless concepts omit `unit` and their code is just `<name>`: categories such as `patient_sex`, binary markers such as `antibiotics` (values mapped to `1`/`"true"`), dimensionless values such as pH, file paths and free text. `unit: None` is rejected, because YAML reads it as the string `"None"`.
 
 A unitless concept can declare `levels`, the allowed sub-types of its events, e.g. `levels: [invasive, noninvasive]` for `ventilation_start`. A simple or derived mapping sets one with `level`, and its events get the code `<name>//<level>` (e.g. `ventilation_start//invasive`). Events without a level keep the code `<name>`, so matching the prefix `<name>` finds every level. Levels are not supported for concepts with a unit.
 
-A concept can declare `limits`, a `min` and/or a `max`. A value outside them becomes null; the
-event itself is kept. Limits apply to every concept type, and there is no option yet to switch
-them off. **Limits only catch conversion errors**, such as a rate charted in mg where mcg was
-meant, and are set well beyond any clinical value. They do not clean clinical outliers: concepts
-otherwise keep every source value, including implausible ones such as an SpO2 of 101, and leave
-plausibility filtering to the analysis. So far only the vasopressor rates declare limits; see
+A concept can declare `limits`, an inclusive `min` and/or `max`,
+in its global concept definition. Limits apply to simple, derived and complex
+concepts after harmonisation.
+
+The concept step controls whether limits are applied through `apply_limits`,
+which defaults to `true`. Setting `config.apply_limits` to `false` disables
+global concept limits for all datasets and concepts processed by the step.
+
+Changing `apply_limits` rebuilds the concept outputs for the selected dataset
+releases on the next run.
+
+When enabled, numeric values outside their configured bounds become null;
+the events themselves are retained. Non-finite values are also considered
+invalid when bounds are configured.
+
+Concept outputs carry a nullable Boolean column, `out_of_range`:
+
+| Flag | Meaning |
+| --- | --- |
+| `true` | A value was invalidated by concept limits. |
+| `false` | No limit violation was detected, including originally missing values. |
+| `null` | No local limit validation was performed and no upstream violation was propagated. |
+
+This distinguishes originally missing numeric values from values invalidated
+by concept limits without changing the numeric column's data type.
+
+Upstream limit violations are not propagated by default. Each transformer
+output is validated independently against its own concept limits.
+
+Transformers performing direct conversions can opt in by setting
+`propagate_out_of_range = True` on the transformer class and returning the
+corresponding `out_of_range` column from `transform`.
+
+Transformers that recover valid values from alternative inputs should leave
+propagation disabled so that an invalid primary measurement does not
+invalidate a valid fallback value.
+
+The `out_of_range` column is reserved for limit validation and cannot be
+configured as a custom extension column.
+
+Limits are defined globally rather than in dataset-specific mappings.
+Dataset-specific event selection, unit conversion, structural validity
+checks and source-specific exclusions remain independent of this setting.
+
+The shipped limits primarily catch conversion errors and invalid infusion
+rates rather than general clinical outliers. See
 [Vasopressor rates](vasopressor_events.md#weights-units-and-limits).
 
 During processing, each row is annotated with `dataset`, `version`, `table`, and `event` columns describing where it came from; `extension_columns` chooses which of these (or any other [expression](expressions.md)) to keep in the output.
@@ -218,10 +256,12 @@ class VentilationWindows(BaseConceptTransformer):
 
 `dependencies` holds each concept dependency's output under the concept name (`ventilation_start`) and each `events` input under its own name (`ventilator_mode`). An `events` input is selected by a pattern as in a simple mapping and holds the same columns as a `pattern` table of a derived concept, so a transformer can read source details that no concept carries, such as units or order identifiers. An `events` name must differ from the name of every concept in `concepts`, whether or not that concept has output (compared case-insensitively, like identifiers); otherwise the mapping is invalid and skipped with a warning when it is loaded. Without any selected event file, an `events` input is handled like a dependency without output: transformers with `strict_dependencies` fail, others receive it as absent.
 
+A `WindowedConceptTransformer` (GCS, the SOFA components, AKI) treats a declared input that the mapping does not provide as never measured, and logs a warning, since this usually means a misnamed dependency. Inputs a concept can do without are exempt: the class declares some (GCS totals, renal replacement therapy for AKI), and a mapping names the inputs its dataset does not have in `kwargs.optional_inputs`, as HiRID does for `dopamine_rate` in `sofa_cardiovascular`. Each listed name must be one of the transformer's inputs, otherwise the transformer is not built. A test runs every shipped complex mapping on empty inputs and fails on any warning.
+
 A transformer may declare `extension_columns` of its own, as expressions on its output, so
 that every concept it computes carries them without repeating them in each concept file; the
 concept's own `extension_columns` are added after these. A concept's `limits` apply to complex
-concepts as to the others: values outside them become null.
+concepts as to the others, according to the concept step's `apply_limits` setting. Out-of-range values become null and are flagged.
 
 Complex concepts don't apply levels yet: a transformer built on `BaseConceptTransformer` writes the concept code without a level. A concept's `levels` can still describe the sub-types its transformer distinguishes, as metadata that is neither applied nor checked.
 
@@ -681,9 +721,9 @@ HiRID records no microbiology, so ricu has no HiRID body-fluid sampling and
 HiRID uses the same transformer and parameters, as YAIB-cohorts does
 (`si_mode = "abx"`). Each record of one of ricu's HiRID antibiotics is a marker
 covering one minute, YAIB's window for a HiRID record, so treatment is sustained
-while records are at most `max_gap` apart. HiRID's `death` is the `MEDS_DEATH`
-event that extraction places at the end of monitoring of a patient discharged
-dead; a HiRID subject is one ICU admission.
+while records are at most `max_gap` apart. The HiRID mapping reads `MEDS_DEATH`
+directly from `general`. Extraction places this event at the end of monitoring
+of a patient discharged dead. A HiRID subject is one ICU admission.
 
 For the missing eICU death events described in
 [issue #84](https://github.com/aidh-ms/WeavEHR/issues/84), we use the earliest
@@ -804,18 +844,17 @@ category (`HISPANIC/LATINO - CUBAN` is `hispanic`); `PORTUGUESE` is `white` and
 
 ## Output layout
 
-Each concept is written per dataset and dataset version:
+A concept step reads the completed extraction for each release in `mapping_configs`.
+Each mapped concept produces a Parquet file with the MEDS event columns and that concept's extension columns:
 
 ```
-datasets/concept/data/<concept name>/<concept version>/<dataset>/<dataset version>.parquet
+datasets/<dataset>/<version>/concept/data/<concept name>/<concept version>.parquet
 ```
 
-so a single concept step can process several versions of the same dataset (e.g. `mimic-iv/2.2` and `mimic-iv/3.1`) without their outputs colliding.
-
-with the standard MEDS columns (`subject_id`, `time`, `code`, `numeric_value`, `text_value`) plus the concept's extension columns. Cross-dataset analysis is then a matter of scanning the per-dataset files of the same concept.
+The concept definition is shared across datasets. Each release has its own mapping, output files and vocabulary.
 
 ## Adding a new concept
 
 1. Define it in `configs/concepts/<category>/<your_concept>.yml` (name, version, and unit if it has one).
-2. For each dataset, find the relevant source codes — `datasets/extraction/metadata/codes.parquet` is your friend — and write a mapping (or several mapping documents separated by `---`) in `configs/datasets/<dataset>/<version>/mappings/<your_concept>.yml`.
+2. For each dataset, find the relevant source codes in `datasets/<dataset>/<version>/extraction/metadata/codes.parquet` and write a mapping (or several mapping documents separated by `---`) in `configs/datasets/<dataset>/<version>/mappings/<your_concept>.yml`.
 3. Re-run the concept step (with `overwrite: true`, or `includes` limited to your concept while iterating).

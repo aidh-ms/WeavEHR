@@ -8,39 +8,6 @@ from weavehr.callbacks.registry import register_callback_cls
 
 
 @register_callback_cls
-class StrContains(OutputCallbackProtocol):
-    """Test strings against a regular expression; null inputs remain null."""
-
-    def __init__(self, value: AstValue, pattern: str, output: str | None = None) -> None:
-        self.value = value
-        self.pattern = pattern
-        self.output = output
-
-    def __call__(self, lf: LazyFrame) -> CallbackResult:
-        expr = to_expr(lf, self.value).cast(pl.String).str.contains(self.pattern)
-        return with_output(expr, self.output)
-
-
-@register_callback_cls
-class StripStr(OutputCallbackProtocol):
-    """Trim whitespace, or a supplied set of characters, from both ends."""
-
-    def __init__(
-        self,
-        value: AstValue,
-        characters: str | None = None,
-        output: str | None = None,
-    ) -> None:
-        self.value = value
-        self.characters = characters
-        self.output = output
-
-    def __call__(self, lf: LazyFrame) -> CallbackResult:
-        expr = to_expr(lf, self.value).cast(pl.String).str.strip_chars(self.characters)
-        return with_output(expr, self.output)
-
-
-@register_callback_cls
 class ZeroPadInt(OutputCallbackProtocol):
     """Zero-pad the integer portion of a numeric string to a fixed width.
 
@@ -120,37 +87,6 @@ class ConcatStr(OutputCallbackProtocol):
             separator=self.separator,
             ignore_nulls=self.ignore_nulls,
         )
-        return with_output(expr, self.output)
-
-
-@register_callback_cls
-class SliceStr(OutputCallbackProtocol):
-    """Slice a substring out of a string column or literal.
-
-    Attributes:
-        value: Column or literal to slice.
-        offset: Start index of the slice. Negative values count from
-            the end of the string (polars semantics).
-        length: Number of characters to take from offset. If None,
-            slices to the end of the string.
-        output: Output column name. If None, the expression is
-            returned unaliased.
-    """
-
-    def __init__(
-        self,
-        value: AstValue,
-        offset: int,
-        length: Optional[int] = None,
-        output: Optional[str] = None,
-    ) -> None:
-        self.value = value
-        self.offset = offset
-        self.length = length
-        self.output = output
-
-    def __call__(self, lf: LazyFrame) -> CallbackResult:
-        expr = to_expr(lf, self.value).cast(pl.Utf8).str.slice(self.offset, self.length)
         return with_output(expr, self.output)
 
 

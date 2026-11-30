@@ -815,9 +815,8 @@ def test_aki_from_intermittent_urine_rates_and_creatinine(tmp_path: Path) -> Non
             ]
         },
     )
-    # Each three-hour interval contributes 60 mL. Coverage starts at the first
-    # reading (0 h), whose own amount is unknown, and resets across the final
-    # eight-hour gap.
+    # The first reading starts the segment at hour 0. Each later three-hour
+    # interval contributes 60 mL. The final eight-hour gap resets coverage.
     urine_stages = [(6, 1), (9, 1), (12, 2), (15, 2), (18, 2), (21, 2), (24, 3), (27, 3)]
     assert_rows(
         outputs["aki_urine_output"],

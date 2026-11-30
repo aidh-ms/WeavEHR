@@ -60,49 +60,46 @@ class TestWeavEHRProject:
             assert project.path.is_dir()
             assert project.datasets_path == project.path / "datasets"
             assert project.workspace_path == project.path / "workspace"
-            assert project.configs_path == project.path / "configs"
+            assert project.exports_path == project.path / "exports"
 
     def test_add_workspace_and_dataset(self, tmp_path: Path) -> None:
         project = WeavEHRProject(tmp_path / "project")
 
-        workspace = project.add_workspace_dir("extraction")
-        dataset = project.add_dataset("extraction")
+        workspace = project.add_workspace_dir("extraction", "aumc", "1.5.0")
+        dataset = project.add_dataset("extraction", "aumc", "1.5.0")
 
-        assert workspace.path == project.workspace_path / "extraction"
-        assert workspace.path.is_dir()
-        assert dataset.path == project.datasets_path / "extraction"
-        assert dataset.data_path.is_dir()
-        assert dataset.metadata_path.is_dir()
-        assert project.workspace == {"extraction": workspace}
-        assert project.datasets == {"extraction": dataset}
+        assert workspace.path == project.workspace_path / "datasets/aumc/1.5.0/extraction"
+        assert dataset.path == project.datasets_path / "aumc/1.5.0/extraction"
+        assert workspace.path.is_dir() and dataset.data_path.is_dir() and dataset.metadata_path.is_dir()
+        assert project.dataset_path("aumc") == project.exports_path / "aumc"
 
-    def test_rediscovers_existing_datasets_on_reopen(self, tmp_path: Path) -> None:
-        """Re-opening a project registers datasets already on disk, so a later
-        step can resolve an earlier step's output without re-running it."""
-        project_path = tmp_path / "project"
+    def test_export_workspace_is_separate_from_release_work(self, tmp_path: Path) -> None:
+        project = WeavEHRProject(tmp_path)
+        release = project.add_workspace_dir("extract", "exports", "pooled")
+        exported = project.add_workspace_dir("pooled", overwrite=True)
 
-        # First session: produce an extraction dataset with one data file.
-        first = WeavEHRProject(project_path)
-        extraction = first.add_dataset("extraction")
-        table_dir = extraction.data_path / "aumc" / "1.5.0" / "measurement"
-        table_dir.mkdir(parents=True)
-        pl.DataFrame({"code": ["aumc//measurement//1"]}).write_parquet(table_dir / "MEASUREMENT.parquet")
+        assert release.path.is_dir()
+        assert exported.path == project.workspace_path / "exports/pooled"
+        assert not project.dataset_path("pooled").exists()
 
-        # Second session: a fresh project instance at the same path.
-        reopened = WeavEHRProject(project_path)
-
-        assert "extraction" in reopened.datasets
-        rediscovered = reopened.datasets["extraction"]
-        assert rediscovered.data_path == extraction.data_path
-        # contents are preserved (overwrite=False), not wiped
-        assert (table_dir / "MEASUREMENT.parquet").exists()
+    def test_rediscovers_completed_releases_on_reopen(self, tmp_path: Path) -> None:
+        """A reopened project can reuse earlier output only for releases with a completion marker."""
+        first = WeavEHRProject(tmp_path)
+        first.add_dataset("extraction", "aumc", "1.5.0")
+        first.add_dataset("extraction", "aumc", "2.0")
+        first.completion_marker("extraction", "aumc", "1.5.0").touch()
+        reopened = WeavEHRProject(tmp_path, read_only=True)
+        assert reopened.completed_releases("extraction") == [("aumc", "1.5.0")]
+        assert reopened.completed_dataset("extraction", "aumc", "1.5.0").data_path.is_dir()
+        with pytest.raises(FileNotFoundError):
+            reopened.completed_dataset("extraction", "aumc", "2.0")
 
     def test_creates_subdirectories(self, tmp_path: Path) -> None:
         project = WeavEHRProject(tmp_path / "project")
 
         assert project.datasets_path.is_dir()
         assert project.workspace_path.is_dir()
-        assert project.configs_path.is_dir()
+        assert project.exports_path.is_dir()
 
     def test_creates_subdirectories_in_existing_root(self, tmp_path: Path) -> None:
         project_path = tmp_path / "project"
@@ -112,7 +109,7 @@ class TestWeavEHRProject:
 
         assert project.datasets_path.is_dir()
         assert project.workspace_path.is_dir()
-        assert project.configs_path.is_dir()
+        assert project.exports_path.is_dir()
 
     def test_reopen_with_existing_subdirectories(self, tmp_path: Path) -> None:
         project_path = tmp_path / "project"
@@ -122,23 +119,23 @@ class TestWeavEHRProject:
 
         assert reopened.datasets_path.is_dir()
         assert reopened.workspace_path.is_dir()
-        assert reopened.configs_path.is_dir()
+        assert reopened.exports_path.is_dir()
 
     def test_fresh_project_discovers_no_datasets(self, tmp_path: Path) -> None:
         project = WeavEHRProject(tmp_path / "project")
-        assert project.datasets == {}
+        assert project.completed_releases("extraction") == []
 
     def test_read_only_project_preserves_partial_datasets(self, tmp_path: Path) -> None:
-        partial = tmp_path / "datasets" / "raw"
+        partial = tmp_path / "datasets" / "aumc" / "1.5.0" / "raw"
         partial.mkdir(parents=True)
         marker = partial / ".complete"
         marker.touch()
         with pytest.raises(NotADirectoryError):
             WeavEHRProject(marker, read_only=True)
         project = WeavEHRProject(tmp_path, read_only=True)
-        dataset = project.datasets["raw"]
+        dataset = MEDSDataset(partial, read_only=True)
         with pytest.raises(FileNotFoundError, match="Missing data directory"):
-            project.completed_dataset("Raw")
+            project.completed_dataset("Raw", "aumc", "1.5.0")
         with pytest.raises(ValueError, match="overwrite"):
             WeavEHRProject(tmp_path, read_only=True, overwrite=True)
         with pytest.raises(PermissionError):
