@@ -1,0 +1,13 @@
+type: simple
+mappings:
+- pattern:
+    table: inputevents
+    event: INFUSION_END
+    code: .+
+    extensions:
+      ordercategoryname: ^14-Oral/Gastric Intake$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)

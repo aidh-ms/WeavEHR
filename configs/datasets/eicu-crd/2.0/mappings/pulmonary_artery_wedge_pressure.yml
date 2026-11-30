@@ -3,6 +3,8 @@ mappings:
 - pattern:
     table: vitalaperiodic
     event: PULMONARY_ARTERY_OCCLUSION_PRESSURE
-    code: ^PULMONARY_ARTERY_OCCLUSION_PRESSURE$
+    code: ^VITALS_APERIODIC//PULMONARY_ARTERY_OCCLUSION_PRESSURE$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

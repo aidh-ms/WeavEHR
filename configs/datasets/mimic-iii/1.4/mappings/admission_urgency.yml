@@ -1,0 +1,30 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: HOSPITAL_ADMISSION
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:HOSPITAL_ADMISSION//)?([^/]+)", 1), [
+        ["0", "Elective"],
+        ["1", "Urgent"],
+        ["AMBULATORY OBSERVATION", "Urgent"],
+        ["DIRECT EMER.", "Emergency"],
+        ["DIRECT OBSERVATION", "Urgent"],
+        ["ELECTIVE", "Elective"],
+        ["ELECTIVE-ROUTINE", "Elective"],
+        ["EMERGENCY", "Emergency"],
+        ["EU OBSERVATION", "Urgent"],
+        ["EW EMER.", "Emergency"],
+        ["Elective", "Elective"],
+        ["Emergency", "Emergency"],
+        ["OBSERVATION ADMIT", "Urgent"],
+        ["SURGICAL SAME DAY ADMISSION", "Elective"],
+        ["TRAUMA", "Emergency"],
+        ["URGENT", "Urgent"],
+        ["Unknown", "Unknown"],
+        ["Urgent", "Urgent"],
+      ])
+  filters:
+  - drop_na(text_value)

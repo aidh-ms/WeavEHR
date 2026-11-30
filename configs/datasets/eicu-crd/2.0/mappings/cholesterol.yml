@@ -3,6 +3,32 @@ mappings:
 - pattern:
     table: lab
     event: LAB
+    code: ^total cholesterol//(?i:g/L)$
+  columns:
+    numeric_value: col(numeric_value) * 100
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: lab
+    event: LAB
+    code: ^total cholesterol//(?i:mg/L)$
+  columns:
+    numeric_value: col(numeric_value) * 0.1
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: lab
+    event: LAB
     code: ^total cholesterol//(?i:mg/dL)$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: lab
+    event: LAB
+    code: ^total cholesterol//(?i:mmol/L)$
+  columns:
+    numeric_value: col(numeric_value) * 38.665
+  filters:
+  - drop_na(numeric_value)

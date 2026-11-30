@@ -174,3 +174,10 @@ callbacks:
 Import the module that defines your callback before running the step so the registration executes. Use `to_expr` to accept columns, literals, and nested callbacks interchangeably, `resolve_column` for parameters that take a column name, and `with_output` to apply the optional `output` name. These are the same conventions the built-ins follow. Inheriting `OutputCallbackProtocol` marks a callback as accepting `output=None`.
 
 Bare names reach your callback as `ColumnRef` (a `str` subclass), and quoted strings as plain `str`. `to_expr` resolves a `ColumnRef` to the column, raising `UnknownColumnError` if it is missing, and turns a plain `str` into a literal. When calling callbacks from Python, wrap column names in `ColumnRef`, e.g. `Add(ColumnRef("a"), 1)`.
+
+### Exact value lookups
+
+`lookup(column, [[source, target], ...])` recodes exact, case-sensitive string values.
+An unlisted or missing input yields null. A duplicate source key raises an error.
+For example, `lookup(text_value, [["CVVH", "hemofiltration"], ["CVVHD", "hemodialysis"]])`
+harmonizes two recorded dialysis modes. Use `drop_na(text_value)` to omit unrecognized values.

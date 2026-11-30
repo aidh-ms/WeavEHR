@@ -1,0 +1,18 @@
+type: simple
+mappings:
+- pattern:
+    table: outputevents
+    event: FLUID_OUTPUT
+    code: ^226610//.*//(?i:(?:cc|mL))$
+  columns:
+    numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: outputevents
+    event: FLUID_OUTPUT
+    code: ^226610//.*//(?i:L)$
+  columns:
+    numeric_value: col(numeric_value) * 1000
+  filters:
+  - drop_na(numeric_value)

@@ -1,0 +1,55 @@
+type: simple
+mappings:
+- pattern:
+    table: data_range
+    event: DEVICE_START
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.strip_prefix("DEVICE_START//"), [
+        ["3041", "Tracheostomy tube"],
+        ["3042", "Wound drain"],
+        ["3043", "Chest drain"],
+        ["3044", "Drain"],
+        ["3045", "Arterial catheter"],
+        ["3046", "Central venous catheter"],
+        ["3047", "Peripheral catheter"],
+        ["3048", "Spinal catheter"],
+        ["3049", "VAC system"],
+        ["3050", "Feeding tube"],
+        ["3051", "Gastrostomy tube"],
+        ["3052", "Jejunostomy tube"],
+        ["3053", "Urinary catheter"],
+        ["3054", "Urostomy bag"],
+        ["720", "Endotracheal tube"],
+      ])
+    extension: &id001
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)
+- pattern:
+    table: data_range
+    event: DEVICE_END
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.strip_prefix("DEVICE_END//"), [
+        ["3041", "Tracheostomy tube"],
+        ["3042", "Wound drain"],
+        ["3043", "Chest drain"],
+        ["3044", "Drain"],
+        ["3045", "Arterial catheter"],
+        ["3046", "Central venous catheter"],
+        ["3047", "Peripheral catheter"],
+        ["3048", "Spinal catheter"],
+        ["3049", "VAC system"],
+        ["3050", "Feeding tube"],
+        ["3051", "Gastrostomy tube"],
+        ["3052", "Jejunostomy tube"],
+        ["3053", "Urinary catheter"],
+        ["3054", "Urostomy bag"],
+        ["720", "Endotracheal tube"],
+      ])
+    extension: *id001
+  filters:
+  - drop_na(text_value)

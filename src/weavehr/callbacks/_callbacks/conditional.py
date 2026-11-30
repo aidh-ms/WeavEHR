@@ -29,3 +29,21 @@ class Replace(OutputCallbackProtocol):
         )
 
         return with_output(expr, self.output)
+
+
+@register_callback_cls
+class Lookup(OutputCallbackProtocol):
+    """Recode exact string values. Missing and unlisted values return null."""
+
+    def __init__(self, column: AstValue, pairs: list[list[str]], output: str | None = None) -> None:
+        self.column = column
+        self.values: dict[str, str] = {}
+        for key, value in pairs:
+            if key in self.values:
+                raise ValueError(f"Duplicate lookup key {key!r}")
+            self.values[key] = value
+        self.output = output
+
+    def __call__(self, lf: LazyFrame) -> CallbackResult:
+        expr = to_expr(lf, self.column).replace_strict(self.values, default=None, return_dtype=pl.String)
+        return with_output(expr, self.output)

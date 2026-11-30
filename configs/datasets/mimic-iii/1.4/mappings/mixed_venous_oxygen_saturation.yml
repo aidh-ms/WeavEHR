@@ -3,6 +3,16 @@ mappings:
 - pattern:
     table: chartevents
     event: CHART
-    code: ^(?:0|1624|664|838)//.*//(?i:%)$
+    code: ^(?:0|1624|223772|225674|226541|227549|227806|664|838)//.*//(?i:%)$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:0|1624|223772|225674|226541|227549|227806|664|838)//.*//(?i:fraction)$
+  columns:
+    numeric_value: col(numeric_value) * 100
+  filters:
+  - drop_na(numeric_value)

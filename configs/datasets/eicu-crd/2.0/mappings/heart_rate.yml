@@ -7,3 +7,12 @@ mappings:
   columns:
     numeric_value: col(numeric_value)
     text_value: col(text_value)
+# Additional disjoint source selections from reprodICU.
+- pattern:
+    table: nursecharting
+    event: NURSE_CHART
+    code: ^.*//Heart Rate$
+  columns:
+    numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

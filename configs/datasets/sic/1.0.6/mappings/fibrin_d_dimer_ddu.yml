@@ -1,0 +1,71 @@
+type: simple
+mappings:
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:(?:ng/L|pg/mL))$
+    extensions:
+      loinc_name: ^(?:Fibrin D-dimer FEU \[Mass/volume\] in Blood by Immunoassay|Fibrin D-dimer FEU \[Mass/volume\] in Platelet
+        poor plasma)$
+  columns:
+    numeric_value: col(numeric_value) * 0.0005
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:(?:ng/L|pg/mL))$
+    extensions:
+      loinc_name: ^Fibrin D-dimer DDU \[Mass/volume\] in Platelet poor plasma$
+  columns:
+    numeric_value: col(numeric_value) * 0.001
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:(?:ng/mL|ug/L))$
+    extensions:
+      loinc_name: ^Fibrin D-dimer DDU \[Mass/volume\] in Platelet poor plasma$
+  columns:
+    numeric_value: col(numeric_value)
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:(?:ng/mL|ug/L))$
+    extensions:
+      loinc_name: ^(?:Fibrin D-dimer FEU \[Mass/volume\] in Blood by Immunoassay|Fibrin D-dimer FEU \[Mass/volume\] in Platelet
+        poor plasma)$
+  columns:
+    numeric_value: col(numeric_value) * 0.5
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:ug/mL)$
+    extensions:
+      loinc_name: ^Fibrin D-dimer DDU \[Mass/volume\] in Platelet poor plasma$
+  columns:
+    numeric_value: col(numeric_value) * 1000
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:ug/mL)$
+    extensions:
+      loinc_name: ^(?:Fibrin D-dimer FEU \[Mass/volume\] in Blood by Immunoassay|Fibrin D-dimer FEU \[Mass/volume\] in Platelet
+        poor plasma)$
+  columns:
+    numeric_value: col(numeric_value) * 500.0
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)

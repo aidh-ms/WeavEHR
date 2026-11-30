@@ -1,0 +1,140 @@
+type: simple
+mappings:
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: other
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:2nd AV M2 \\(Second degree AV Block - Mobitz 2\\)|2nd AVB/Mobitz I|High
+    degree second degree atrioventricular block|Idioventricular|Kammerrhythm|Kammerrhythmus|LBBB \\(Left Bundle Branch Block\\)|Multifocal
+    premature ventricular complexes|Multiple atrial ectopics|Multiple premature ventricular complexes|PVC's|Premature ventricular
+    contractions|RBBB \\(Right Bundle Branch Block\\)|Sinoatrial block|Ventricular arrhythmia|Ventricular bigeminy|Ventricular
+    escape rhythm|Ventricular trigeminy|WAP|WAP \\(Wandering atrial pacemaker\\))$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: asystole
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:Asystole|Asystolie)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: atrial_fibrillation
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:AF|AF \\(Atrial Fibrillation\\)|Atrial Fib|Atrial fibrillation|Vhfli)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: atrial_flutter
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:A Flut \\(Atrial Flutter\\)|Atrial Flutter|Atrial flutter|Vhfla)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: supraventricular_tachycardia
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:Atrial paroxysmal tachycardia|Atrial tachycardia|MAT \\(Multifocal atrial
+    tachycardia\\)|MultFocalAtrTach|PAT \\(Paroxysmal Atrial Tachycardia\\)|Parox Atr Tachy|Paroxysmal atrial tachycardia
+    with block|SVT \\(Supra Ventricular Tachycardia\\)|Supravent Tachy|Supraventricular tachycardia)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: first_degree_av_block
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:1st AV \\(First degree AV Block\\)|1st Deg AV Block|AV Block Grad 1|AV
+    bl \\(I\\)|First degree atrioventricular block)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: third_degree_av_block
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:2nd AV W-M1 \\(Second degree AV Block Wenckebach - Mobitz1\\)|2nd AVB Mobitz
+    2|3rd AV \\(Complete Heart Block\\)|AV Block Grad 2|AV Block Grad 3|AV bl \\(II\\)|AV bl \\(III\\)|Comp Heart Block|Complete
+    atrioventricular block|Second degree atrioventricular block|Wenckebach)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: junctional
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:AV junctional rhythm|AV-Rhythmus|JR \\(Junctional Rhythm\\)|JT \\(Junctional
+    Tachycardia\\)|Junctional|Nodal|PJT \\(Paroxysmal Junctional Tachycardia\\))$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: paced
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:A Paced|AV Paced|PM|Paced|Rhythm from artificial pacing|V Paced|Zoll Paced)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: sinus_rhythm
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:Normal|Normal Sinus|Normal sinus arrhythmia|Normal sinus rhythm|SA \\(Sinus
+    Arrhythmia\\)|SR|SR \\(Sinus Rhythm\\)|Sinus Arrhythmia|Sinusarrhyth|Sinusarrhythmie)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: sinus_bradycardia
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:SB|SB \\(Sinus Bradycardia\\)|Sinus Brady|Sinus bradycardia|Sinusbradykardie)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: sinus_tachycardia
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:ST|ST \\(Sinus Tachycardia\\)|Sinus Tachy|Sinus tachycardia|Sinustachykardie)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: ventricular_fibrillation
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:Kammerflimmern|Kfli|VF \\(Ventricular Fibrillation\\)|Ventricular Fib|Ventricular
+    fibrillation)$")
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:212|220048|3354)(?:$|//)
+  level: ventricular_tachycardia
+  columns:
+    text_value: col(text_value)
+  filters:
+  - text_value.str.strip_chars().str.contains("^(?:VT \\(Ventricular Tachycardia\\)|Vent\\. Tachy|Ventricular tachycardia)$")

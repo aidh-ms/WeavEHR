@@ -4,6 +4,17 @@ mappings:
     table: observations
     event: OBSERVATION
     code: ^2[0-4]\d{6}//(?:Triiodothyronine \(T3\) \[Mass/volume\] in Serum or Plasma|Triiodothyronine \(T3\) \[Moles/volume\]
+      in Serum or Plasma)//(?i:ng/dL)$
+  columns:
+    numeric_value: col(numeric_value) * 0.01536
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//(?:Triiodothyronine \(T3\) \[Mass/volume\] in Serum or Plasma|Triiodothyronine \(T3\) \[Moles/volume\]
       in Serum or Plasma)//(?i:nmol/L)$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

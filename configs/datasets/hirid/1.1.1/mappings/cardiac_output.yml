@@ -6,3 +6,13 @@ mappings:
     code: ^\d+//Cardiac output//(?i:(?:L/min|LPM|lpm))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^\d+//Cardiac output//(?i:mL/min)$
+  columns:
+    numeric_value: col(numeric_value) * 0.001
+  filters:
+  - drop_na(numeric_value)

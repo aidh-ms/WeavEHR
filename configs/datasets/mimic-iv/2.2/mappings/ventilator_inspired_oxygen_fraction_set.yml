@@ -6,3 +6,13 @@ mappings:
     code: ^(?:223835|226754|227010)//.*//(?i:%)$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:223835|226754|227010)//.*//(?i:fraction)$
+  columns:
+    numeric_value: col(numeric_value) * 100
+  filters:
+  - drop_na(numeric_value)

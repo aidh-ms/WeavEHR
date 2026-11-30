@@ -6,3 +6,13 @@ mappings:
     code: ^(?:21490789|3015016|44782827)//.*//(?i:(?:cc|mL))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: measurement
+    event: MEASUREMENT
+    code: ^(?:21490789|3015016|44782827)//.*//(?i:L)$
+  columns:
+    numeric_value: col(numeric_value) * 1000
+  filters:
+  - drop_na(numeric_value)

@@ -1,0 +1,63 @@
+type: simple
+mappings:
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:38|40|467|468)(?:$|//)
+  columns:
+    text_value: |-
+      lookup(text_value, [
+        ["Aerosol oxygen mask", "Aerosol oxygen mask"],
+        ["Aerosol-Cool", "Aerosol oxygen mask"],
+        ["Aerosol-cool", "Aerosol oxygen mask"],
+        ["Ambu bag", "Ambu bag"],
+        ["Basic nasal oxygen cannula", "Basic nasal oxygen cannula"],
+        ["Bipap Mask", "Continuous positive airway pressure/Bilevel positive airway pressure mask"],
+        ["Bipap mask ", "Continuous positive airway pressure/Bilevel positive airway pressure mask"],
+        ["Blow by oxygen mask", "Blow by oxygen mask"],
+        ["CPAP Mask", "Continuous positive airway pressure/Bilevel positive airway pressure mask"],
+        ["CPAP mask ", "Continuous positive airway pressure/Bilevel positive airway pressure mask"],
+        ["CPAP/BPAP oral mask", "Continuous positive airway pressure/Bilevel positive airway pressure mask"],
+        ["Cannula", "Basic nasal oxygen cannula"],
+        ["Continuous positive airway pressure/Bilevel positive airway pressure mask", "Continuous positive airway pressure/Bilevel positive airway pressure mask"],
+        ["Double lumen tracheobronchial tube", "Double lumen tracheobronchial tube"],
+        ["Endotracheal tube", "Endotracheal tube"],
+        ["Face Tent", "Face tent oxygen delivery device"],
+        ["Face tent", "Face tent oxygen delivery device"],
+        ["Face tent oxygen delivery device", "Face tent oxygen delivery device"],
+        ["Guedel airway", "Guedel airway"],
+        ["Heat and moisture exchanger", "Tracheostomy tube"],
+        ["Heated Neb", "Nebulizer"],
+        ["Hi Flow Neb", "High flow oxygen nasal cannula"],
+        ["High flow nasal cannula", "High flow oxygen nasal cannula"],
+        ["High flow oxygen nasal cannula", "High flow oxygen nasal cannula"],
+        ["Manual respirator", "Ambu bag"],
+        ["Medium Conc Mask", "Oxygen mask"],
+        ["Nasal Cannula", "Basic nasal oxygen cannula"],
+        ["Nasal cannula", "Basic nasal oxygen cannula"],
+        ["Nebulizer", "Nebulizer"],
+        ["Non-Rebreather", "Nonrebreather oxygen mask"],
+        ["Non-rebreather", "Nonrebreather oxygen mask"],
+        ["Nonrebreather oxygen mask", "Nonrebreather oxygen mask"],
+        ["Oxygen administration nasal catheter", "Basic nasal oxygen cannula"],
+        ["Oxygen mask", "Oxygen mask"],
+        ["Oxygen nasal cannula", "Basic nasal oxygen cannula"],
+        ["Oxymizer", "Basic nasal oxygen cannula"],
+        ["Partial rebreather oxygen mask", "Partial rebreather oxygen mask"],
+        ["Room air", "Room air"],
+        ["T-Piece", "Tracheostomy tube"],
+        ["T-piece", "Tracheostomy tube"],
+        ["Trach Mask", "Tracheostomy tube"],
+        ["Trach mask ", "Tracheostomy tube"],
+        ["Tracheostomy tube", "Tracheostomy tube"],
+        ["Tracheostomy tube speech valve", "Tracheostomy tube"],
+        ["TranstrachealCat", "Tracheostomy tube"],
+        ["Ultrasonic neb", "Nebulizer"],
+        ["Vapotherm", "High flow oxygen nasal cannula"],
+        ["Venti Mask", "Venturi mask"],
+        ["Venti mask ", "Venturi mask"],
+        ["Venturi mask", "Venturi mask"],
+        ["Zero", "Room air"],
+      ])
+  filters:
+  - drop_na(text_value)

@@ -127,6 +127,7 @@ events:
     text_value: col(STATUSDESCRIPTION)
     extension:
       available_time: max(STORETIME, ENDTIME, output=available_time)
+      ordercategoryname: col(ORDERCATEGORYNAME)
       rate: col(RATE)
       rateuom: col(RATEUOM)
       amount: col(AMOUNT)

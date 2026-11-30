@@ -1,0 +1,46 @@
+type: simple
+mappings:
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^(?:9990002|9990004)(?:$|//)
+  columns:
+    text_value: |-
+      lookup(cast(cast(numeric_value, "int64"), "string"), [
+        ["100", "Non-Operative - Gastrointestinal"],
+        ["101", "Non-Operative - Neurology"],
+        ["102", "Non-Operative - Cardiovascular - Sepsis"],
+        ["103", "Non-Operative - Trauma"],
+        ["104", "Non-Operative - Metabolic/Endocrine"],
+        ["105", "Non-Operative - Hematology"],
+        ["106", "Non-Operative - Other"],
+        ["107", "Post-Operative - Cardiovascular"],
+        ["108", "Post-Operative - Respiratory"],
+        ["109", "Post-Operative - Gastrointestinal"],
+        ["110", "Post-Operative - Neurology"],
+        ["111", "Post-Operative - Trauma"],
+        ["112", "Post-Operative - Genitourinary"],
+        ["113", "Post-Operative - Other"],
+        ["114", "Post-Operative - Other"],
+        ["190", "Non-Operative - Cardiovascular"],
+        ["191", "Non-Operative - Respiratory"],
+        ["192", "Non-Operative - Gastrointestinal"],
+        ["193", "Non-Operative - Neurology"],
+        ["194", "Non-Operative - Trauma"],
+        ["195", "Non-Operative - Metabolic/Endocrine"],
+        ["196", "Non-Operative - Hematology"],
+        ["197", "Non-Operative - Genitourinary"],
+        ["198", "Non-Operative - Other"],
+        ["199", "Post-Operative - Cardiovascular"],
+        ["200", "Post-Operative - Gastrointestinal"],
+        ["201", "Post-Operative - Respiratory"],
+        ["202", "Post-Operative - Neurology"],
+        ["203", "Post-Operative - Trauma"],
+        ["204", "Post-Operative - Genitourinary"],
+        ["205", "Post-Operative - Other"],
+        ["206", "Non-Operative - Neurology - Overdose"],
+        ["98", "Non-Operative - Cardiovascular"],
+        ["99", "Non-Operative - Respiratory"],
+      ])
+  filters:
+  - drop_na(text_value)

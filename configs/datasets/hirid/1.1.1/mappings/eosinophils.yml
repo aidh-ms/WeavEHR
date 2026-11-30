@@ -7,3 +7,14 @@ mappings:
       in Blood)//(?i:%)$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//(?:Eosinophils/100 leukocytes in Blood|Eosinophils/100 leukocytes in Blood by Automated count|Eosinophils/Leukocytes
+      in Blood)//(?i:fraction)$
+  columns:
+    numeric_value: col(numeric_value) * 100
+  filters:
+  - drop_na(numeric_value)

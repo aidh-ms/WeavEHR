@@ -1,0 +1,42 @@
+type: simple
+mappings:
+- pattern:
+    table: microbiologyevents
+    event: MICROBIOLOGY_SUSCEPTIBILITY
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.strip_prefix("MICROBIOLOGY_SUSCEPTIBILITY//").str.extract(r"^[^/]+//(.+)$", 1), [
+        ["AMIKACIN", "641"],
+        ["AMPICILLIN", "733"],
+        ["AMPICILLIN/SULBACTAM", "1009148"],
+        ["CEFAZOLIN", "2180"],
+        ["CEFEPIME", "20481"],
+        ["CEFPODOXIME", "20489"],
+        ["CEFTAZIDIME", "2191"],
+        ["CEFTRIAXONE", "2193"],
+        ["CEFUROXIME", "2194"],
+        ["CHLORAMPHENICOL", "2348"],
+        ["CIPROFLOXACIN", "2551"],
+        ["CLINDAMYCIN", "2582"],
+        ["DAPTOMYCIN", "22299"],
+        ["ERYTHROMYCIN", "4053"],
+        ["GENTAMICIN", "1596450"],
+        ["IMIPENEM", "5690"],
+        ["LEVOFLOXACIN", "82122"],
+        ["LINEZOLID", "190376"],
+        ["MEROPENEM", "29561"],
+        ["NITROFURANTOIN", "7454"],
+        ["OXACILLIN", "7773"],
+        ["PENICILLIN", "70618"],
+        ["PENICILLIN G", "7980"],
+        ["PIPERACILLIN", "8339"],
+        ["PIPERACILLIN/TAZO", "74169"],
+        ["RIFAMPIN", "9384"],
+        ["TETRACYCLINE", "10395"],
+        ["TOBRAMYCIN", "10627"],
+        ["TRIMETHOPRIM/SULFA", "10831"],
+        ["VANCOMYCIN", "11124"],
+      ])
+  filters:
+  - drop_na(text_value)

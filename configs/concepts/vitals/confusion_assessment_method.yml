@@ -1,0 +1,5 @@
+name: confusion_assessment_method
+version: 1.0.0
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

@@ -6,3 +6,5 @@ mappings:
     code: ^2[0-4]\d{6}//Osmolality of Urine//(?i:(?:mOsm/kg|mOsm/kg H2O|mOsm/kgH2O))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

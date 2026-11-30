@@ -440,3 +440,11 @@ class TestReshape:
         lf = pl.LazyFrame({"drug": ["a;b"]})
         out = SplitExplode("drug", separator=";")(lf).collect()
         assert out["drug"].to_list() == ["a", "b"]
+
+
+def test_lookup_uses_exact_values_and_preserves_unknowns_as_null() -> None:
+    lf = pl.LazyFrame({"label": ["A+B", "A", "a+b", None]})
+    result = lf.select(parse_expr(lf, 'lookup(label, [["A+B", "combined"], ["A", "single"]], output=result)'))
+    assert result.collect()["result"].to_list() == ["combined", "single", None, None]
+    with pytest.raises(ValueError, match="Duplicate lookup key"):
+        parse_expr(lf, 'lookup(label, [["A", "first"], ["A", "second"]])')

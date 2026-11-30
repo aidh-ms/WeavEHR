@@ -3,6 +3,8 @@ mappings:
 - pattern:
     table: chartevents
     event: CHART
-    code: ^722//.*(?:$|//.*$)
+    code: ^(?:223848|722)//.*(?:$|//.*$)
   columns:
     text_value: col(text_value)
+  filters:
+  - drop_na(text_value)

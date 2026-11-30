@@ -1,0 +1,32 @@
+type: simple
+mappings:
+- pattern:
+    table: respiratorycharting
+    event: RESPIRATORY_CHART
+    code: ^.*//FIO2 \(%\)$
+  callbacks:
+  - cast(text_value.str.strip_chars(" %"), "float64", output=reported)
+  columns:
+    numeric_value: replace((reported >= 0.2) & (reported <= 1) & (not text_value.str.contains("%")), reported * 100, reported)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: respiratorycharting
+    event: RESPIRATORY_CHART
+    code: ^.*//FiO2$
+  callbacks:
+  - cast(text_value.str.strip_chars(" %"), "float64", output=reported)
+  columns:
+    numeric_value: replace((reported >= 0.2) & (reported <= 1) & (not text_value.str.contains("%")), reported * 100, reported)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: respiratorycharting
+    event: RESPIRATORY_CHART
+    code: ^.*//Set Fraction of Inspired Oxygen \(FIO2\)$
+  callbacks:
+  - cast(text_value.str.strip_chars(" %"), "float64", output=reported)
+  columns:
+    numeric_value: replace((reported >= 0.2) & (reported <= 1) & (not text_value.str.contains("%")), reported * 100, reported)
+  filters:
+  - drop_na(numeric_value)

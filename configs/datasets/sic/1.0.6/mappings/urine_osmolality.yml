@@ -1,0 +1,13 @@
+type: simple
+mappings:
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:(?:mOsm/kg|mOsm/kg H2O|mOsm/kgH2O))$
+    extensions:
+      loinc_name: ^Osmolality of Urine$
+  columns:
+    numeric_value: col(numeric_value)
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)

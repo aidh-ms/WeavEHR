@@ -3,6 +3,16 @@ mappings:
 - pattern:
     table: labevents
     event: LAB
+    code: ^100095//.*//(?i:(?:mcg/dL|ug/dL))$
+  columns:
+    numeric_value: col(numeric_value) * 0.587
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: labevents
+    event: LAB
     code: ^100095//.*//(?i:(?:umol/L|µmol/L|μmol/L))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

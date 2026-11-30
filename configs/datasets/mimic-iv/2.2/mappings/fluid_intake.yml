@@ -1,0 +1,13 @@
+type: simple
+mappings:
+- pattern:
+    table: inputevents
+    event: INFUSION_END
+    code: .+
+    extensions:
+      ordercategoryname: ^(?:06-Insulin \(Non IV\)|09-Antibiotics \(Non IV\)|11-Prophylaxis \(Non IV\)|16-Pre Admission)$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)

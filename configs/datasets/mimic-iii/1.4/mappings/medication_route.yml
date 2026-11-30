@@ -1,0 +1,41 @@
+type: simple
+mappings:
+- pattern:
+    table: inputevents_mv
+    event: INFUSION_START
+    code: .+
+  columns:
+    text_value: |-
+      lookup(ordercategoryname, [
+        ["01-Drips", "intravenous"],
+        ["02-Fluids (Crystalloids)", "intravenous"],
+        ["03-IV Fluid Bolus", "intravenous"],
+        ["04-Fluids (Colloids)", "intravenous"],
+        ["05-Med Bolus", "intravenous"],
+        ["06-Insulin (Non IV)", "subcutaneous"],
+        ["07-Blood Products", "intravenous"],
+        ["08-Antibiotics (IV)", "intravenous"],
+        ["09-Antibiotics (Non IV)", "other"],
+        ["10-Prophylaxis (IV)", "intravenous"],
+        ["11-Prophylaxis (Non IV)", "other"],
+        ["12-Parenteral Nutrition", "intravenous"],
+        ["13-Enteral Nutrition", "enteral"],
+        ["14-Oral/Gastric Intake", "oral"],
+        ["16-Pre Admission", "other"],
+        ["By Mouth", "oral"],
+        ["Drip", "intravenous"],
+        ["GU", "other"],
+        ["Gastric/Feeding Tube", "nasogastric"],
+        ["IV Drip", "intravenous"],
+        ["IV Piggyback", "intravenous"],
+        ["Intravenous", "intravenous"],
+        ["Intravenous Infusion", "intravenous"],
+        ["Intravenous Push", "intravenous"],
+        ["Nasogastric", "nasogastric"],
+        ["Oral", "oral"],
+        ["Oral or Nasogastric", "oral"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

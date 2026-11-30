@@ -1,0 +1,24 @@
+type: simple
+mappings:
+- pattern:
+    table: inputevents_mv
+    event: INFUSION_END
+    code: .+
+    extensions:
+      ordercategoryname: ^Nasogastric$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: inputevents_cv
+    event: INFUSION_RATE
+    code: .+
+    extensions:
+      originalroute: ^Nasogastric$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)

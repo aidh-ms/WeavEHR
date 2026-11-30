@@ -1,0 +1,42 @@
+type: simple
+mappings:
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^(?:9990002|9990004)(?:$|//)
+  columns:
+    text_value: |-
+      lookup(cast(cast(numeric_value, "int64"), "string"), [
+        ["100", "Gastroenterology"],
+        ["101", "Neurology"],
+        ["102", "Internal Medicine"],
+        ["103", "Trauma Surgery"],
+        ["104", "Endocrinology"],
+        ["105", "Hematology"],
+        ["107", "Cardiac Surgery"],
+        ["108", "Thoracic Surgery"],
+        ["109", "General Surgery"],
+        ["110", "Neurosurgery"],
+        ["111", "Trauma Surgery"],
+        ["112", "Urology"],
+        ["113", "Gynecology"],
+        ["114", "Orthopedic Surgery"],
+        ["190", "Cardiology"],
+        ["191", "Pulmonary Disease"],
+        ["192", "Gastroenterology"],
+        ["193", "Neurology"],
+        ["194", "Trauma Surgery"],
+        ["195", "Endocrinology"],
+        ["196", "Hematology"],
+        ["197", "Urology"],
+        ["199", "Cardiac Surgery"],
+        ["200", "General Surgery"],
+        ["201", "Thoracic Surgery"],
+        ["202", "Neurosurgery"],
+        ["203", "Trauma Surgery"],
+        ["204", "Urology"],
+        ["98", "Cardiology"],
+        ["99", "Pulmonary Disease"],
+      ])
+  filters:
+  - drop_na(text_value)

@@ -388,7 +388,7 @@ DEFERRED_INFUSIONS = {
 
 # Mapped for MIMIC-IV first; MIMIC-III still needs CareVue's own rhythm and ectopy items and
 # labels, and the grouping of its ethnicity values.
-NOT_YET_MAPPED = {"heart_rhythm", "ectopy_type", "ectopy_frequency", "patient_race"}
+NOT_YET_MAPPED = {"ectopy_type", "ectopy_frequency", "patient_race"}
 
 
 def test_every_iv_coverage_gap_has_an_explicit_reason() -> None:
@@ -401,6 +401,11 @@ def test_every_iv_coverage_gap_has_an_explicit_reason() -> None:
         "neutrophils_absolute",
         *DEFERRED_INFUSIONS,
         *NOT_YET_MAPPED,
+        # The reprodICU crosswalks differ in assay specificity and microbiology vocabularies.
+        "culture_antibiotic_standard_concept_id",
+        "culture_organism_standard_concept_id",
+        "culture_test_standard_concept_id",
+        "reticulocytes",
     }
 
 

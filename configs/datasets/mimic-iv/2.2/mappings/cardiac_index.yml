@@ -6,3 +6,5 @@ mappings:
     code: ^(?:228177|228368)//.*//(?i:(?:L/min/m2|L/min/m\^2|L/min/m²))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

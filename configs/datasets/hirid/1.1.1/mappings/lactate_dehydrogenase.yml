@@ -6,3 +6,5 @@ mappings:
     code: ^2[0-4]\d{6}//Lactate dehydrogenase \[Enzymatic activity/volume\] in Serum or Plasma//(?i:(?:IU/L|U/L|units/L))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

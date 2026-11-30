@@ -61,6 +61,8 @@ join:
         type: str
       - name: ReferenceName
         type: str
+      - name: LOINC_long
+        type: str
       - name: ReferenceUnit
         type: str
     left_on:
@@ -87,5 +89,7 @@ events:
         - col(ReferenceValue)
         - col(ReferenceUnit)
       numeric_value: col(LaboratoryValue)
+      extension:
+        loinc_name: col(LOINC_long)
     filters:
       - drop_na(time)

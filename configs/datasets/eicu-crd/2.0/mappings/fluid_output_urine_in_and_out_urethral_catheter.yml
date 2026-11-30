@@ -3,8 +3,9 @@ mappings:
 - pattern:
     table: intakeoutput
     event: INTAKE_OUTPUT
-    code: '^(?:flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Output \(mL\)-Straight Catheter|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Output \(ml\)\|Output \(mL\)-\[REMOVED\] Straight Catheter|flowsheet\|Flowsheet Cell Labels\|I&O\|Output
-      \(ml\)\|Urinary Catheter Output: Straight/Intermittent Ure)$'
+    code: '^flowsheet\|Flowsheet Cell Labels\|I&O\|(?:Output \(ml\)\|Output \(mL\)-Straight Catheter|Output \(ml\)\|Output
+      \(mL\)-\[REMOVED\] Straight Catheter|Output \(ml\)\|Urinary Catheter Output: Straight/Intermittent Ure)$'
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

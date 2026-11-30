@@ -3,6 +3,11 @@ mappings:
 - pattern:
     table: chartevents
     event: CHART
-    code: ^221//.*//(?i:ratio)$
+    code: ^221//.*(?:$|//.*$)
+  callbacks:
+  - cast(text_value.str.extract(r"^\s*([0-9.]+)\s*:\s*[0-9.]+\s*$", 1), "float64", output=inspiration)
+  - cast(text_value.str.extract(r"^\s*[0-9.]+\s*:\s*([0-9.]+)\s*$", 1), "float64", output=expiration)
   columns:
-    numeric_value: col(numeric_value)
+    numeric_value: replace((inspiration != None) & (expiration > 0), inspiration / expiration, numeric_value)
+  filters:
+  - drop_na(numeric_value)

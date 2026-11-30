@@ -1,0 +1,28 @@
+type: simple
+mappings:
+- pattern:
+    table: inputevents_mv
+    event: INFUSION_END
+    code: .+
+    extensions:
+      ordercategoryname: ^(?:01-Drips|02-Fluids \(Crystalloids\)|03-IV Fluid Bolus|04-Fluids \(Colloids\)|05-Med Bolus|07-Blood
+        Products|08-Antibiotics \(IV\)|10-Prophylaxis \(IV\)|12-Parenteral Nutrition|Drip|IV Drip|IV Piggyback|Intravenous|Intravenous
+        Infusion|Intravenous Push)$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: inputevents_cv
+    event: INFUSION_RATE
+    code: .+
+    extensions:
+      originalroute: ^(?:01-Drips|02-Fluids \(Crystalloids\)|03-IV Fluid Bolus|04-Fluids \(Colloids\)|05-Med Bolus|07-Blood
+        Products|08-Antibiotics \(IV\)|10-Prophylaxis \(IV\)|12-Parenteral Nutrition|Drip|IV Drip|IV Piggyback|Intravenous|Intravenous
+        Infusion|Intravenous Push)$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)

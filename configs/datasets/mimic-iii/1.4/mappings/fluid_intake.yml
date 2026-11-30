@@ -1,0 +1,24 @@
+type: simple
+mappings:
+- pattern:
+    table: inputevents_mv
+    event: INFUSION_END
+    code: .+
+    extensions:
+      ordercategoryname: ^(?:06-Insulin \(Non IV\)|09-Antibiotics \(Non IV\)|11-Prophylaxis \(Non IV\)|16-Pre Admission|GU)$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: inputevents_cv
+    event: INFUSION_RATE
+    code: .+
+    extensions:
+      originalroute: ^(?:06-Insulin \(Non IV\)|09-Antibiotics \(Non IV\)|11-Prophylaxis \(Non IV\)|16-Pre Admission|GU)$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)

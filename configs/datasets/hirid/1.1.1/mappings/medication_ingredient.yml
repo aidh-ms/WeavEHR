@@ -1,0 +1,28 @@
+type: simple
+mappings:
+- pattern:
+    table: pharma
+    event: PHARMA
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:[A-Z_]+//)?([0-9]+)(?:$|//)", 1), [
+        ["1000070", "magnesium sulfate"],
+        ["1000080", "potassium chloride"],
+        ["1000300", "cefepime"],
+        ["1000395", "potassium phosphate"],
+        ["1000568", "potassium chloride"],
+        ["1000621", "fentanyl"],
+        ["1000659", "morphine"],
+        ["1000684", "morphine"],
+        ["1000716", "morphine"],
+        ["1000741", "fentanyl"],
+        ["1000771", "sufentanil"],
+        ["1000857", "ketamine"],
+        ["1001142", "nitroprusside"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)
+  - given == True

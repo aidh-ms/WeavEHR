@@ -1,0 +1,14 @@
+type: simple
+mappings:
+- pattern:
+    table: admissiondx
+    event: DIAGNOSIS
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.strip_prefix("DIAGNOSIS//"), [
+        ["admission diagnosis|Elective|No", "Emergency"],
+        ["admission diagnosis|Elective|Yes", "Elective"],
+      ])
+  filters:
+  - drop_na(text_value)

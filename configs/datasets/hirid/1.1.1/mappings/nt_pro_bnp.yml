@@ -6,3 +6,13 @@ mappings:
     code: ^2[0-4]\d{6}//Natriuretic peptide\.B prohormone N-Terminal \[Mass/volume\] in Serum or Plasma//(?i:(?:ng/L|pg/mL))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//Natriuretic peptide\.B prohormone N-Terminal \[Mass/volume\] in Serum or Plasma//(?i:ng/mL)$
+  columns:
+    numeric_value: col(numeric_value) * 1000
+  filters:
+  - drop_na(numeric_value)

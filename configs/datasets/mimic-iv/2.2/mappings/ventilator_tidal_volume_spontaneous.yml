@@ -10,3 +10,20 @@ mappings:
     columns:
       numeric_value: col(numeric_value)
       text_value: col(text_value)
+  # Additional disjoint source selections from reprodICU.
+  - pattern:
+      table: chartevents
+      event: CHART
+      code: ^224421//.*//(?i:(?:cc|mL))$
+    columns:
+      numeric_value: col(numeric_value)
+    filters:
+    - drop_na(numeric_value)
+  - pattern:
+      table: chartevents
+      event: CHART
+      code: ^224421//.*//(?i:L)$
+    columns:
+      numeric_value: col(numeric_value) * 1000
+    filters:
+    - drop_na(numeric_value)

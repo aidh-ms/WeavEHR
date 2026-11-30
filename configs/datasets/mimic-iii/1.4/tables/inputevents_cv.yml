@@ -78,6 +78,7 @@ events:
     extension:
       available_time: max(STORETIME, CHARTTIME, output=available_time)
       rateuom: col(RATEUOM)
+      originalroute: col(ORIGINALROUTE)
       amount: col(AMOUNT)
       amountuom: col(AMOUNTUOM)
       orderid: col(ORDERID)

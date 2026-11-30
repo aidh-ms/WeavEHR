@@ -6,3 +6,5 @@ mappings:
     code: ^.*//(?:Tracheostomy Type|Ventilator Type)$
   columns:
     text_value: col(text_value)
+  filters:
+  - drop_na(text_value)

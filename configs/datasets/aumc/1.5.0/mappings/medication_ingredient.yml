@@ -1,0 +1,17 @@
+type: simple
+mappings:
+- pattern:
+    table: drug_exposure
+    event: DRUG_START
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:[A-Z_]+//)?([0-9]+)(?:$|//)", 1), [
+        ["1309944", "amiodarone"],
+        ["901845", "colistin"],
+        ["902722", "tobramycin"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

@@ -1,0 +1,29 @@
+type: simple
+mappings:
+- pattern:
+    table: prescriptions
+    event: MEDICATION_ORDER
+    code: .+
+  columns:
+    text_value: |-
+      lookup(route, [
+        ["Epidural", "epidural"],
+        ["Inhalation", "inhalational"],
+        ["Injection", "intravenous"],
+        ["Intramuscular", "intramuscular"],
+        ["Intrapleural", "intrapleural"],
+        ["Intrathecal", "intrathecal"],
+        ["Intrauterine", "intrauterine"],
+        ["Intravenous", "intravenous"],
+        ["Oral", "oral"],
+        ["Per J Tube", "nasogastric"],
+        ["Rectal", "rectal"],
+        ["Subcutaneous", "subcutaneous"],
+        ["Sublingual", "sublingual"],
+        ["Topical", "topical"],
+        ["Transdermal", "transdermal"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

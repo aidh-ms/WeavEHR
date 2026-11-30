@@ -3,6 +3,48 @@ mappings:
 - pattern:
     table: labevents
     event: LAB
+    code: ^(?:50915|51196)//.*//(?i:(?:ng/L|pg/mL))$
+  columns:
+    numeric_value: col(numeric_value) * 0.0005
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: labevents
+    event: LAB
+    code: ^52551//.*//(?i:(?:ng/L|pg/mL))$
+  columns:
+    numeric_value: col(numeric_value) * 0.001
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: labevents
+    event: LAB
     code: ^52551//.*//(?i:(?:ng/mL|ug/L))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: labevents
+    event: LAB
+    code: ^(?:50915|51196)//.*//(?i:(?:ng/mL|ug/L))$
+  columns:
+    numeric_value: col(numeric_value) * 0.5
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: labevents
+    event: LAB
+    code: ^52551//.*//(?i:ug/mL)$
+  columns:
+    numeric_value: col(numeric_value) * 1000
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: labevents
+    event: LAB
+    code: ^(?:50915|51196)//.*//(?i:ug/mL)$
+  columns:
+    numeric_value: col(numeric_value) * 500.0
+  filters:
+  - drop_na(numeric_value)

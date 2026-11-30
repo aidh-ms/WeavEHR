@@ -1,0 +1,16 @@
+type: simple
+mappings:
+- pattern:
+    table: respiratorycare
+    event: AIRWAY
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"([^/]+)$", 1), [
+        ["Double-Lumen Tube", "invasive ventilation"],
+        ["Nasal ETT", "invasive ventilation"],
+        ["Oral ETT", "invasive ventilation"],
+        ["Tracheostomy", "tracheostomy"],
+      ])
+  filters:
+  - drop_na(text_value)

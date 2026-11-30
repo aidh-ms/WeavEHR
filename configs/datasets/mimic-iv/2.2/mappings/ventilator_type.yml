@@ -6,3 +6,5 @@ mappings:
     code: ^223848//.*(?:$|//.*$)
   columns:
     text_value: col(text_value)
+  filters:
+  - drop_na(text_value)

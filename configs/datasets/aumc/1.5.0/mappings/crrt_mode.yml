@@ -1,0 +1,25 @@
+type: simple
+mappings:
+- pattern:
+    table: measurement
+    event: MEASUREMENT
+    code: ^1988717(?:$|//)
+  columns:
+    text_value: |-
+      lookup(text_value, [
+        ["CVVH", "Continuous veno-venous hemofiltration (CVVH)"],
+        ["CVVHD", "Continuous veno-venous hemodialysis (CVVHD)"],
+        ["CVVHDF", "Continuous veno-venous hemodiafiltration (CVVHDF)"],
+        ["Continuous veno-venous hemodiafiltration (CVVHDF)", "Continuous veno-venous hemodiafiltration (CVVHDF)"],
+        ["Continuous veno-venous hemodialysis (CVVHD)", "Continuous veno-venous hemodialysis (CVVHD)"],
+        ["Continuous veno-venous hemofiltration (CVVH)", "Continuous veno-venous hemofiltration (CVVH)"],
+        ["HVCVVH", "Continuous veno-venous hemofiltration (CVVH)"],
+        ["MPS", "Plasma filtration"],
+        ["Peritoneal", "Peritoneal dialysis"],
+        ["Peritoneal dialysis", "Peritoneal dialysis"],
+        ["Plasma filtration", "Plasma filtration"],
+        ["SCUF", "Slow continuous ultrafiltration (SCUF)"],
+        ["Slow continuous ultrafiltration (SCUF)", "Slow continuous ultrafiltration (SCUF)"],
+      ])
+  filters:
+  - drop_na(text_value)

@@ -6,3 +6,13 @@ mappings:
     code: ^\d+//[^/]+//(?:ThoraxDrain1|ThoraxDrain2|ThoraxDrain3|ThoraxDrain4|ThoraxDrain5)//(?i:(?:cc|mL))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: data_float_h
+    event: OBSERVATION
+    code: ^\d+//[^/]+//(?:ThoraxDrain1|ThoraxDrain2|ThoraxDrain3|ThoraxDrain4|ThoraxDrain5)//(?i:L)$
+  columns:
+    numeric_value: col(numeric_value) * 1000
+  filters:
+  - drop_na(numeric_value)

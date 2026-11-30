@@ -1,0 +1,64 @@
+path: data_range.csv.gz
+columns:
+- name: CaseID
+  type: int64
+- name: DataID
+  type: int64
+- name: Offset
+  type: int64
+- name: OffsetEnd
+  type: int64
+join:
+- name: cases
+  path: cases.csv.gz
+  columns:
+  - name: CaseID
+    type: int64
+  - name: PatientID
+    type: int64
+  - name: OffsetAfterFirstAdmission
+    type: int64
+  both_on:
+  - CaseID
+- name: cases
+  path: cases.csv.gz
+  columns:
+  - name: PatientID
+    type: int64
+  - name: AdmissionYear
+    type: int64
+  - name: OffsetAfterFirstAdmission
+    type: int64
+  callbacks:
+  - col(AdmissionYear, output=first_admission_year)
+  - col(OffsetAfterFirstAdmission, output=anchor_offset)
+  filters:
+  - first_distinct(PatientID, order_by=[OffsetAfterFirstAdmission])
+  both_on:
+  - PatientID
+post_join_callbacks:
+- to_datetime(first_admission_year, 1, 1, "00:00:00", output=year_base)
+- add_offset(year_base, OffsetAfterFirstAdmission - anchor_offset + Offset, offset_unit="seconds",
+  output=event_time)
+- add_offset(year_base, OffsetAfterFirstAdmission - anchor_offset + OffsetEnd, offset_unit="seconds",
+  output=end_time)
+event_defaults:
+  subject_id: col(PatientID)
+  time: col(event_time)
+  extension:
+    case_id: col(CaseID)
+events:
+- name: DEVICE_START
+  columns:
+    time: col(event_time)
+    code:
+    - col(DataID)
+  filters:
+  - drop_na(time)
+- name: DEVICE_END
+  columns:
+    time: col(end_time)
+    code:
+    - col(DataID)
+  filters:
+  - drop_na(time)

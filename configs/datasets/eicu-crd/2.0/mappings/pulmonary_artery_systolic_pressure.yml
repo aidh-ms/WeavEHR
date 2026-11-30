@@ -3,6 +3,8 @@ mappings:
 - pattern:
     table: vitalperiodic
     event: PULMONARY_ARTERY_SYSTOLIC_BLOOD_PRESSURE
-    code: ^PULMONARY_ARTERY_SYSTOLIC_BLOOD_PRESSURE$
+    code: ^VITALS_PERIODIC//mmHg$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

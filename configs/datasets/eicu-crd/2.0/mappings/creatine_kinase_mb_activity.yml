@@ -6,3 +6,5 @@ mappings:
     code: ^CPK-MB//(?i:(?:IU/L|U/L|units/L))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

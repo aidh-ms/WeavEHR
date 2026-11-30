@@ -1,0 +1,24 @@
+type: simple
+mappings:
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:(?:pmol/L|pmol/liter))$
+    extensions:
+      loinc_name: ^Cobalamin \(Vitamin B12\) \[Mass/volume\] in Serum or Plasma$
+  columns:
+    numeric_value: col(numeric_value)
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:pg/mL)$
+    extensions:
+      loinc_name: ^Cobalamin \(Vitamin B12\) \[Mass/volume\] in Serum or Plasma$
+  columns:
+    numeric_value: col(numeric_value) * 0.7378
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)

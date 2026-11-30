@@ -3,6 +3,8 @@ mappings:
 - pattern:
     table: vitalaperiodic
     event: CARDIAC_OUTPUT
-    code: ^CARDIAC_OUTPUT$
+    code: ^VITALS_APERIODIC//CARDIAC_OUTPUT$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

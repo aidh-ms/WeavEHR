@@ -18,7 +18,7 @@ from weavehr.callbacks._callbacks.comparison import (
     LessThan,
     NotEqual,
 )
-from weavehr.callbacks._callbacks.conditional import Replace
+from weavehr.callbacks._callbacks.conditional import Lookup, Replace
 from weavehr.callbacks._callbacks.filter import DropIf, DropNa, FirstDistinct
 from weavehr.callbacks._callbacks.logical import And, Not, Or
 from weavehr.callbacks._callbacks.reshape import SplitExplode
@@ -83,6 +83,7 @@ __all__ = [
     "Not",
     "Col",
     "Const",
+    "Lookup",
     "Replace",
     "Cast",
     "SplitExplode",

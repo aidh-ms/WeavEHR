@@ -3,6 +3,8 @@ mappings:
 - pattern:
     table: chartevents
     event: CHART
-    code: ^(?:3503|444)//.*//(?i:(?:cm H20|cm H2O|cmH20|cmH2O))$
+    code: ^(?:224697|3503|444)//.*//(?i:(?:cm H20|cm H2O|cmH20|cmH2O))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

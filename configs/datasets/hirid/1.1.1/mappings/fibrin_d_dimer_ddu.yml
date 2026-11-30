@@ -3,6 +3,51 @@ mappings:
 - pattern:
     table: observations
     event: OBSERVATION
+    code: ^2[0-4]\d{6}//(?:Fibrin D-dimer FEU \[Mass/volume\] in Blood by Immunoassay|Fibrin D-dimer FEU \[Mass/volume\] in
+      Platelet poor plasma)//(?i:(?:ng/L|pg/mL))$
+  columns:
+    numeric_value: col(numeric_value) * 0.0005
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//Fibrin D-dimer DDU \[Mass/volume\] in Platelet poor plasma//(?i:(?:ng/L|pg/mL))$
+  columns:
+    numeric_value: col(numeric_value) * 0.001
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
     code: ^2[0-4]\d{6}//Fibrin D-dimer DDU \[Mass/volume\] in Platelet poor plasma//(?i:(?:ng/mL|ug/L))$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//(?:Fibrin D-dimer FEU \[Mass/volume\] in Blood by Immunoassay|Fibrin D-dimer FEU \[Mass/volume\] in
+      Platelet poor plasma)//(?i:(?:ng/mL|ug/L))$
+  columns:
+    numeric_value: col(numeric_value) * 0.5
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//Fibrin D-dimer DDU \[Mass/volume\] in Platelet poor plasma//(?i:ug/mL)$
+  columns:
+    numeric_value: col(numeric_value) * 1000
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//(?:Fibrin D-dimer FEU \[Mass/volume\] in Blood by Immunoassay|Fibrin D-dimer FEU \[Mass/volume\] in
+      Platelet poor plasma)//(?i:ug/mL)$
+  columns:
+    numeric_value: col(numeric_value) * 500.0
+  filters:
+  - drop_na(numeric_value)

@@ -805,6 +805,9 @@ def test_numeric_ids_are_found_in_id_coded_datasets(dataset: str) -> None:
     assert mapping_dirs, f"no dataset version of {dataset} has mappings"
     for mapping_dir in mapping_dirs:
         mappings = [m for c in simple_dataset_concepts(mapping_dir) for m in c.mappings]
+        # A reference-label selector accepts any dictionary ID. Its literal labels and units can
+        # contain digits, but those digits are not item IDs to exercise with the length invariant.
+        mappings = [m for m in mappings if not m.pattern.code.startswith((r"^\d+//", r"^2[0-4]\d{6}//"))]
         without_ids = [m.pattern.code for m in mappings if not numeric_ids(m)]
         assert len(without_ids) * 2 < len(mappings), (
             f"{relative_id(mapping_dir)}: no numeric IDs found in most mappings: {without_ids}"

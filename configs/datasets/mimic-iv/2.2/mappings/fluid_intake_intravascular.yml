@@ -1,0 +1,14 @@
+type: simple
+mappings:
+- pattern:
+    table: inputevents
+    event: INFUSION_END
+    code: .+
+    extensions:
+      ordercategoryname: ^(?:01-Drips|02-Fluids \(Crystalloids\)|03-IV Fluid Bolus|04-Fluids \(Colloids\)|05-Med Bolus|07-Blood
+        Products|08-Antibiotics \(IV\)|10-Prophylaxis \(IV\)|12-Parenteral Nutrition)$
+      amountuom: (?i)^(?:ml|cc)$
+  columns:
+    numeric_value: col(amount)
+  filters:
+  - drop_na(numeric_value)

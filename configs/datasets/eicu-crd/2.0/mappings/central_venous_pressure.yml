@@ -6,9 +6,5 @@ mappings:
     code: ^.*//CVP$
   columns:
     numeric_value: col(numeric_value)
-- pattern:
-    table: vitalperiodic
-    event: CENTRAL_VENOUS_PRESSURE
-    code: ^CENTRAL_VENOUS_PRESSURE$
-  columns:
-    numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

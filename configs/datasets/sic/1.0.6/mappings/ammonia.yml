@@ -1,0 +1,24 @@
+type: simple
+mappings:
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:(?:mcg/dL|ug/dL))$
+    extensions:
+      loinc_name: ^(?:Ammonia \[Moles/volume\] in Blood|Ammonia \[Moles/volume\] in Plasma)$
+  columns:
+    numeric_value: col(numeric_value) * 0.587
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:(?:umol/L|µmol/L|μmol/L))$
+    extensions:
+      loinc_name: ^(?:Ammonia \[Moles/volume\] in Blood|Ammonia \[Moles/volume\] in Plasma)$
+  columns:
+    numeric_value: col(numeric_value)
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)

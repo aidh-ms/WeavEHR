@@ -3,49 +3,34 @@ mappings:
 - pattern:
     table: intakeoutput
     event: INTAKE_OUTPUT
-    code: '^(?:flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Formula Volume/Bolus Amt
-      \(mL\)|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Gastrostomy tube Abdominal wa|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Nasoduodenal Nostril, L|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Nasoduodenal Nostril, R|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Nasogastric Nostril, R|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Orogastric Oral|flowsheet\|Flowsheet Cell
-      Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Orogastric Oral 16|flowsheet\|Flowsheet Cell
-      Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Orogastric Oral 16 fr|flowsheet\|Flowsheet Cell
-      Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Percutaneous endo gastrostomy|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Transgastric-Jejunal Abdomina|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
-      \(ml\)\|Enteral Fibersource HN|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Flush|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Flush/meds|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral Free water|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
-      Glucerna|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral JEVITY 1\.2|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral JEVITY 1\.5|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral Jevity 1\.0|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
-      Meds|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral NG/GT|flowsheet\|Flowsheet Cell
-      Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral NOVASOURCE RENAL|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral Nutren|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
-      Nutren 1\.5|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral OGT flush|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral OTHER|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
-      \(ml\)\|Enteral Osmolite 1\.5|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Other|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Peptamen AF|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral Pivot 1\.5|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
-      Replete|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral TF|flowsheet\|Flowsheet Cell
-      Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral TUBE FEEDING|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
-      \(ml\)\|Enteral TUBE FLUSH|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Tube Feeding|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Tube Flush|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral Vital High Protein|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
-      \(ml\)\|Enteral WATER FLUSH|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Water Flush|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral free water flush|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral free water flushes|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
-      \(ml\)\|Enteral isosource|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral meds|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral meds/flush|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral ng/gt|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
-      nutren 1\.5|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral other|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral peptamen AF|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral tube feed|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
-      tube feeding|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral tube flush|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Enteral water flush|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
-      \(ml\)\|Nutrition \(ml\)\|Enteral/Gastric Tube Intake #1|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
-      \(ml\)\|Tube Feeding)$'
+    code: '^flowsheet\|Flowsheet Cell Labels\|I&O\|(?:Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Formula Volume/Bolus Amt
+      \(mL\)|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube
+      Intake: Gastrostomy tube Abdominal wa|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Nasoduodenal Nostril,
+      L|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Nasoduodenal Nostril, R|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral
+      Tube Intake: Nasogastric Nostril, R|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Orogastric Oral|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Orogastric Oral 16|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral
+      Tube Intake: Orogastric Oral 16 fr|Intake \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Percutaneous endo gastrostomy|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Enteral Tube Intake: Transgastric-Jejunal Abdomina|Intake \(ml\)\|Nutrition \(ml\)\|Enteral|Intake
+      \(ml\)\|Nutrition \(ml\)\|Enteral Fibersource HN|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Flush|Intake \(ml\)\|Nutrition
+      \(ml\)\|Enteral Flush/meds|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Free water|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
+      Glucerna|Intake \(ml\)\|Nutrition \(ml\)\|Enteral JEVITY 1\.2|Intake \(ml\)\|Nutrition \(ml\)\|Enteral JEVITY 1\.5|Intake
+      \(ml\)\|Nutrition \(ml\)\|Enteral Jevity 1\.0|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Meds|Intake \(ml\)\|Nutrition
+      \(ml\)\|Enteral NG/GT|Intake \(ml\)\|Nutrition \(ml\)\|Enteral NOVASOURCE RENAL|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
+      Nutren|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Nutren 1\.5|Intake \(ml\)\|Nutrition \(ml\)\|Enteral OGT flush|Intake
+      \(ml\)\|Nutrition \(ml\)\|Enteral OTHER|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Osmolite 1\.5|Intake \(ml\)\|Nutrition
+      \(ml\)\|Enteral Other|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Peptamen AF|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
+      Pivot 1\.5|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Replete|Intake \(ml\)\|Nutrition \(ml\)\|Enteral TF|Intake \(ml\)\|Nutrition
+      \(ml\)\|Enteral TUBE FEEDING|Intake \(ml\)\|Nutrition \(ml\)\|Enteral TUBE FLUSH|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
+      Tube Feeding|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Tube Flush|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Vital High
+      Protein|Intake \(ml\)\|Nutrition \(ml\)\|Enteral WATER FLUSH|Intake \(ml\)\|Nutrition \(ml\)\|Enteral Water Flush|Intake
+      \(ml\)\|Nutrition \(ml\)\|Enteral free water flush|Intake \(ml\)\|Nutrition \(ml\)\|Enteral free water flushes|Intake
+      \(ml\)\|Nutrition \(ml\)\|Enteral isosource|Intake \(ml\)\|Nutrition \(ml\)\|Enteral meds|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
+      meds/flush|Intake \(ml\)\|Nutrition \(ml\)\|Enteral ng/gt|Intake \(ml\)\|Nutrition \(ml\)\|Enteral nutren 1\.5|Intake
+      \(ml\)\|Nutrition \(ml\)\|Enteral other|Intake \(ml\)\|Nutrition \(ml\)\|Enteral peptamen AF|Intake \(ml\)\|Nutrition
+      \(ml\)\|Enteral tube feed|Intake \(ml\)\|Nutrition \(ml\)\|Enteral tube feeding|Intake \(ml\)\|Nutrition \(ml\)\|Enteral
+      tube flush|Intake \(ml\)\|Nutrition \(ml\)\|Enteral water flush|Intake \(ml\)\|Nutrition \(ml\)\|Enteral/Gastric Tube
+      Intake #1|Intake \(ml\)\|Nutrition \(ml\)\|Tube Feeding)$'
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)

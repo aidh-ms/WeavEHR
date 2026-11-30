@@ -1,0 +1,42 @@
+type: simple
+mappings:
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:%)$
+    extensions:
+      loinc_name: ^(?:Monocytes/100 leukocytes in Blood|Monocytes/100 leukocytes in Blood by Automated count|Monocytes/Leukocytes
+        in Blood)$
+  columns:
+    numeric_value: col(numeric_value)
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^\d+//Laboratory//.*//(?i:fraction)$
+    extensions:
+      loinc_name: ^(?:Monocytes/100 leukocytes in Blood|Monocytes/100 leukocytes in Blood by Automated count|Monocytes/Leukocytes
+        in Blood)$
+  columns:
+    numeric_value: col(numeric_value) * 100
+  filters:
+  - not code.str.contains(r"^(?:LAB//)?(?:227|235|296|300|303|306|559|669|686|699|700)(?:$|//)")
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^227//.*//(?i:%)$
+  columns:
+    numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
+- pattern:
+    table: laboratory
+    event: LAB
+    code: ^227//.*//(?i:fraction)$
+  columns:
+    numeric_value: col(numeric_value) * 100
+  filters:
+  - drop_na(numeric_value)

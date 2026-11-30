@@ -21,7 +21,15 @@ columns:
     type: int64
   - name: OffsetOfDeath
     type: int64
+  - name: ICUOffset
+    type: int64
   # db fields - values
+  - name: ICD10Main
+    type: str
+  - name: ICD10MainText
+    type: str
+  - name: saps3
+    type: int64
   - name: Sex
     type: int64
   - name: AgeOnAdmission
@@ -121,3 +129,25 @@ events:
       - drop_na(time)
       # One death per patient, even if several of their cases record it.
       - first_distinct(subject_id, order_by=[time, case_id])
+
+  - name: ADMISSION_DIAGNOSIS
+    columns:
+      time: add_offset(admission_base, ICUOffset, offset_unit="seconds")
+      code:
+        - const(ICD)
+        - const("10")
+        - col(ICD10Main)
+      text_value: col(ICD10MainText)
+    filters:
+      - drop_na(ICD10Main)
+
+  - name: SAPS_III
+    columns:
+      time: add_offset(admission_base, ICUOffset, offset_unit="seconds")
+      code:
+        - const(SAPS_III)
+      numeric_value: col(saps3)
+      extension:
+        available_time: cast(None, "datetime")
+    filters:
+      - drop_na(saps3)

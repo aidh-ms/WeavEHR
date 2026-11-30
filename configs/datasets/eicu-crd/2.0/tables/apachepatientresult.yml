@@ -1,0 +1,56 @@
+# The source records one stay-level score and supplies no scoring timestamp.
+path: apachePatientResult.csv.gz
+columns:
+- name: patientunitstayid
+  type: int64
+- name: apacheversion
+  type: string
+- name: acutephysiologyscore
+  type: int64
+- name: apachescore
+  type: int64
+join:
+- name: patient
+  path: patient.csv.gz
+  columns:
+  - name: patienthealthsystemstayid
+    type: int64
+  - name: patientunitstayid
+    type: int64
+  - name: hospitaladmitoffset
+    type: int64
+  - name: hospitaladmittime24
+    type: string
+  - name: hospitaldischargeyear
+    type: int64
+  both_on:
+  - patientunitstayid
+  callbacks:
+  - to_datetime(hospitaldischargeyear, 1, 1, hospitaladmittime24, hospitaladmitoffset
+    * -1, "minutes", output=admission_timestamp)
+filters:
+- apacheversion == "IV"
+- acutephysiologyscore != -1
+event_defaults:
+  subject_id: col(patienthealthsystemstayid)
+  time: cast(None, "datetime")
+  extension:
+    stay_id: col(patientunitstayid)
+    available_time: cast(None, "datetime")
+events:
+- name: APS_III
+  columns:
+    code:
+    - const(APS_III)
+    numeric_value: col(acutephysiologyscore)
+  filters:
+  - drop_na(acutephysiologyscore)
+  - acutephysiologyscore != -1
+- name: APACHE_IV
+  columns:
+    code:
+    - const(APACHE_IV)
+    numeric_value: col(apachescore)
+  filters:
+  - drop_na(apachescore)
+  - apachescore != -1

@@ -3,27 +3,24 @@ mappings:
 - pattern:
     table: intakeoutput
     event: INTAKE_OUTPUT
-    code: '^(?:flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|CT|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Chest
-      Tube|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Chest Tube #1|flowsheet\|Flowsheet Cell Labels\|I&O\|Output
-      \(ml\)\|Chest Tube A Amount|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Chest Tube B Amount|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Output \(ml\)\|Chest Tube C Amount|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Chest Tube
-      Drainage Total|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Chest Tube Output: Mediastinal Anterior|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Output \(ml\)\|Chest Tube Output: Mediastinal L Anterior|flowsheet\|Flowsheet Cell Labels\|I&O\|Output
-      \(ml\)\|Chest Tube Output: Mediastinal R Anterior|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Chest Tube Output:
-      Pleural R Anterior, Lateral|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Chest Tube Output: Pleural R Lateral|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Output \(ml\)\|Chest tube|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|ChestTube Total|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Output \(ml\)\|L Pleural CT|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Output \(ml\)-Chest
-      Tube #1 Left Mid|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Output \(ml\)-Chest Tube #1 Pleural Left Lower;Anterior|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Output \(ml\)\|Output \(ml\)-Chest Tube #1 Pleural Right Anterior;Lower|flowsheet\|Flowsheet Cell
-      Labels\|I&O\|Output \(ml\)\|Output \(ml\)-Chest Tube #1 Right|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Output
-      Amt-Chest Tube A|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Output Amt-Chest Tube B|flowsheet\|Flowsheet
-      Cell Labels\|I&O\|Output \(ml\)\|Output Y \(ml\)-Chest Tube Y - a #1 Left Mid b #1 Right Mid|flowsheet\|Flowsheet Cell
-      Labels\|I&O\|Output \(ml\)\|R Chest Tube|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|chest tube)$'
+    code: '^flowsheet\|Flowsheet Cell Labels\|I&O\|(?:Output \(ml\)\|CT|Output \(ml\)\|Chest Tube|Output \(ml\)\|Chest Tube
+      #1|Output \(ml\)\|Chest Tube A Amount|Output \(ml\)\|Chest Tube B Amount|Output \(ml\)\|Chest Tube C Amount|Output \(ml\)\|Chest
+      Tube Output: Mediastinal Anterior|Output \(ml\)\|Chest Tube Output: Mediastinal L Anterior|Output \(ml\)\|Chest Tube
+      Output: Mediastinal R Anterior|Output \(ml\)\|Chest Tube Output: Pleural R Anterior, Lateral|Output \(ml\)\|Chest Tube
+      Output: Pleural R Lateral|Output \(ml\)\|Chest tube|Output \(ml\)\|L Pleural CT|Output \(ml\)\|Output \(ml\)-Chest Tube
+      #1 Left Mid|Output \(ml\)\|Output \(ml\)-Chest Tube #1 Pleural Left Lower;Anterior|Output \(ml\)\|Output \(ml\)-Chest
+      Tube #1 Pleural Right Anterior;Lower|Output \(ml\)\|Output \(ml\)-Chest Tube #1 Right|Output \(ml\)\|Output Amt-Chest
+      Tube A|Output \(ml\)\|Output Amt-Chest Tube B|Output \(ml\)\|Output Y \(ml\)-Chest Tube Y - a #1 Left Mid b #1 Right
+      Mid|Output \(ml\)\|R Chest Tube|Output \(ml\)\|chest tube)$'
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
 - pattern:
     table: respiratorycharting
     event: RESPIRATORY_CHART
     code: ^.*//Chest Tube Suction Amount$
   columns:
     numeric_value: col(numeric_value)
+  filters:
+  - drop_na(numeric_value)
