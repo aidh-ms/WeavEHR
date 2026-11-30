@@ -18,6 +18,8 @@ that a concept ID is in a pattern would only restate the YAML, so there is none.
   rows and runs through the AUMCdb table config and the mapping.
 - Demographics: sex and age from native ``person`` and ``visit_occurrence`` rows built as
   AMSTEL's SQL writes them; age is a derived concept, so it runs through a real concept step.
+  The time of death comes from native ``death`` and ``visit_occurrence`` rows through the
+  AUMCdb override of the death table.
 - Concept pipeline: real concept-step runs of the complex chains GCS -> CNS SOFA and
   antibiotics + culture orders -> suspected infection.
 
@@ -31,7 +33,7 @@ comments and the README say on synthetic rows, not that AMSTEL writes these stri
 """
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
@@ -632,6 +634,70 @@ def test_age_is_the_age_group_midpoint_at_the_first_admission_and_grows_from_the
             {"subject_id": 2, "time": first[2], "numeric_value": 85},
             # 91 at the later admission
             {"subject_id": 2, "time": later[2], "numeric_value": 90},
+        ],
+    )
+
+
+def test_death_is_timed_at_the_icu_discharge_in_the_icu_and_at_the_end_of_the_recorded_day_otherwise(
+    tmp_path: Path,
+) -> None:
+    """Native death and visit_occurrence rows as AMSTEL writes them (insert_death.sql, insert_visit_occurrence.sql).
+
+    death_datetime holds AUMCdb's dateofdeath, mostly only a day of death, which AMSTEL's synthetic timeline
+    shifts to an arbitrary time: here the day starts at 03:00. The death table header (and ricu-extensions'
+    aumc_death_icu): a death in the ICU (destination Overleden) is timed at the ICU discharge, unless the recorded
+    death is more than 24 h later; any other death at the end of its recorded day, a bare death_date at 23:59:59.
+    A death in the ICU without a death record (AMSTEL writes one only from the first admission) still counts.
+    """
+    day = datetime(2013, 1, 2, 3)
+    """The start of a day of death on AMSTEL's timeline."""
+    end_of_day = timedelta(hours=23, minutes=59, seconds=59)
+    discharge = datetime(2013, 1, 2, 10)
+    deaths = {
+        1: day,  # died in the ICU at 14:00
+        2: day,  # left the ICU alive at 10:00 and died later that day
+        3: day + timedelta(days=3),  # Overleden, but the recorded death is three days after the discharge
+        7: day - timedelta(days=1),  # recorded death more than a day before the ICU discharge
+    }
+    visits = [
+        (1, datetime(2013, 1, 2, 14), "Overleden"),
+        (2, discharge, "Huis"),
+        (3, discharge, "Overleden"),
+        (4, discharge, "Huis"),
+        (4, datetime(2013, 2, 1, 8), "Overleden"),  # died on a later admission; no death record
+        (6, discharge, "Huis"),  # alive
+        (7, discharge, "Overleden"),
+    ]
+
+    extracted = extract_native(
+        tmp_path,
+        dataset=DATASET,
+        version=VERSION,
+        table="death",
+        rows=[{"person_id": person, "death_date": at.date(), "death_datetime": at} for person, at in deaths.items()]
+        + [{"person_id": 5, "death_date": date(2013, 1, 3)}],  # a date only, no visit
+        joins={
+            "visit_occurrence.parquet": [
+                {
+                    "person_id": person,
+                    "visit_end_date": end.date(),
+                    "visit_end_datetime": end,
+                    "discharged_to_source_value": destination,
+                }
+                for person, end, destination in visits
+            ]
+        },
+    )
+
+    assert_rows(
+        extracted["MEDS_DEATH"],
+        [
+            {"subject_id": 1, "time": datetime(2013, 1, 2, 14), "code": "MEDS_DEATH"},
+            {"subject_id": 2, "time": day + end_of_day},
+            {"subject_id": 3, "time": day + timedelta(days=3) + end_of_day},
+            {"subject_id": 4, "time": datetime(2013, 2, 1, 8)},
+            {"subject_id": 5, "time": datetime(2013, 1, 3, 23, 59, 59)},
+            {"subject_id": 7, "time": discharge},
         ],
     )
 

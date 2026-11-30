@@ -57,6 +57,9 @@ and the derived `condition_era` / `drug_era` tables duplicate
   Parquet.
 - OMOP `*_datetime` columns are nullable while the matching `*_date` is
   mandatory, so the event timestamp is `first_not_null(<x>_datetime, <x>_date)`.
+  The exception is `MEDS_DEATH`: a death known only by its `death_date` is put
+  at the end of that day (23:59:59), as for MIMIC-IV's `dod`, so it does not
+  precede the other events of that day.
   Columns stored as native Parquet timestamps/dates are used as-is; if your
   export stores them as strings they are parsed with the per-column
   `format`/`strict` params (`%Y-%m-%d %H:%M:%S` for datetimes, `%Y-%m-%d` for

@@ -24,7 +24,10 @@ columns:
     type: string
 
 post_join_callbacks:
-  - first_not_null(death_datetime, death_date, output=dod)
+  # A death known only by its date is put at the end of that day, as for MIMIC-IV's dod, so it does not
+  # precede the other events of the day it happened on.
+  - set_time(death_date, 23, 59, 59, output=death_date_end)
+  - first_not_null(death_datetime, death_date_end, output=dod)
 
 event_defaults:
   subject_id: col(person_id)

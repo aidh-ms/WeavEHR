@@ -7,9 +7,35 @@ OMOP CDM 5.4 by the [AMSTEL ETL](https://github.com/AmsterdamUMC/AMSTEL).
 ## Versions
 
 - `1.5.0/` — **extends `omop` 5.4** (see `1.5.0/extends.yml`). AUMCdb is read
-  through its OMOP CDM 5.4 export, so all table configs are inherited unchanged
-  from [`omop` 5.4](../omop/); this directory adds only the
-  AUMCdb-specific concept `mappings/`.
+  through its OMOP CDM 5.4 export, so the table configs are inherited from
+  [`omop` 5.4](../omop/). This directory adds the AUMCdb-specific concept
+  `mappings/`, the paths of the partitioned tables and the timing of
+  `MEDS_DEATH` (see [Death](#death)).
+
+## Death
+
+`MEDS_DEATH` comes from AMSTEL's `death` table (`1.5.0/tables/death.yml`), but
+not with AMSTEL's time:
+
+- AMSTEL (`inst/sql/insert_death.sql`) fills `death_datetime` from AUMCdb's
+  `dateofdeath`, falling back to the ICU discharge. `dateofdeath` mostly holds
+  only the day of death. AMSTEL adds AUMCdb's time offsets to a synthetic
+  admission date, so such a value becomes the start of the day of death at an
+  arbitrary time of day, not 00:00, and cannot be recognised by its time.
+- On the full AUMCdb 1.5.0 export (2026-11-29), of 2,281 ICU stays with
+  discharge destination "Overleden" and a death record, the recorded death lay
+  at the ICU discharge for 51, 0–1 h before it for 25, 1–6 h before for 252,
+  6–24 h before for 1,672, more than 24 h before for 271 and after it for 10.
+- A death in the ICU (destination "Overleden") is therefore timed at the ICU
+  discharge (`VISIT_END`), as ricu-extensions' `aumc_death_icu` does, unless
+  the recorded death is more than 24 h later. Any other death is put at the end
+  of its recorded day (`death_datetime` + 23:59:59), like a bare `death_date`
+  in [`omop`](../omop/), so a death later on the day of an ICU discharge falls
+  after it. A value that holds a real time of death is then up to a day late.
+- AMSTEL writes a death record only from a patient's first admission
+  (`admissioncount = 1`), so a patient who died in the ICU on a later admission
+  without a `dateofdeath` has none. The "Overleden" visits are full-joined, so
+  such a death still gets `MEDS_DEATH`.
 
 ## Concept mappings
 
