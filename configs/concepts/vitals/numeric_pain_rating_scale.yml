@@ -1,0 +1,5 @@
+name: numeric_pain_rating_scale
+version: 1.0.0
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

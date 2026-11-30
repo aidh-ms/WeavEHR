@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: respiratorycharting
+    event: RESPIRATORY_CHART
+    code: ^.*//(?:Tracheostomy Type|Ventilator Type)$
+  columns:
+    text_value: col(text_value)

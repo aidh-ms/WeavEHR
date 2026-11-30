@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^223848//.*(?:$|//.*$)
+  columns:
+    text_value: col(text_value)

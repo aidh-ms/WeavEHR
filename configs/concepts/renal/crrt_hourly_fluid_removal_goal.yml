@@ -1,0 +1,6 @@
+name: crrt_hourly_fluid_removal_goal
+version: 1.0.0
+unit: mL/h
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

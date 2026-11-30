@@ -1,0 +1,6 @@
+name: pressure_support_setting_ventilator
+version: 1.0.0
+unit: cmH2O
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

@@ -1,0 +1,45 @@
+path: carePlanCareProvider.csv.gz
+columns:
+- name: patientunitstayid
+  type: int64
+- name: careprovidersaveoffset
+  type: int64
+- name: specialty
+  type: string
+- name: managingphysician
+  type: string
+join:
+- name: patient
+  path: patient.csv.gz
+  columns:
+  - name: patienthealthsystemstayid
+    type: int64
+  - name: patientunitstayid
+    type: int64
+  - name: hospitaladmitoffset
+    type: int64
+  - name: hospitaladmittime24
+    type: string
+  - name: hospitaldischargeyear
+    type: int64
+  both_on:
+  - patientunitstayid
+  callbacks:
+  - to_datetime(hospitaldischargeyear, 1, 1, hospitaladmittime24, hospitaladmitoffset
+    * -1, "minutes", output=admission_timestamp)
+post_join_callbacks:
+- add_offset(admission_timestamp, careprovidersaveoffset, output=event_timestamp)
+event_defaults:
+  subject_id: col(patienthealthsystemstayid)
+  time: col(event_timestamp)
+  extension:
+    stay_id: col(patientunitstayid)
+events:
+- name: CARE_PROVIDER_SPECIALTY
+  columns:
+    code:
+    - col(specialty)
+    extension:
+      managing_physician: col(managingphysician)
+  filters:
+  - drop_na(specialty)

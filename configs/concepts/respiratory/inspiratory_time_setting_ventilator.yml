@@ -1,0 +1,6 @@
+name: inspiratory_time_setting_ventilator
+version: 1.0.0
+unit: s
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

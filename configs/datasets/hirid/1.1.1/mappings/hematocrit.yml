@@ -1,0 +1,9 @@
+type: simple
+mappings:
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//(?:Hematocrit \[Volume Fraction\] of Arterial blood|Hematocrit \[Volume Fraction\] of Blood by Automated
+      count|Hematocrit \[Volume Fraction\] of Blood by Estimated)//(?i:%)$
+  columns:
+    numeric_value: col(numeric_value)

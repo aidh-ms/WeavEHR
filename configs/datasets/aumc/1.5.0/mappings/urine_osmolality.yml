@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: measurement
+    event: MEASUREMENT
+    code: ^3026782//.*//(?i:(?:mOsm/kg|mOsm/kg H2O|mOsm/kgH2O))$
+  columns:
+    numeric_value: col(numeric_value)

@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: data_float_h
+    event: OBSERVATION
+    code: ^\d+//[^/]+//RASS - Richmond Agitation-Sedation Scale(?:$|//.*$)
+  columns:
+    numeric_value: col(numeric_value)

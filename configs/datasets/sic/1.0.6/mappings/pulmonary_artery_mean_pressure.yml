@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: data_float_h
+    event: OBSERVATION
+    code: ^\d+//[^/]+//PAPMEan//(?i:(?:mm Hg|mmHg))$
+  columns:
+    numeric_value: col(numeric_value)

@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//Troponin I\.cardiac \[Mass/volume\] in Serum or Plasma//(?i:(?:ng/mL|ug/L))$
+  columns:
+    numeric_value: col(numeric_value)

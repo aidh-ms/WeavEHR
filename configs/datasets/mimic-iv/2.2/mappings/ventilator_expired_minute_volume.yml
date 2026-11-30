@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^224687//.*//(?i:(?:L/min|LPM|lpm))$
+  columns:
+    numeric_value: col(numeric_value)

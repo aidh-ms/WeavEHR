@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: data_float_h
+    event: OBSERVATION
+    code: ^\d+//[^/]+//(?:ThoraxDrain1|ThoraxDrain2|ThoraxDrain3|ThoraxDrain4|ThoraxDrain5)//(?i:(?:cc|mL))$
+  columns:
+    numeric_value: col(numeric_value)

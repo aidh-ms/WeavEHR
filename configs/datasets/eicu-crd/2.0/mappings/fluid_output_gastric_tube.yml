@@ -1,0 +1,13 @@
+type: simple
+mappings:
+- pattern:
+    table: intakeoutput
+    event: INTAKE_OUTPUT
+    code: '^(?:flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|GI Tube 1 Drainage Amount|flowsheet\|Flowsheet Cell Labels\|I&O\|Output
+      \(ml\)\|Gastric \(NG\)|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Gastric Tube Output: Nasogastric Nostril,
+      L|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Gastric Tube Output: Nasogastric Nostril, R|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Output \(ml\)\|Gastric Tube Output: Orogastric Oral|flowsheet\|Flowsheet Cell Labels\|I&O\|Output
+      \(ml\)\|Gastric Tube Output: Orogastric Oral 16|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Gastric Tube Output:
+      Percutaneous endo gastrostomy|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|NG Tube)$'
+  columns:
+    numeric_value: col(numeric_value)

@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//Urea nitrogen \[Mass/volume\] in Urine//(?i:mg/dL)$
+  columns:
+    numeric_value: col(numeric_value)

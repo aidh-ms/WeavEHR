@@ -1,0 +1,6 @@
+name: thyrotropin
+version: 1.0.0
+unit: mU/L
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: intakeoutput
+    event: INTAKE_OUTPUT
+    code: ^flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Nephrostomy$
+  columns:
+    numeric_value: col(numeric_value)

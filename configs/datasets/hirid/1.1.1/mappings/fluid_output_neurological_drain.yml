@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^\d+//Measurement of output from drain//(?i:(?:cc|mL))$
+  columns:
+    numeric_value: col(numeric_value)

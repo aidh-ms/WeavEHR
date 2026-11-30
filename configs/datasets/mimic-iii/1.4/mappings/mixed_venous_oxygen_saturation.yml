@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^(?:0|1624|664|838)//.*//(?i:%)$
+  columns:
+    numeric_value: col(numeric_value)

@@ -1,0 +1,6 @@
+name: inspiratory_expiratory_time_ratio
+version: 1.0.0
+unit: ratio
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

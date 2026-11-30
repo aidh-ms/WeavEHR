@@ -1,0 +1,43 @@
+type: simple
+mappings:
+- pattern:
+    table: intakeoutput
+    event: INTAKE_OUTPUT
+    code: ^(?:flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Epi|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Feeding Tube Flush/Water Bolus Amt \(mL\)|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Fentanyl|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Flush
+      Volume In               ml|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Formula Volume
+      In         ml|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Gastric Tube Amount of Irrigant|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Gastric Tube Intake|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Heparin|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|I\.V\.|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|INSULIN|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|IV Antibiotics_c|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|IV Intake
+      Amount|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|IV/IVPB:|flowsheet\|Flowsheet Cell
+      Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|IVPB|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|IVPB Volume \(ml\)|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Insulin|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Insulin Drip|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|Insulin Gtt|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Intake \(mL\)-NG/OG
+      Tube Nasogastric|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Intake, GI Tube Flush|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Intake, IV Amount|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Intake, Tube Feeding Amount|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|KCL|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|LEVO|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|LEVOPHED|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|LR IVF|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Lactated Ringers
+      Volume|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Levo|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Levophed|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Lipids|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Lorazepam Volume|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Magnesium|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Misc\.|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Miscellaneous IV Other \(volume\)|flowsheet\|Flowsheet Cell
+      Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|NITROGLYCERIN|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|NS|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|NS 0\.9% Volume|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|NS IVF|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|NS b IVF|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|NS c IVF|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|NS for Blood Administration|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Generic Intake \(ml\)\|Nasogastric Tube - Intake|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|OGT|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|OGT Flush|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|OGT flush|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|Saline Flush \(mL\)|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Tube
+      Feeding Flush \(mL\)|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Tube Feeding Flushes
+      \(mL\)|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Tube Flush/Meds)$
+  columns:
+    numeric_value: col(numeric_value)

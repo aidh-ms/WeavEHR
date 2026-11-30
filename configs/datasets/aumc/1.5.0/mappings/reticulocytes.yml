@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: measurement
+    event: MEASUREMENT
+    code: ^3027945//.*//(?i:%)$
+  columns:
+    numeric_value: col(numeric_value)

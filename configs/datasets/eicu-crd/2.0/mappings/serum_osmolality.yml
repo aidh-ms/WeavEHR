@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: lab
+    event: LAB
+    code: ^serum osmolality//(?i:(?:mOsm/kg|mOsm/kg H2O|mOsm/kgH2O))$
+  columns:
+    numeric_value: col(numeric_value)

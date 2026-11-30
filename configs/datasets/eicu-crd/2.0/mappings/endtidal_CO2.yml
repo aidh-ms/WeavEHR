@@ -1,0 +1,20 @@
+type: simple
+mappings:
+- pattern:
+    table: nursecharting
+    event: NURSE_CHART
+    code: ^.*//End Tidal CO2$
+  columns:
+    numeric_value: col(numeric_value)
+- pattern:
+    table: respiratorycharting
+    event: RESPIRATORY_CHART
+    code: ^.*//(?:Adult Con Pt/Vent ETCO2|Adult Con Pt/Vent ETCO2_|ETCO2|EtCO2)$
+  columns:
+    numeric_value: col(numeric_value)
+- pattern:
+    table: vitalperiodic
+    event: ETCO2
+    code: ^ETCO2$
+  columns:
+    numeric_value: col(numeric_value)

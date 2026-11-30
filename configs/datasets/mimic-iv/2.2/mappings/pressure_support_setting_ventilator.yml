@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: chartevents
+    event: CHART
+    code: ^224701//.*//(?i:(?:cm H20|cm H2O|cmH20|cmH2O))$
+  columns:
+    numeric_value: col(numeric_value)

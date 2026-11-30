@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: labevents
+    event: LAB
+    code: ^100092//.*//(?i:(?:mIU/L|mU/L|uIU/mL|µIU/mL))$
+  columns:
+    numeric_value: col(numeric_value)

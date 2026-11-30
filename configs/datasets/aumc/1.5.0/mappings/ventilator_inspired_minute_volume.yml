@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: measurement
+    event: MEASUREMENT
+    code: ^42527121//.*//(?i:(?:L/min|LPM|lpm))$
+  columns:
+    numeric_value: col(numeric_value)

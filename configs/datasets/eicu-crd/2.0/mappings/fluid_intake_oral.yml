@@ -1,0 +1,37 @@
+type: simple
+mappings:
+- pattern:
+    table: intakeoutput
+    event: INTAKE_OUTPUT
+    code: ^(?:flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Intake, Oral Amount|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|Oral Intake|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic
+      Intake \(ml\)\|Oral Intake Amount|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|P\.O\.|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Generic Intake \(ml\)\|P\.O\. Intake|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Generic Intake \(ml\)\|po|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Oral|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|Oral Intake|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|P\.O\.|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO  |flowsheet\|Flowsheet Cell
+      Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO -|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO
+      \.|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO ADA diet|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake
+      \(ml\)\|Nutrition \(ml\)\|PO Diet|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO FLUIDS|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO Fluid|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO Fluid intake|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO Fluids|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO Intake|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO LIQUIDS|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO Liquids|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO ORAL|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO Oral|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO Oral Intake|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO PO|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO PO FLUID|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO Regular|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO cardiac|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO cl liq|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO clear liquids|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO fluid|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO fluids|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO ice chips|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO intake|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO liqs|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO liquids|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO meds|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO oral|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO oral intake|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO po|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO po fluids|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO po intake|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Intake \(ml\)\|Nutrition \(ml\)\|PO reg diet|flowsheet\|Flowsheet Cell Labels\|I&O\|Intake \(ml\)\|Nutrition
+      \(ml\)\|PO:)$
+  columns:
+    numeric_value: col(numeric_value)

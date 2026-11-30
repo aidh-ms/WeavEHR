@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: data_float_h
+    event: OBSERVATION
+    code: ^\d+//[^/]+//CRRT SubstitutePrae//(?i:(?:cc/hr|mL/h|mL/hr))$
+  columns:
+    numeric_value: col(numeric_value)

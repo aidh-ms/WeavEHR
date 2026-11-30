@@ -1,0 +1,6 @@
+name: fibrin_d_dimer_ddu
+version: 1.0.0
+unit: ng/mL
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

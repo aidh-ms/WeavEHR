@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: lab
+    event: LAB
+    code: ^T4//(?i:nmol/L)$
+  columns:
+    numeric_value: col(numeric_value)

@@ -1,0 +1,10 @@
+type: simple
+mappings:
+- pattern:
+    table: intakeoutput
+    event: INTAKE_OUTPUT
+    code: ^(?:flowsheet\|Flowsheet Cell Labels\|I&O\|Dialysis \(ml\)\|Out|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Colostomy|flowsheet\|Flowsheet
+      Cell Labels\|I&O\|Output \(ml\)\|Drain 1 Output mL|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Drain 2 Output
+      mL|flowsheet\|Flowsheet Cell Labels\|I&O\|Output \(ml\)\|Drain 3 Output mL)$
+  columns:
+    numeric_value: col(numeric_value)

@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: data_float_h
+    event: OBSERVATION
+    code: ^\d+//[^/]+//(?:O2 Flow|Optiflow Flow|Oxyflow Flow)//(?i:(?:L/min|LPM|lpm))$
+  columns:
+    numeric_value: col(numeric_value)

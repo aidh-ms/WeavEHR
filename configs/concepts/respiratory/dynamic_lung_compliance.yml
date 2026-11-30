@@ -1,0 +1,6 @@
+name: dynamic_lung_compliance
+version: 1.0.0
+unit: mL/cmH2O
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

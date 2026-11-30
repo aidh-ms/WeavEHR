@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: measurement
+    event: MEASUREMENT
+    code: ^36303705//.*//(?i:(?:s|sec|seconds))$
+  columns:
+    numeric_value: col(numeric_value)

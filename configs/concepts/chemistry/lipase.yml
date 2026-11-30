@@ -1,0 +1,6 @@
+name: lipase
+version: 1.0.0
+unit: U/L
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

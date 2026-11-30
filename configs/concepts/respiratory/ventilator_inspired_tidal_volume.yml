@@ -1,0 +1,6 @@
+name: ventilator_inspired_tidal_volume
+version: 1.0.0
+unit: mL
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

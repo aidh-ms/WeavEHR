@@ -1,0 +1,6 @@
+name: cobalamin
+version: 1.0.0
+unit: pmol/L
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

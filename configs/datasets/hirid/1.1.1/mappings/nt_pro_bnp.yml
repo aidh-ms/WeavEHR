@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//Natriuretic peptide\.B prohormone N-Terminal \[Mass/volume\] in Serum or Plasma//(?i:(?:ng/L|pg/mL))$
+  columns:
+    numeric_value: col(numeric_value)

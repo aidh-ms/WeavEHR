@@ -1,0 +1,6 @@
+name: fluid_output_urine_in_and_out_urethral_catheter
+version: 1.0.0
+unit: mL
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")

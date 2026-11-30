@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: data_float_h
+    event: OBSERVATION
+    code: ^\d+//[^/]+//(?:Drain1|Drain2|Drain3|Drain4|Drain5|Drain6|Drain7|Drain8)//(?i:(?:cc|mL))$
+  columns:
+    numeric_value: col(numeric_value)

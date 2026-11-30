@@ -1,0 +1,8 @@
+type: simple
+mappings:
+- pattern:
+    table: lab
+    event: LAB
+    code: ^amylase//(?i:(?:IU/L|U/L|units/L))$
+  columns:
+    numeric_value: col(numeric_value)

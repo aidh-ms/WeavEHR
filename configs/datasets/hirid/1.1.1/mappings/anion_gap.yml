@@ -1,0 +1,9 @@
+type: simple
+mappings:
+- pattern:
+    table: observations
+    event: OBSERVATION
+    code: ^2[0-4]\d{6}//(?:Anion gap 4 in Serum or Plasma|Anion gap in Blood|Anion gap in Blood by calculation|Anion gap in
+      Serum or Plasma)//(?i:(?:mEq/L|mmol/L))$
+  columns:
+    numeric_value: col(numeric_value)
