@@ -1,6 +1,9 @@
 name: eosinophils
 version: 1.0.0
 unit: '%'
+limits:
+  min: 0
+  max: 50
 extension_columns:
   dataset: col("dataset")
   table: col("table")

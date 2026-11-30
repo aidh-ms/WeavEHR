@@ -1,6 +1,9 @@
 name: hemoglobin
 version: 1.0.0
 unit: g/dL
+limits:
+  min: 4
+  max: 18
 extension_columns:
   dataset: col("dataset")
   table: col("table")

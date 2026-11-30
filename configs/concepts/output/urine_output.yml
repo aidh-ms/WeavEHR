@@ -1,6 +1,9 @@
 name: urine_output
 version: 1.0.0
 unit: mL
+limits:
+  min: 0
+  max: 2000
 extension_columns:
   dataset: col("dataset")
   table: col("table")

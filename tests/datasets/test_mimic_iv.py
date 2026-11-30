@@ -305,14 +305,16 @@ DURATIONS = [
     ]
 ]
 
+OUT_OF_RANGE = [{"numeric_value": None, "out_of_range": True}]
+
 SATURATIONS = [
     case(concept, event, item, unit="%", value=value, expect=expect, note=note)
     for concept, event, item, value, expect, note in [
-        ("oxygen_saturation", "CHART", 220277, 101, [{"numeric_value": 101}], "no range filtering"),
-        ("oxygen_saturation", "CHART", 220277, -1, [{"numeric_value": -1}], "no range filtering"),
+        ("oxygen_saturation", "CHART", 220277, 101, OUT_OF_RANGE, "outside 50–100 %"),
+        ("oxygen_saturation", "CHART", 220277, -1, OUT_OF_RANGE, "outside 50–100 %"),
         ("oxygen_saturation", "CHART", 220277, None, NOTHING, "a saturation needs a number (mimic-code)"),
-        ("arterial_oxygen_saturation", "CHART", 220227, 101, [{"numeric_value": 101}], "no range filtering"),
-        ("arterial_oxygen_saturation", "LAB", 50817, 101, [{"numeric_value": 101}], "no range filtering"),
+        ("arterial_oxygen_saturation", "CHART", 220227, 101, OUT_OF_RANGE, "outside 50–100 %"),
+        ("arterial_oxygen_saturation", "LAB", 50817, 101, OUT_OF_RANGE, "outside 50–100 %"),
     ]
 ]
 

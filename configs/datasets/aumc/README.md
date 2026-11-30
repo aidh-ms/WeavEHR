@@ -219,9 +219,9 @@ cardiovascular SOFA are described above. The other four read:
   Uit), which holds the irrigation fluid too, and keeps one of the two copies
   AMSTEL writes of each urine row (see below).
 
-FiO2 has no plausibility limits here or for the other datasets; ricu drops
-FiO2 outside 21 to 100 %. A value above 100 lowers PaO2/FiO2 and can raise the
-respiratory score, but on AUMCdb 1.5.0 only 21 rows (20 patients) exceed 100.
+With global concept limits enabled, FiO2 values outside 21–100 % are flagged
+and set to null before respiratory SOFA pairs them with PaO2. In AUMCdb 1.5.0,
+21 rows (20 patients) exceed the upper bound.
 
 #### Acute kidney injury
 
