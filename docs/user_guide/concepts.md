@@ -71,6 +71,15 @@ Concept outputs carry a nullable Boolean column, `out_of_range`:
 This distinguishes originally missing numeric values from values invalidated
 by concept limits without changing the numeric column's data type.
 
+To inspect the flag alongside a value, request it as an extension column.
+
+```python
+scan_events(project, "creatinine", dataset="mimic-iv", extension_columns=["out_of_range"])
+```
+
+To include the flag in exported shards, add `out_of_range` to the sharding
+step's `config.extension_columns` list.
+
 Upstream limit violations are not propagated by default. Each transformer
 output is validated independently against its own concept limits.
 
@@ -94,6 +103,9 @@ The shipped definitions use the inclusive bounds from the
 in each concept’s harmonised unit. A lower bound alone leaves the upper end open.
 For example, creatinine uses 0–15 mg/dL and urine output uses 0–2,000 mL per event.
 The urine bound applies before downstream calculations sum multiple events.
+These bounds reproduce ricu’s filtering choices. A flagged value can be a
+correctly recorded extreme. To assess those values under different study
+criteria, regenerate the concept step with `apply_limits: false`.
 WeavEHR also defines limits for phenylephrine, vasopressin and source infusion rates.
 See [Vasopressor rates](vasopressor_events.md#weights-units-and-limits).
 
