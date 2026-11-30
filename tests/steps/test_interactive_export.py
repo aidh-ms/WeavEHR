@@ -1,4 +1,4 @@
-"""Interactive export from collected output, including selection across both layouts."""
+"""Interactive export from collected output, including selection across both release-specific steps."""
 
 from functools import partial
 from pathlib import Path
@@ -16,13 +16,14 @@ def test_scan_events_from_a_completed_pipeline(tmp_path: Path, extraction_config
     load_extracation_config(config / "testdb" / "1.0" / "tables")
     load_concept_config(config / "concepts", [config / "testdb" / "1.0" / "mappings"])
     project = WeavEHRProject(tmp_path / "project")
+    extraction_config.write_text(extraction_config.read_text().replace("name: testdb", "name: TestDB"))
     ExtractionStep.load(project, extraction_config).run()
     read_only_step = ExtractionStep.load(WeavEHRProject(project.path, read_only=True), extraction_config)
     with pytest.raises(PermissionError, match="read-only"):
         read_only_step.run()
     with pytest.raises(PermissionError, match="read-only"):
         read_only_step.setup_config()
-    raw = scan_events(project, events="CHART", dataset="testdb")
+    raw = scan_events(project, events="TestDB/vitals/CHART", dataset="TestDB")
     # Repeating a qualifying subject in the cohort must preserve the underlying event count.
     cohort = raw.filter(pl.col("text_value") == "eighty").select("dataset", "version", "subject_id")
     cohort = pl.concat([cohort, cohort])
@@ -53,23 +54,24 @@ def test_scan_events_from_a_completed_pipeline(tmp_path: Path, extraction_config
     mixed = scan("heart_rate", events="CHART", cohort=stay).collect()
     assert mixed["stay_id"].to_list() == ["100"] * 4
     assert set(mixed["source"]) == {"concept/heart_rate/1.0.0", "extraction/vitals/CHART"}
-    assert set(p.name for p in project.datasets_path.iterdir()) == {"extraction", "concept"}
+    assert set(p.name for p in (project.datasets_path / "testdb/1.0").iterdir()) == {"extraction", "concept"}
 
 
 def write_output(project: Path, step: str, files: dict[str, pl.DataFrame]) -> None:
-    root = project / "datasets" / step
     for relative, frame in files.items():
-        path = root / "data" / relative
+        dataset, version, filename = relative.split("/", 2)
+        root = project / "datasets" / dataset / version / step
+        path = root / "data" / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         frame.write_parquet(path)
-    (root / ".complete").touch()
+        (root / ".complete").touch()
 
 
 def test_available_inputs_round_trip(tmp_path: Path) -> None:
     empty = event_frame([], "unused").with_columns(pl.lit(None, dtype=pl.Int64).alias("stay_id"))
     row = event_frame([1], "X").with_columns(pl.lit("db").alias("dataset"))
     write_output(tmp_path, "raw", {"db/1/t/X.parquet": row, "db/2/t/X.parquet": row, "other/1/t/X.parquet": row})
-    write_output(tmp_path, "mapped", {"vital/pulse[1]/1.0/db/1.parquet": empty})
+    write_output(tmp_path, "mapped", {"db/1/vital/pulse[1]/1.0.parquet": empty})
     project = WeavEHRProject(tmp_path, read_only=True)
     steps = {"concept_step": "Mapped", "extraction_step": "Raw"}
     catalog = project.available_inputs(dataset="db/1", **steps)
@@ -99,13 +101,15 @@ def test_available_inputs_only_inspects_completed_steps_and_selected_schemas(tmp
     assert project.available_inputs().is_empty()
     assert not any(tmp_path.iterdir())
     write_output(tmp_path, "extraction", {"db/1/t/X.parquet": event_frame([1], "x")})
-    incomplete = tmp_path / "datasets/concept/data"
+    incomplete = tmp_path / "datasets/db/1/concept/data"
     incomplete.mkdir(parents=True)
     (incomplete / "unfinished.parquet").touch()
-    unrelated = tmp_path / "datasets/extraction/data/other/1/t"
+    unrelated = tmp_path / "datasets/other/1/extraction/data/t"
     unrelated.mkdir(parents=True)
-    (unrelated / "X.parquet").touch()  # No readable schema; outside the requested dataset.
+    (unrelated.parents[1] / ".complete").touch()
+    (unrelated / "X.tmp.parquet").touch()  # Malformed output in a different release.
     assert project.available_inputs(dataset="db")["selector"].to_list() == ["db/t/X"]
+    assert scan_events(project, events="X", dataset="db/1").collect()["code"].to_list() == ["x"]
     assert not (tmp_path / "workspace").exists()
 
 
@@ -119,7 +123,7 @@ def test_queries_use_the_project_layout_without_creating_directories(
 
     write_output(root, "raw", {"db/1/table/X.parquet": event_frame([5], "x")})
     outputs = (root / "datasets").rename(root / "outputs")
-    (outputs / "concept").mkdir()
+    (outputs / "db/1/concept").mkdir()
     monkeypatch.setattr(WeavEHRProject, "datasets_path", property(lambda project: project.path / "outputs"))
     before = set(root.rglob("*"))
 
@@ -128,7 +132,7 @@ def test_queries_use_the_project_layout_without_creating_directories(
     project = WeavEHRProject(root, read_only=True)
     with pytest.raises(FileNotFoundError, match="concept"):
         scan_events(project, "x", dataset="db")
-    with pytest.raises(ValueError, match="step name"):
+    with pytest.raises(ValueError, match="path component"):
         scan_events(project, "x", dataset="db", concept_step="../raw")
     assert set(root.rglob("*")) == before
 
@@ -145,7 +149,7 @@ def test_event_names_codes_and_scoped_cohorts(tmp_path: Path) -> None:
             "b/1/table_a/MEAS.parquet": other,
         },
     )
-    write_output(tmp_path, "mapped", {"measure/1.0/a/1.parquet": other})
+    write_output(tmp_path, "mapped", {"a/1/measure/1.0.parquet": other})
     query = partial(scan_events, tmp_path, dataset="a/1", extraction_step="Raw", concept_step="Mapped")
     combined = query("measure", events=["MEAS", "a/table_a/MEAS"], extension_columns="stay_id")
     rows = combined.collect()
@@ -186,7 +190,7 @@ def test_stay_cohort_preserves_leading_zeros_and_validates_subject_dtype(tmp_pat
 def test_mixed_query_rejects_conflicts_within_extraction(tmp_path: Path) -> None:
     raw = event_frame([1], "x", stay_id=pl.Series([7]))
     text = raw.with_columns(pl.col("stay_id").cast(pl.String))
-    write_output(tmp_path, "concept", {"heart_rate/1/db/1.parquet": text})
+    write_output(tmp_path, "concept", {"db/1/heart_rate/1.parquet": text})
     write_output(tmp_path, "extraction", {"db/1/t/X.parquet": raw, "db/1/t/Y.parquet": text})
     with pytest.raises(ValueError, match="conflicting dtypes"):
         scan_events(tmp_path, "heart_rate", events="db/t", dataset="db", extension_columns="stay_id")
@@ -225,9 +229,9 @@ def test_versions_and_incomplete_output(tmp_path: Path) -> None:
         tmp_path,
         "concept",
         {
-            "x/1/db/1.parquet": row,
-            "x/2/db/1.parquet": row,
-            "x/1/db/2.parquet": row,
+            "db/1/x/1.parquet": row,
+            "db/1/x/2.parquet": row,
+            "db/2/x/1.parquet": row,
         },
     )
     with pytest.raises(ValueError, match="Available versions"):
@@ -241,9 +245,10 @@ def test_versions_and_incomplete_output(tmp_path: Path) -> None:
         scan_events(tmp_path, ["x.1", "missing"], dataset="db/1")
     with pytest.raises(FileNotFoundError, match="extraction"):
         scan_events(tmp_path, events="x", dataset="db/1")
-    (tmp_path / "datasets/concept/.complete").unlink()
+    (tmp_path / "datasets/db/1/concept/.complete").unlink()
     with pytest.raises(FileNotFoundError, match="concept"):
         scan_events(tmp_path, "x", dataset="db/1")
+    assert scan_events(tmp_path, "x", dataset="db/2").collect().height == 1
 
 
 @pytest.mark.parametrize(
@@ -258,13 +263,13 @@ def test_versions_and_incomplete_output(tmp_path: Path) -> None:
 )
 def test_versioned_concept_selectors_match_sharding(tmp_path: Path, selector: str, subject_id: int) -> None:
     files = {
-        "heart_rate/1.0.0/testdb/1.0.parquet": event_frame([1], "heart_rate//bpm"),
-        "heart_rate/2.0.0/testdb/1.0.parquet": event_frame([2], "heart_rate//bpm"),
+        "testdb/1.0/heart_rate/1.0.0.parquet": event_frame([1], "heart_rate//bpm"),
+        "testdb/1.0/heart_rate/2.0.0.parquet": event_frame([2], "heart_rate//bpm"),
         # An exact ID wins even when another concept's literal name is identical to the ID.
-        "heart_rate.1.0.0/9.9.9/testdb/1.0.parquet": event_frame([3], "dotted-name"),
-        "vital/heart_rate/1.0.0/testdb/1.0.parquet": event_frame([4], "nested-concept"),
+        "testdb/1.0/heart_rate.1.0.0/9.9.9.parquet": event_frame([3], "dotted-name"),
+        "testdb/1.0/vital/heart_rate/1.0.0.parquet": event_frame([4], "nested-concept"),
     }
-    output = shard_input(tmp_path, files, {"concept_step": "Concept", "concepts": [selector]}, input_dataset="concept")
+    output = shard_input(tmp_path, files, {"concept_step": "Concept", "concepts": [selector]})
     (shard,) = read_shards(output)
     rows = scan_events(tmp_path / "project", selector, dataset="testdb").collect()
     assert rows["subject_id"].to_list() == shard["subject_id"].to_list() == [subject_id]
@@ -272,14 +277,14 @@ def test_versioned_concept_selectors_match_sharding(tmp_path: Path, selector: st
 
 def test_missing_concept_version_never_falls_back_to_a_literal_name(tmp_path: Path) -> None:
     files = {
-        "heart_rate/1.0.0/other/1.0.parquet": event_frame([1], "heart_rate//bpm"),
-        "heart_rate/2.0.0/testdb/1.0.parquet": event_frame([2], "heart_rate//bpm"),
-        "heart_rate.1.0.0/9.9.9/testdb/1.0.parquet": event_frame([3], "dotted-name"),
+        "other/1.0/heart_rate/1.0.0.parquet": event_frame([1], "heart_rate//bpm"),
+        "testdb/1.0/heart_rate/2.0.0.parquet": event_frame([2], "heart_rate//bpm"),
+        "testdb/1.0/heart_rate.1.0.0/9.9.9.parquet": event_frame([3], "dotted-name"),
     }
     selectors = ["heart_rate.2.0.0", "heart_rate.1.0.0"]
     config = {"concept_step": "Concept", "datasets": ["testdb"], "concepts": selectors}
     with pytest.raises(ValueError, match=r"heart_rate\.1\.0\.0"):
-        shard_input(tmp_path, files, config, input_dataset="concept")
+        shard_input(tmp_path, files, config)
     with pytest.raises(KeyError, match=r"heart_rate\.1\.0\.0"):
         scan_events(tmp_path / "project", selectors, dataset="testdb")
 
@@ -295,6 +300,6 @@ def test_qualified_event_selectors_match_sharding(tmp_path: Path, selector: str,
         "testdb/1.0/labs/CHART.parquet": event_frame([1], "other-table"),
         "other/1.0/vitals/CHART.parquet": event_frame([1], "other-dataset"),
     }
-    (shard,) = read_shards(shard_extraction(tmp_path, files, events=[selector]))
+    (shard,) = read_shards(shard_extraction(tmp_path, files, datasets=["testdb"], events=[selector]))
     rows = scan_events(tmp_path / "project", events=selector, dataset="testdb").collect()
     assert sorted(rows["code"].to_list()) == sorted(shard["code"].to_list()) == expected

@@ -12,20 +12,19 @@ import polars as pl
 from polars.datatypes import DataTypeClass
 
 from weavehr.logging import get_logger
-from weavehr.steps.base.step import ConfigurableBaseStep
 from weavehr.steps.extraction.config.step import ExtractionStepConfig
 from weavehr.steps.extraction.config.table import (
     BaseTableConfig,
-    TableConfig,
     TableType,
 )
 from weavehr.steps.extraction.registry import dataset_config_registry
+from weavehr.steps.extraction.step import ExtractionStep
 from weavehr.storage.project import WeavEHRProject
 
 logger = get_logger(__name__)
 
 
-class PersistenceStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
+class PersistenceStep(ExtractionStep):
     """Persist configured source CSV columns as Parquet files."""
 
     @classmethod
@@ -51,56 +50,45 @@ class PersistenceStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
         """Persist the source columns selected by the extraction configuration."""
         assert self._workspace_dir is not None
 
-        for dataset in self._config.config.data:
-            sources: dict[
-                Path,
-                tuple[str, dict[str, DataTypeClass]],
-            ] = {}
+        dataset = self.release
+        sources: dict[
+            Path,
+            tuple[str, dict[str, DataTypeClass]],
+        ] = {}
 
-            tables = self._registry.filter(
-                dataset.name,
-                dataset.version,
-                includes=dataset.includes,
-                excludes=dataset.excludes,
+        for table in self._tables:
+            self._register_source(
+                sources=sources,
+                table=table,
+                table_name=table.name,
+                dataset_path=dataset.path,
             )
 
-            for table in tables:
+            for join_table in table.join:
                 self._register_source(
                     sources=sources,
-                    table=table,
-                    table_name=table.name,
+                    table=join_table,
+                    table_name=self._get_table_name(join_table.path),
                     dataset_path=dataset.path,
                 )
 
-                for join_table in table.join:
-                    self._register_source(
-                        sources=sources,
-                        table=join_table,
-                        table_name=self._get_table_name(join_table.path),
-                        dataset_path=dataset.path,
-                    )
-
-            logger.info("Persisting %s/%s (%d source files selected)", dataset.name, dataset.version, len(sources))
-            for source_file, (table_name, dtypes) in sources.items():
-                try:
-                    self._persist_table(
-                        source_file=source_file,
-                        table_name=table_name,
-                        dtypes=dtypes,
-                        dataset_name=dataset.name,
-                        dataset_version=dataset.version,
-                    )
-                except Exception as exc:
-                    exc.add_note(f"While persisting {dataset.name}/{dataset.version}/{table_name}")
-                    raise
+        logger.info("Persisting %s/%s (%d source files selected)", dataset.name, dataset.version, len(sources))
+        for source_file, (table_name, dtypes) in sources.items():
+            try:
+                self._persist_table(
+                    source_file=source_file,
+                    table_name=table_name,
+                    dtypes=dtypes,
+                )
+            except Exception as exc:
+                exc.add_note(f"While persisting {dataset.name}/{dataset.version}/{table_name}")
+                raise
 
     def _persist_table(
         self,
         source_file: Path,
         table_name: str,
         dtypes: dict[str, DataTypeClass],
-        dataset_name: str,
-        dataset_version: str,
     ) -> None:
         """Persist configured source columns with their declared data types."""
         assert self._workspace_dir is not None
@@ -112,7 +100,7 @@ class PersistenceStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
             )
             return
 
-        output_file = self._workspace_dir.path / dataset_name / dataset_version / f"{table_name}.parquet"
+        output_file = self._workspace_dir.path / f"{table_name}.parquet"
         output_file.parent.mkdir(parents=True, exist_ok=True)
 
         logger.debug(
@@ -125,6 +113,7 @@ class PersistenceStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
 
         pl.scan_csv(
             source_file,
+            glob=False,
             schema_overrides=dtypes,
             infer_schema=False,
             low_memory=True,
@@ -154,7 +143,7 @@ class PersistenceStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
     @property
     def output_path(self) -> Path:
         """The persisted source tables stay in the workspace (see `collect`)."""
-        return self._project.workspace_path / self._step_name
+        return self._project.workspace_dir_path(self._step_name, self.release.name, self.release.version)
 
     def collect(self) -> None:
         """Skip MEDS collection for persisted source tables."""

@@ -2286,6 +2286,7 @@ name = "weavehr"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [
+    { name = "filelock" },
     { name = "meds" },
     { name = "polars" },
     { name = "pyarrow" },
@@ -2315,6 +2316,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
+    { name = "filelock", specifier = ">=3.13" },
     { name = "meds", specifier = ">=0.4.0" },
     { name = "polars", specifier = ">=2.1.0" },
     { name = "pyarrow", specifier = ">=24.0.0" },

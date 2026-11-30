@@ -3,14 +3,14 @@
 from pathlib import Path
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from weavehr.config.base import DatasetName
 from weavehr.steps.base.config import BaseStepConfig
-
-from weavehr.storage.events import CORE_COLUMNS
+from weavehr.storage.events import CORE_COLUMNS, split_dataset
 
 DATASET_COLUMN = "dataset"
-"""Provenance column holding the dataset name of every shard row."""
+"""Provenance of every shard row, version-qualified when multiple releases of a source are pooled."""
 
 NAMESPACE_COLUMN = "subject_namespace"
 """Column naming the space in which a row's ``subject_id`` is unique.
@@ -44,7 +44,7 @@ class SubjectGroupConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(..., min_length=1, description="Name of the subject group, used as the subject namespace.")
-    datasets: list[str] = Field(
+    datasets: list[DatasetName] = Field(
         ...,
         min_length=1,
         description="Dataset names (without version) whose subjects share one subject-ID space.",
@@ -71,8 +71,7 @@ class CustomConfig(BaseModel):
 
     The sharding step reads the output of a preceding concept step or extraction step
     (exactly one of ``concept_step`` and ``extraction_step``) and writes long-format
-    Parquet shards grouped by subject. Empty dataset, concept, event or subject lists
-    mean "include all".
+    Parquet shards grouped by subject. Select one release per source dataset.
 
     Attributes:
         concept_step: Name of the preceding concept step whose output should be
@@ -80,8 +79,10 @@ class CustomConfig(BaseModel):
         extraction_step: Name of the preceding extraction step whose output should be
             sharded. Its run must have completed.
         datasets: Dataset names to include, optionally qualified with a
-            version (``mimic-iv/3.1``). An empty list includes all available
-            datasets.
+            version (``mimic-iv/3.1``). An empty list selects all sources. A bare name uses
+            its previously selected version or the only available version.
+        allow_multiple_versions: Allow explicitly selected versions of the same source. Each release
+            then has its own version-qualified dataset label and subject namespace.
         concepts: Versioned YAML identifiers, bare concept names or relative concept
             paths to include. An empty list includes all concepts. Only for concept input.
         events: Extraction event files to include, as ``<dataset>/<table>`` (every
@@ -114,8 +115,12 @@ class CustomConfig(BaseModel):
         default_factory=list,
         description=(
             "Dataset names to include, e.g. mimic-iv, or dataset/version pairs, e.g. mimic-iv/3.1. "
-            "Empty means all datasets."
+            "An empty list selects every source with one unambiguous release; existing exports remember versions."
         ),
+    )
+    allow_multiple_versions: bool = Field(
+        default=False,
+        description="Allow explicitly selected releases with overlapping subjects; keep their IDs separate.",
     )
     concepts: list[str] = Field(
         default_factory=list,
@@ -162,6 +167,11 @@ class CustomConfig(BaseModel):
         gt=0,
         description="Number of subjects written per shard file.",
     )
+
+    @field_validator("datasets")
+    @classmethod
+    def _dataset_selectors(cls, datasets: list[str]) -> list[str]:
+        return ["/".join(part for part in split_dataset(selector) if part) for selector in datasets]
 
     @model_validator(mode="after")
     def _reads_one_input(self) -> Self:

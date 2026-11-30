@@ -40,6 +40,7 @@ def grouped(root: Path, *groups: tuple[str, list[str]], **config: Any) -> dict[s
     return {
         "subject_groups": [{"name": name, "datasets": datasets} for name, datasets in groups],
         "config_roots": [str(root)],
+        "datasets": [name for _, datasets in groups for name in datasets],
         **config,
     }
 
@@ -144,12 +145,22 @@ def test_subject_groups_two_versions_selected_fails(tmp_path: Path, datasets: li
     }
     config = grouped(root, ("g", ["db", "other"]), datasets=datasets)
     if not datasets:
-        with pytest.raises(ValueError, match=r"dataset 'db' in subject group 'g' has versions \['1.0', '2.0'\]"):
+        with pytest.raises(ValueError, match="Multiple completed releases"):
             shard_extraction(tmp_path, files, **config)
         assert_nothing_written(tmp_path)
     else:
         (shard,) = read_shards(shard_extraction(tmp_path, files, **config))
         assert shard.select("dataset", "code").rows() == [("db", "A"), ("other", "B")]
+
+
+def test_subject_group_cannot_merge_versions_of_the_same_source(tmp_path: Path) -> None:
+    root = config_root(tmp_path, "db/1.0", "db/2.0")
+    with pytest.raises(ValueError, match="Multiple releases of 'db' cannot belong to a subject group"):
+        shard_extraction(
+            tmp_path,
+            {"db/1.0/t/A.parquet": event_frame([1], "A"), "db/2.0/t/A.parquet": event_frame([1], "B")},
+            **grouped(root, ("g", ["db"]), datasets=["db/1.0", "db/2.0"], allow_multiple_versions=True),
+        )
 
 
 def test_subject_groups_same_base_dataset_fails(tmp_path: Path) -> None:
@@ -216,7 +227,7 @@ def test_subject_groups_name_collides_with_ungrouped_dataset_fails(tmp_path: Pat
                 "db_b/1.0/t/B.parquet": event_frame([1], "B"),
                 "db_c/1.0/t/C.parquet": event_frame([1], "C"),
             },
-            **grouped(root, ("db_c", ["db_a", "db_b"])),
+            **grouped(root, ("db_c", ["db_a", "db_b"]), datasets=["db_a", "db_b", "db_c"]),
         )
     assert_nothing_written(tmp_path)
 
@@ -231,7 +242,7 @@ def test_subject_groups_leave_other_datasets_alone(tmp_path: Path) -> None:
             "db_b/1.0/t/B.parquet": event_frame([1], "B"),
             "db_c/1.0/t/C.parquet": event_frame([1], "C"),
         },
-        **grouped(root, ("g", ["db_a", "db_b"]), subjects_per_shard=1),
+        **grouped(root, ("g", ["db_a", "db_b"]), datasets=["db_a", "db_b", "db_c"], subjects_per_shard=1),
     )
 
     shard_0, shard_1 = read_shards(sharding_path)
@@ -251,7 +262,7 @@ def test_subject_groups_leave_other_datasets_alone(tmp_path: Path) -> None:
 def test_subject_groups_resolve_bundled_mimic_chain(tmp_path: Path, datasets: list[str], error: str | None) -> None:
     """The bundled configurations resolve the chains: a release and its demo share a base, hosp and ED do not."""
     files = {f"{dataset}/2.2/t/EV.parquet": event_frame([1], dataset) for dataset in datasets}
-    config = {"subject_groups": [{"name": "mimic", "datasets": datasets}]}
+    config = {"datasets": datasets, "subject_groups": [{"name": "mimic", "datasets": datasets}]}
     if error is None:
         (shard,) = read_shards(shard_extraction(tmp_path, files, **config))
         assert shard["subject_namespace"].unique().to_list() == ["mimic"]
@@ -283,6 +294,7 @@ def test_subject_groups_ambiguous_roots_fail(tmp_path: Path) -> None:
         shard_extraction(
             tmp_path,
             {"x/1.0/t/A.parquet": event_frame([1], "A"), "z/1.0/t/B.parquet": event_frame([1], "B")},
+            datasets=["x", "z"],
             subject_groups=[{"name": "g", "datasets": ["x", "z"]}],
             config_roots=[str(first), str(second)],
         )
@@ -297,6 +309,7 @@ def test_subject_groups_use_roots_loaded_by_load_configs(tmp_path: Path, monkeyp
     sharding_path = shard_extraction(
         tmp_path,
         {"db_a/1.0/t/A.parquet": event_frame([1], "A"), "db_b/1.0/t/B.parquet": event_frame([1], "B")},
+        datasets=["db_a", "db_b"],
         subject_groups=[{"name": "g", "datasets": ["db_a", "db_b"]}],
     )
 
@@ -314,7 +327,12 @@ def test_subject_groups_resolve_custom_version_extending_itself(
     files = {"db_a/1.0/t/A.parquet": event_frame([1], "A"), "db-demo/1.0/t/D.parquet": event_frame([1], "D")}
 
     with pytest.raises(ValueError, match="share the configuration base 'db_a' through extends.yml"):
-        shard_extraction(tmp_path, files, subject_groups=[{"name": "g", "datasets": ["db_a", "db-demo"]}])
+        shard_extraction(
+            tmp_path,
+            files,
+            datasets=["db_a", "db-demo"],
+            subject_groups=[{"name": "g", "datasets": ["db_a", "db-demo"]}],
+        )
     assert_nothing_written(tmp_path)
 
 
@@ -358,7 +376,7 @@ def test_single_member_group(tmp_path: Path) -> None:
     sharding_path = shard_extraction(
         tmp_path,
         {"db_a/1.0/t/A.parquet": event_frame([1], "A"), "db_b/1.0/t/B.parquet": event_frame([1], "B")},
-        **grouped(root, ("solo", ["db_a"])),
+        **grouped(root, ("solo", ["db_a"]), datasets=["db_a", "db_b"]),
     )
 
     (shard,) = read_shards(sharding_path)

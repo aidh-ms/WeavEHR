@@ -7,9 +7,19 @@ settings.
 
 from abc import ABCMeta
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from weavehr.config.base import BaseConfig
+from weavehr.config.base import BaseConfig, DatasetName, path_component
+
+
+class DatasetRelease(BaseModel):
+    """A configured source dataset and release."""
+
+    name: DatasetName
+    version: str
+    overwrite: bool | None = Field(default=None, description="Override the step's overwrite setting for this release.")
+
+    _validate_component = field_validator("name", "version")(path_component)
 
 
 class DatasetConfig(BaseModel):

@@ -13,7 +13,7 @@ from weavehr import ConceptStep, ExtractionStep, WeavEHRProject
 from weavehr.callbacks import UnknownColumnError
 from weavehr.steps.concept.config.concept import ConceptConfig
 from weavehr.steps.concept.config.derived import DerivedDatasetConceptConfig
-from weavehr.steps.concept.config.simple import MappingConfig
+from weavehr.steps.concept.config.simple import MappingConfig, MappingPatternConfig
 from weavehr.steps.sharding.step import ShardingStep
 from tests.steps.conftest import load_concept_config, load_extracation_config
 
@@ -37,7 +37,35 @@ def project(tmp_path: Path, extraction_config: Path, concept_config: Path) -> We
 
 
 def concept_path(project: WeavEHRProject, name: str) -> Path:
-    return project.datasets_path / "concept" / "data" / name / "1.0.0" / "testdb" / "1.0.parquet"
+    return project.datasets_path / "testdb" / "1.0" / "concept" / "data" / name / "1.0.0.parquet"
+
+
+def test_event_paths_before_concept_run(tmp_path: Path, concept_config: Path) -> None:
+    project = WeavEHRProject(tmp_path / "project")
+    events = project.add_dataset("extraction", "testdb", "1.0").data_path / "vitals"
+    events.mkdir()
+    (events / "OBSERVATION.parquet").touch()
+
+    step = ConceptStep.load(project, concept_config)
+    assert step.event_paths("vitals", None) == [events / "OBSERVATION.parquet"]
+    assert step.event_paths("vitals", "MISSING") == [events / "MISSING.parquet"]
+
+
+def test_read_events_uses_explicit_release_before_run(tmp_path: Path, concept_config: Path) -> None:
+    project = WeavEHRProject(tmp_path / "project")
+    config = yaml.safe_load(concept_config.read_text())
+    config["config"]["mapping_configs"].append({"name": "testdb", "version": "2.0"})
+    concept_config.write_text(yaml.safe_dump(config))
+    for version, subject in [("1.0", 1), ("2.0", 2)]:
+        table = project.add_dataset("extraction", "testdb", version).data_path / "vitals"
+        table.mkdir()
+        pl.DataFrame({"subject_id": [subject], "code": ["HR"]}).write_parquet(table / "CHART.parquet")
+        project.completion_marker("extraction", "testdb", version).touch()
+
+    step = ConceptStep.load(project, concept_config)
+    selected = step.read_events(MappingPatternConfig(table="vitals", event="CHART", code="HR"), "TestDB", "2.0")
+    assert selected is not None
+    assert selected.select("dataset", "version", "subject_id").collect().rows() == [("testdb", "2.0", 2)]
 
 
 def test_unmapped_concepts_are_summarised_once_per_dataset(
@@ -219,7 +247,7 @@ def test_respiratory_sofa_consumes_mapped_start_and_end_markers(
     else:
         table, code = "respiratorycharting", "respFlowCareData//RT Vent On/Off"
         events = {"RESPIRATORY_CHART": [(start, "Start"), (end, "Off")]}
-    source = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / table
+    source = project.datasets_path / "testdb" / "1.0" / "extraction" / "data" / table
     source.mkdir()
     for event, rows in events.items():
         pl.DataFrame(
@@ -352,7 +380,7 @@ class TestDerivedConcepts:
         assert df["numeric_value"].to_list() == pytest.approx([20.0, 26.666666], abs=1e-4)
 
     def test_codes_metadata_contains_all_concepts(self, project: WeavEHRProject) -> None:
-        codes = pl.read_parquet(project.datasets_path / "concept" / "metadata" / "codes.parquet")
+        codes = pl.read_parquet(project.datasets_path / "testdb" / "1.0" / "concept" / "metadata" / "codes.parquet")
         code_list = codes["code"].to_list()
         for expected in ["heart_rate//bpm", "patient_weight//kg", "patient_height//m", "bmi//kg/m2"]:
             assert expected in code_list
@@ -449,7 +477,7 @@ mappings:
         load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
         load_concept_config(tmp_path / "config" / "concepts", [mapping_dir])
         ExtractionStep.load(project, extraction_config).run()
-        source_path = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
+        source_path = project.datasets_path / "testdb" / "1.0" / "extraction" / "data" / "vitals" / "CHART.parquet"
         source = (
             pl.read_parquet(source_path)
             .sort("subject_id", "time")
@@ -491,7 +519,7 @@ mappings:
 
         ExtractionStep.load(project, extraction_config).run()
 
-        event_path = project.datasets_path / "extraction" / "data" / "testdb" / "1.0" / "vitals" / "CHART.parquet"
+        event_path = project.datasets_path / "testdb" / "1.0" / "extraction" / "data" / "vitals" / "CHART.parquet"
         df = pl.read_parquet(event_path).with_columns(
             pl.concat_str(
                 pl.lit("PREFIX"),
@@ -552,8 +580,7 @@ mappings:
             82.0,
         ]
 
-        routed_cache = project.workspace_path / "_concept_routed_sources"
-        assert not routed_cache.exists()
+        assert not list(project.workspace_path.rglob("_concept_routed_sources-*"))
 
     def test_concept_without_dataset_mapping_is_skipped(
         self, tmp_path: Path, extraction_config: Path, concept_config: Path
@@ -562,6 +589,7 @@ mappings:
         (tmp_path / "config" / "concepts" / "orphan.yml").write_text("name: orphan\nversion: 1.0.0\nunit: x\n")
 
         project = WeavEHRProject(tmp_path / "project")
+        load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
         load_concept_config(
             tmp_path / "config" / "concepts" / "orphan.yml",
             [],
@@ -569,7 +597,7 @@ mappings:
         ExtractionStep.load(project, extraction_config).run()
         ConceptStep.load(project, concept_config).run()  # must not raise
 
-        assert not (project.datasets_path / "concept" / "data" / "orphan").exists()
+        assert not (project.datasets_path / "testdb" / "1.0" / "concept" / "data" / "orphan").exists()
 
     def test_full_join_keeps_keys_of_right_only_rows(
         self, tmp_path: Path, extraction_config: Path, concept_config: Path
@@ -729,12 +757,15 @@ config:
 
     @staticmethod
     def output(project: WeavEHRProject, name: str, version: str) -> Path:
-        return project.datasets_path / "concept" / "data" / name / "1.0.0" / "testdb" / f"{version}.parquet"
+        return project.datasets_path / "testdb" / version / "concept" / "data" / name / "1.0.0.parquet"
 
-    def test_each_version_gets_its_own_output(self, project: WeavEHRProject) -> None:
-        for name in ["heart_rate", "patient_weight", "patient_height", "bmi"]:
-            assert self.output(project, name, "1.0").exists()
-            assert self.output(project, name, "2.0").exists()
+    def test_each_version_gets_its_own_outputs_and_mappings(self, project: WeavEHRProject) -> None:
+        for version in ("1.0", "2.0"):
+            for name in ["heart_rate", "patient_weight", "patient_height", "bmi"]:
+                assert self.output(project, name, version).exists()
+            output = project.completed_dataset("concept", "testdb", version)
+            snapshot = yaml.safe_load((output.path / "configs" / "concept" / "heart_rate" / "1.0.0.yml").read_text())
+            assert [(m["dataset"], m["version"]) for m in snapshot["dataset_concepts"]] == [("testdb", version)]
 
     def test_versions_do_not_overwrite_each_other(self, project: WeavEHRProject) -> None:
         v1 = pl.read_parquet(self.output(project, "heart_rate", "1.0")).sort("time")
@@ -743,19 +774,17 @@ config:
         assert v2["numeric_value"].to_list() == [90.0, 82.0]
 
     def test_no_temporary_files_are_left_behind(self, project: WeavEHRProject) -> None:
-        data_path = project.datasets_path / "concept" / "data"
-        assert not [path for path in data_path.rglob("*.tmp")]
-        assert sorted(p.name for p in (data_path / "heart_rate" / "1.0.0" / "testdb").iterdir()) == [
-            "1.0.parquet",
-            "2.0.parquet",
-        ]
+        for version in ("1.0", "2.0"):
+            data_path = project.datasets_path / "testdb" / version / "concept" / "data"
+            assert not list(data_path.rglob("*.tmp"))
+            assert [p.name for p in (data_path / "heart_rate").iterdir()] == ["1.0.0.parquet"]
 
     @pytest.mark.parametrize(
-        ("datasets", "expected"),
-        [([], [80.0, 82.0, 82.0, 90.0]), (["testdb"], [80.0, 82.0, 82.0, 90.0]), (["testdb/2.0"], [82.0, 90.0])],
+        ("datasets", "error"),
+        [([], "Multiple completed releases"), (["testdb"], "Select one version"), (["testdb/2.0"], None)],
     )
     def test_sharding_discovers_versioned_outputs(
-        self, tmp_path: Path, project: WeavEHRProject, datasets: list[str], expected: list[float]
+        self, tmp_path: Path, project: WeavEHRProject, datasets: list[str], error: str | None
     ) -> None:
         config_file = tmp_path / "sharding.yml"
         config_file.write_text(
@@ -763,11 +792,16 @@ config:
             f"  concepts:\n    - heart_rate\n  datasets: {datasets}\n"
         )
 
-        ShardingStep.load(project, config_file).run()
+        step = ShardingStep.load(project, config_file)
+        if error:
+            with pytest.raises(ValueError, match=error):
+                step.run()
+            return
+        step.run()
 
-        shard = pl.read_parquet(project.datasets_path / "sharding" / "data" / "shard_00000.parquet")
+        shard = pl.read_parquet(project.exports_path / "sharding" / "data" / "shard_00000.parquet")
         assert shard["code"].unique().to_list() == ["heart_rate//bpm"]
-        assert sorted(shard["numeric_value"].to_list()) == expected
+        assert sorted(shard["numeric_value"].to_list()) == [82.0, 90.0]
 
 
 @pytest.mark.parametrize("apply_limits", [True, False])
