@@ -1,0 +1,63 @@
+type: simple
+mappings:
+- pattern:
+    table: medication
+    event: MEDICATION
+    code: .+
+  callbacks:
+  - code.str.extract(r"^(?:MEDICATION//)?[0-9]+//(?:Food|Fluid|Drug)//(.+?)//[^/]+$", 1, output=product)
+  columns:
+    text_value: |-
+      lookup(product, [
+        ["Elomel OP", "fluid (crystalloid)"],
+        ["Elomel isoton", "fluid (crystalloid)"],
+        ["Erythrozytenkonzentrat", "blood product (packed red blood cells)"],
+        ["Gelofusin", "fluid (colloid)"],
+        ["Glukose 10%", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 2,5%", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 20%", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 33%", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 33% Perf", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 5%", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 5% Kurzinfusion", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 5% Medikament", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 5% Perf", "fluid (crystalloid - glucose in water)"],
+        ["Glukose 50%", "fluid (crystalloid - glucose in water)"],
+        ["NaCl 0,9% Infusion", "fluid (crystalloid - normal saline)"],
+        ["NaCl 0,9% Infusion intraarteriell", "fluid (crystalloid - normal saline)"],
+        ["NaCl 0,9% Kurzinfusion", "fluid (crystalloid - normal saline)"],
+        ["NaCl 0,9% Medikament", "fluid (crystalloid - normal saline)"],
+        ["NaCl 0,9% Perfusor", "fluid (crystalloid - normal saline)"],
+        ["Natriumchlorid3%", "fluid (crystalloid - hypertonic saline)"],
+        ["Natriumchlorid5%", "fluid (crystalloid - hypertonic saline)"],
+        ["Octaplas", "blood product (plasma)"],
+        ["Ringer Laktat", "fluid (crystalloid - Lactated Ringer's)"],
+        ["Ringer Lösung", "fluid (crystalloid)"],
+        ["Thrombozytenkonzentrat Einzelspender", "blood product (platelets)"],
+        ["Thrombozytenkonzentrat gepoolt", "blood product (platelets)"],
+        ["Volulyte 6%", "fluid (colloid - hydroxyethyl starch)"],
+      ])
+    extension:
+      source_event: col(event)
+      solution: |-
+        lookup(product, [
+          ["Glukose 10%", "glucose 10%"],
+          ["Glukose 20%", "glucose 20%"],
+          ["Glukose 5%", "glucose 5%"],
+          ["Glukose 5% Kurzinfusion", "glucose 5%"],
+          ["Glukose 5% Medikament", "glucose 5%"],
+          ["Glukose 5% Perf", "glucose 5%"],
+          ["Glukose 50%", "glucose 50%"],
+          ["NaCl 0,9% Infusion", "normal saline 0.9%"],
+          ["NaCl 0,9% Infusion intraarteriell", "normal saline 0.9%"],
+          ["NaCl 0,9% Kurzinfusion", "normal saline 0.9%"],
+          ["NaCl 0,9% Medikament", "normal saline 0.9%"],
+          ["NaCl 0,9% Perfusor", "normal saline 0.9%"],
+          ["Natriumchlorid3%", "hypertonic saline"],
+          ["Natriumchlorid5%", "hypertonic saline"],
+          ["Ringer Laktat", "Lactated Ringer's"],
+          ["Thrombozytenkonzentrat Einzelspender", "platelets"],
+          ["Thrombozytenkonzentrat gepoolt", "platelets"],
+        ])
+  filters:
+  - drop_na(text_value)

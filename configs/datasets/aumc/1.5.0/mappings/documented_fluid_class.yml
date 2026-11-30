@@ -1,0 +1,44 @@
+type: simple
+mappings:
+- pattern:
+    table: drug_exposure
+    event: DRUG_START
+    code: .+
+  callbacks:
+  - code.str.extract(r"^(?:[A-Z_]+//)?([0-9]+)(?:$|//)", 1, output=product)
+  columns:
+    text_value: |-
+      lookup(product, [
+        ["19076324", "fluid (crystalloid - glucose in water)"],
+        ["19079524", "fluid (crystalloid - normal saline)"],
+        ["21088435", "fluid (crystalloid - glucose in water)"],
+        ["35129866", "fluid (crystalloid - glucose in water)"],
+        ["36249595", "fluid (crystalloid - glucose in water)"],
+        ["36249708", "fluid (crystalloid - glucose in saline)"],
+        ["36854116", "blood product (packed red blood cells)"],
+        ["36861661", "blood product (plasma)"],
+        ["36879118", "blood product (platelets)"],
+        ["36896019", "fluid (crystalloid - glucose in water)"],
+        ["40221384", "fluid (crystalloid - normal saline)"],
+        ["40221387", "fluid (crystalloid - normal saline)"],
+        ["40709262", "fluid (crystalloid - Lactated Ringer's)"],
+        ["42482688", "fluid (colloid - albumin)"],
+        ["42901703", "fluid (crystalloid - normal saline)"],
+        ["42937947", "fluid (crystalloid - glucose in water)"],
+        ["589977", "fluid (crystalloid - glucose in water)"],
+        ["968167", "fluid (crystalloid - normal saline)"],
+      ])
+    extension:
+      source_event: col(event)
+      solution: |-
+        lookup(product, [
+          ["19076324", "glucose 5%"],
+          ["35129866", "glucose 30%"],
+          ["36249708", "glucose 2.5% in half normal saline 0.45%"],
+          ["40221387", "normal saline 0.9%"],
+          ["40709262", "Lactated Ringer's"],
+          ["42937947", "glucose 10%"],
+          ["589977", "glucose 20%"],
+        ])
+  filters:
+  - drop_na(text_value)

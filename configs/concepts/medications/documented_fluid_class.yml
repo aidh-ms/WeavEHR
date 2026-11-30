@@ -1,0 +1,7 @@
+name: documented_fluid_class
+version: 1.0.0
+extension_columns:
+  dataset: col("dataset")
+  table: col("table")
+  source_event: col(event)
+  solution: cast(None, "string")

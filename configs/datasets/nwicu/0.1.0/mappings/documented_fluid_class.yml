@@ -1,0 +1,22 @@
+type: simple
+mappings:
+- pattern:
+    table: prescriptions
+    event: MEDICATION_ORDER
+    code: .+
+  callbacks:
+  - code.str.strip_prefix("MEDICATION_ORDER//", output=product)
+  columns:
+    text_value: |-
+      lookup(product, [
+        ["DEXTROSE 40 % ORAL GEL", "fluid (crystalloid - glucose in water)"],
+        ["LACTATED RINGERS IV SOLP", "fluid (crystalloid - Lactated Ringer's)"],
+        ["SODIUM CHLORIDE 0.9 % IV SOLP", "fluid (crystalloid - normal saline)"],
+      ])
+    extension:
+      source_event: col(event)
+      solution: |-
+        lookup(product, [
+        ])
+  filters:
+  - drop_na(text_value)

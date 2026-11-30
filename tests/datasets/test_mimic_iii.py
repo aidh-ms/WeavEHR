@@ -386,8 +386,7 @@ DEFERRED_INFUSIONS = {
     "sepsis3",
 }
 
-# Mapped for MIMIC-IV first; MIMIC-III still needs CareVue's own rhythm and ectopy items and
-# labels, and the grouping of its ethnicity values.
+# MIMIC-III still needs CareVue ectopy items and labels, and the grouping of its ethnicity values.
 NOT_YET_MAPPED = {"ectopy_type", "ectopy_frequency", "patient_race"}
 
 

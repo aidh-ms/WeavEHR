@@ -1,0 +1,42 @@
+type: simple
+mappings:
+- pattern:
+    table: pharma
+    event: PHARMA
+    code: .+
+  callbacks:
+  - code.str.extract(r"^(?:PHARMA//)?[0-9]+//(.+?)(?:$|//[^/]+$)", 1, output=product)
+  columns:
+    text_value: |-
+      lookup(product, [
+        ["Glucose 10%", "fluid (crystalloid - glucose in water)"],
+        ["Glucose 20%", "fluid (crystalloid - glucose in water)"],
+        ["Glucose 20% /100ml", "fluid (crystalloid - glucose in water)"],
+        ["Glucose 20% /500ml", "fluid (crystalloid - glucose in water)"],
+        ["Glucose 20%/100ml Pflege", "fluid (crystalloid - glucose in water)"],
+        ["Glucose 30%", "fluid (crystalloid - glucose in water)"],
+        ["Glucose 40%", "fluid (crystalloid - glucose in water)"],
+        ["Glucose 50%", "fluid (crystalloid - glucose in water)"],
+        ["Intravenous blood transfusion of packed cells", "blood product (packed red blood cells)"],
+        ["NaCl 2.5%", "fluid (crystalloid - hypertonic saline)"],
+        ["Platelet transfusion", "blood product (platelets)"],
+        ["Transfusion of plasma (FFP)", "blood product (plasma)"],
+      ])
+    extension:
+      source_event: col(event)
+      solution: |-
+        lookup(product, [
+          ["Glucose 10%", "glucose 10%"],
+          ["Glucose 20%", "glucose 20%"],
+          ["Glucose 20% /100ml", "glucose 20%"],
+          ["Glucose 20% /500ml", "glucose 20%"],
+          ["Glucose 20%/100ml Pflege", "glucose 20%"],
+          ["Glucose 30%", "glucose 30%"],
+          ["Glucose 50%", "glucose 50%"],
+          ["NaCl 2.5%", "hypertonic saline"],
+          ["Platelet transfusion", "platelets"],
+          ["Transfusion of plasma (FFP)", "fresh frozen plasma"],
+        ])
+  filters:
+  - drop_na(text_value)
+  - given == True

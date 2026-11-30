@@ -38,7 +38,10 @@ class Lookup(OutputCallbackProtocol):
     def __init__(self, column: AstValue, pairs: list[list[str]], output: str | None = None) -> None:
         self.column = column
         self.values: dict[str, str] = {}
-        for key, value in pairs:
+        for pair in pairs:
+            if not isinstance(pair, list) or len(pair) != 2 or any(type(item) is not str for item in pair):
+                raise ValueError("lookup expects pairs of quoted source and target strings")
+            key, value = pair
             if key in self.values:
                 raise ValueError(f"Duplicate lookup key {key!r}")
             self.values[key] = value

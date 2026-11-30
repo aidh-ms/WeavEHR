@@ -448,3 +448,5 @@ def test_lookup_uses_exact_values_and_preserves_unknowns_as_null() -> None:
     assert result.collect()["result"].to_list() == ["combined", "single", None, None]
     with pytest.raises(ValueError, match="Duplicate lookup key"):
         parse_expr(lf, 'lookup(label, [["A", "first"], ["A", "second"]])')
+    with pytest.raises(ValueError, match="quoted source and target strings"):
+        parse_expr(lf, 'lookup(label, [[label, "single"]])')

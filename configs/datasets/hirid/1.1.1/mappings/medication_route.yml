@@ -1,0 +1,32 @@
+type: simple
+mappings:
+- pattern:
+    table: pharma
+    event: PHARMA
+    code: .+
+  columns:
+    text_value: |-
+      lookup(source_route, [
+        ["cv-inf", "intravenous (central)"],
+        ["cv-inj", "intravenous (central)"],
+        ["enteral", "enteral"],
+        ["ep-inj", "peridural"],
+        ["inhal", "inhalational"],
+        ["iv-inf", "intravenous"],
+        ["iv-inj", "intravenous"],
+        ["ms", "nasogastric"],
+        ["p os", "oral"],
+        ["p rect", "rectal"],
+        ["p rectal", "rectal"],
+        ["p.ms", "nasogastric"],
+        ["p.o", "oral"],
+        ["paravert.", "paravertebral"],
+        ["sc-inj", "subcutaneous"],
+        ["subling", "sublingual"],
+        ["transcutan", "transdermal"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)
+  - given == True

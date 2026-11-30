@@ -1,25 +1,11 @@
+# The crosswalk assigns both 48065-7 (FEU) and 48066-5 (DDU) to 100075.
+# An explicit calibration in the source unit resolves the ambiguity.
 type: simple
 mappings:
 - pattern:
     table: labevents
     event: LAB
-    code: ^100075//.*//(?i:(?:ng/L|pg/mL))$
-  columns:
-    numeric_value: col(numeric_value) * 0.0005
-  filters:
-  - drop_na(numeric_value)
-- pattern:
-    table: labevents
-    event: LAB
-    code: ^100075//.*//(?i:(?:ng/L|pg/mL))$
-  columns:
-    numeric_value: col(numeric_value) * 0.001
-  filters:
-  - drop_na(numeric_value)
-- pattern:
-    table: labevents
-    event: LAB
-    code: ^100075//.*//(?i:(?:ng/mL|ug/L))$
+    code: ^100075//.*//(?i:ng/mL\s*(?:DDU|\(DDU\))|ng\s+DDU/mL)$
   columns:
     numeric_value: col(numeric_value)
   filters:
@@ -27,7 +13,7 @@ mappings:
 - pattern:
     table: labevents
     event: LAB
-    code: ^100075//.*//(?i:(?:ng/mL|ug/L))$
+    code: ^100075//.*//(?i:ng/mL\s*(?:FEU|\(FEU\))|ng\s+FEU/mL)$
   columns:
     numeric_value: col(numeric_value) * 0.5
   filters:
@@ -35,7 +21,7 @@ mappings:
 - pattern:
     table: labevents
     event: LAB
-    code: ^100075//.*//(?i:ug/mL)$
+    code: ^100075//.*//(?i:(?:ug|µg|μg|mcg)/mL\s*(?:DDU|\(DDU\))|(?:ug|µg|μg|mcg)\s+DDU/mL)$
   columns:
     numeric_value: col(numeric_value) * 1000
   filters:
@@ -43,7 +29,7 @@ mappings:
 - pattern:
     table: labevents
     event: LAB
-    code: ^100075//.*//(?i:ug/mL)$
+    code: ^100075//.*//(?i:(?:ug|µg|μg|mcg)/mL\s*(?:FEU|\(FEU\))|(?:ug|µg|μg|mcg)\s+FEU/mL)$
   columns:
     numeric_value: col(numeric_value) * 500.0
   filters:

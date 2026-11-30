@@ -1,0 +1,66 @@
+type: simple
+mappings:
+- pattern:
+    table: medication
+    event: MEDICATION
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:MEDICATION//)?([0-9]+)(?:$|//)", 1), [
+        ["2051", "oral"],
+        ["2052", "oral"],
+        ["2056", "nasogastric"],
+        ["2067", "enteral"],
+        ["2068", "enteral"],
+        ["2069", "enteral"],
+        ["2070", "enteral"],
+        ["2071", "enteral"],
+        ["2094", "other"],
+        ["2098", "inhalational"],
+        ["2099", "inhalational"],
+        ["2100", "other"],
+        ["2103", "other"],
+        ["2104", "other"],
+        ["2105", "oral"],
+        ["2107", "enteral"],
+        ["2108", "enteral"],
+        ["2109", "enteral"],
+        ["2110", "enteral"],
+        ["2111", "enteral"],
+        ["2112", "enteral"],
+        ["2113", "enteral"],
+        ["2114", "enteral"],
+        ["2115", "enteral"],
+        ["2116", "enteral"],
+        ["2117", "enteral"],
+        ["2118", "oral"],
+        ["2119", "oral"],
+        ["2120", "enteral"],
+        ["2126", "enteral"],
+        ["2127", "other"],
+        ["2129", "other"],
+        ["2130", "enteral"],
+        ["2136", "other"],
+        ["2143", "oral"],
+        ["2144", "oral"],
+        ["2149", "enteral"],
+        ["2150", "enteral"],
+        ["2151", "oral"],
+        ["2156", "oral"],
+        ["2157", "enteral"],
+        ["2158", "oral"],
+        ["2159", "oral"],
+        ["2160", "oral"],
+        ["2161", "enteral"],
+        ["2162", "oral"],
+        ["2163", "enteral"],
+        ["2167", "other"],
+        ["2181", "oral"],
+        ["2188", "oral"],
+        ["2190", "enteral"],
+        ["2191", "enteral"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

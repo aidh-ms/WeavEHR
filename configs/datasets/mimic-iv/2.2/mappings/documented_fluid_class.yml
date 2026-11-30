@@ -1,0 +1,55 @@
+type: simple
+mappings:
+- pattern:
+    table: inputevents
+    event: INFUSION_START
+    code: .+
+  callbacks:
+  - code.str.extract(r"^(?:[A-Z_]+//)?[0-9]+//(.+)$", 1, output=product)
+  columns:
+    text_value: |-
+      lookup(product, [
+        ["Albumin 25%", "fluid (colloid - albumin)"],
+        ["Albumin 5%", "fluid (colloid - albumin)"],
+        ["Cryoprecipitate", "blood product (cryoprecipitate)"],
+        ["D5 1/2NS", "fluid (crystalloid - glucose in saline)"],
+        ["D5 1/4NS", "fluid (crystalloid - glucose in saline)"],
+        ["D5NS", "fluid (crystalloid - glucose in saline)"],
+        ["Dextrose 10%", "fluid (crystalloid - glucose in water)"],
+        ["Dextrose 20%", "fluid (crystalloid - glucose in water)"],
+        ["Dextrose 30%", "fluid (crystalloid - glucose in water)"],
+        ["Dextrose 40%", "fluid (crystalloid - glucose in water)"],
+        ["Dextrose 5%", "fluid (crystalloid - glucose in water)"],
+        ["Dextrose 50%", "fluid (crystalloid - glucose in water)"],
+        ["Fresh Frozen Plasma", "blood product (plasma)"],
+        ["LR", "fluid (crystalloid - Lactated Ringer's)"],
+        ["NaCl 0.45%", "fluid (crystalloid - half normal saline)"],
+        ["NaCl 0.9%", "fluid (crystalloid - normal saline)"],
+        ["NaCl 3% (Hypertonic Saline)", "fluid (crystalloid - hypertonic saline)"],
+        ["OR Colloid Intake", "fluid (colloid)"],
+        ["OR Cryoprecipitate Intake", "blood product (cryoprecipitate)"],
+        ["OR Crystalloid Intake", "fluid (crystalloid)"],
+        ["OR FFP Intake", "blood product (plasma)"],
+        ["OR Packed RBC Intake", "blood product (packed red blood cells)"],
+        ["OR Platelet Intake", "blood product (platelets)"],
+        ["PACU Colloid Intake", "fluid (colloid)"],
+        ["PACU Crystalloid Intake", "fluid (crystalloid)"],
+        ["PACU Packed RBC Intake", "blood product (packed red blood cells)"],
+        ["PACU Platelet Intake", "blood product (platelets)"],
+        ["Packed Red Blood Cells", "blood product (packed red blood cells)"],
+        ["Platelets", "blood product (platelets)"],
+      ])
+    extension:
+      source_event: col(event)
+      solution: |-
+        lookup(product, [
+          ["D5NS", "glucose 5% in normal saline 0.9%"],
+          ["Dextrose 20%", "glucose 20%"],
+          ["Dextrose 5%", "glucose 5%"],
+          ["LR", "Lactated Ringer's"],
+          ["NaCl 0.45%", "half normal saline 0.45%"],
+          ["NaCl 0.9%", "normal saline 0.9%"],
+          ["NaCl 3% (Hypertonic Saline)", "hypertonic saline"],
+        ])
+  filters:
+  - drop_na(text_value)

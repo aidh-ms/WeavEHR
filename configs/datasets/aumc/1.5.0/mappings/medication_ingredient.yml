@@ -4,14 +4,22 @@ mappings:
     table: drug_exposure
     event: DRUG_START
     code: .+
+  callbacks:
+  - |-
+    lookup(code.str.extract(r"^(?:[A-Z_]+//)?([0-9]+)(?:$|//)", 1), [
+      ["1309944", "amiodarone"],
+      ["901845", "colistin"],
+      ["902722", "tobramycin"],
+    ], output=ingredient)
   columns:
-    text_value: |-
-      lookup(code.str.extract(r"^(?:[A-Z_]+//)?([0-9]+)(?:$|//)", 1), [
-        ["1309944", "amiodarone"],
-        ["901845", "colistin"],
-        ["902722", "tobramycin"],
-      ])
+    text_value: col(ingredient)
     extension:
       source_event: col(event)
+      drug_class: |-
+        lookup(ingredient, [
+          ["amiodarone", "drug (antiarrhythmics - class III)"],
+          ["colistin", "drug (antibacterials - polymyxins)"],
+          ["tobramycin", "drug (antibacterials - other aminoglycosides)"],
+        ])
   filters:
   - drop_na(text_value)

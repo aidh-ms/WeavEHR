@@ -4,25 +4,39 @@ mappings:
     table: pharma
     event: PHARMA
     code: .+
+  callbacks:
+  - |-
+    lookup(code.str.extract(r"^(?:[A-Z_]+//)?([0-9]+)(?:$|//)", 1), [
+      ["1000070", "magnesium sulfate"],
+      ["1000080", "potassium chloride"],
+      ["1000300", "cefepime"],
+      ["1000395", "potassium phosphate"],
+      ["1000568", "potassium chloride"],
+      ["1000621", "fentanyl"],
+      ["1000659", "morphine"],
+      ["1000684", "morphine"],
+      ["1000716", "morphine"],
+      ["1000741", "fentanyl"],
+      ["1000771", "sufentanil"],
+      ["1000857", "ketamine"],
+      ["1001142", "nitroprusside"],
+    ], output=ingredient)
   columns:
-    text_value: |-
-      lookup(code.str.extract(r"^(?:[A-Z_]+//)?([0-9]+)(?:$|//)", 1), [
-        ["1000070", "magnesium sulfate"],
-        ["1000080", "potassium chloride"],
-        ["1000300", "cefepime"],
-        ["1000395", "potassium phosphate"],
-        ["1000568", "potassium chloride"],
-        ["1000621", "fentanyl"],
-        ["1000659", "morphine"],
-        ["1000684", "morphine"],
-        ["1000716", "morphine"],
-        ["1000741", "fentanyl"],
-        ["1000771", "sufentanil"],
-        ["1000857", "ketamine"],
-        ["1001142", "nitroprusside"],
-      ])
+    text_value: col(ingredient)
     extension:
       source_event: col(event)
+      drug_class: |-
+        lookup(ingredient, [
+          ["cefepime", "drug (antibacterials - cephalosporins 4th gen)"],
+          ["fentanyl", "drug (analgesics - opioids)"],
+          ["ketamine", "drug (anesthetics)"],
+          ["magnesium sulfate", "drug (electrolytes)"],
+          ["morphine", "drug (analgesics - opioids)"],
+          ["nitroprusside", "drug (antihypertensives)"],
+          ["potassium chloride", "drug (mineral supplements)"],
+          ["potassium phosphate", "drug (mineral supplements)"],
+          ["sufentanil", "drug (anesthetics - opioids)"],
+        ])
   filters:
   - drop_na(text_value)
   - given == True

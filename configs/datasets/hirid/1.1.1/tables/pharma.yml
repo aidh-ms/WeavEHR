@@ -19,6 +19,10 @@ columns:
     type: int64
   - name: typeid
     type: int64
+  - name: subtypeid
+    type: int64
+  - name: route
+    type: str
   - name: recordstatus
     type: int64
   # db fields - times
@@ -66,6 +70,8 @@ event_defaults:
     # HiRID has one ICU stay per patient.
     stay_id: col(patientid)
     doseunit: col(doseunit)
+    source_route: col(route)
+    source_subtype_id: col(subtypeid)
     # `recordstatus` is a bit field: 2 invalidated, 4 infusion start, 8 record, 32 not
     # administered, 256 infusion stop, 512 report. A record without a status has no flags.
     given: (recordstatus & 34) == 0
