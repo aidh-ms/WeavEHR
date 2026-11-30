@@ -60,11 +60,14 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
         self,
         concept: ConceptConfig,
         lf: pl.LazyFrame,
+        *,
+        propagate_out_of_range: bool = False,
     ) -> pl.LazyFrame:
         """Apply global limits according to the concept step configuration."""
         return concept.limits.apply(
             lf,
             enabled=self._config.config.apply_limits,
+            propagate_out_of_range=propagate_out_of_range,
         )
 
     def extract(self) -> None:

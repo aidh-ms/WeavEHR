@@ -57,6 +57,15 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
 
     strict_dependencies: bool = True
 
+    propagate_out_of_range: ClassVar[bool] = False
+    """Whether to preserve upstream limit violations returned by transform.
+
+    Enable only when the output retains the validity semantics of
+    the corresponding input value, as in direct unit conversions.
+    Transformers that recover values from alternative inputs should
+    leave this disabled.
+    """
+
     extension_columns: ClassVar[dict[str, str]] = {}
     """Extension columns every concept of this transformer has, as expressions on the transformed frame.
 
@@ -161,7 +170,11 @@ class BaseConceptTransformer(ConceptTransformerProtocol, metaclass=ABCMeta):
             numeric_value=pl.coalesce(pl.col("^numeric_value$"), pl.lit(None, dtype=pl.Float32)),
         )
         # Apply the same global limit policy as simple and derived concepts.
-        lf = self._step.apply_concept_limits(self._concept, lf)
+        lf = self._step.apply_concept_limits(
+            self._concept,
+            lf,
+            propagate_out_of_range=self.propagate_out_of_range,
+        )
 
         extension_columns = {**self.extension_columns, **self._concept.extension_columns}
         if "out_of_range" in extension_columns:

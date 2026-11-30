@@ -132,6 +132,8 @@ class InfusionRateTransformer(BaseConceptTransformer):
     # A dataset may have no weights, or no events of a drug; neither is an error.
     strict_dependencies = False
 
+    propagate_out_of_range = True
+
     extension_columns: ClassVar[dict[str, str]] = {name: f"col({name})" for name in _OUTPUT}
 
     def __init__(

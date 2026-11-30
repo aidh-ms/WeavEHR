@@ -71,9 +71,19 @@ Concept outputs carry a nullable Boolean column, `out_of_range`:
 This distinguishes originally missing numeric values from values invalidated
 by concept limits without changing the numeric column's data type.
 
-Transformers performing direct conversions may explicitly preserve upstream
-limit violations. The `out_of_range` column is reserved for limit validation
-and cannot be configured as a custom extension column.
+Upstream limit violations are not propagated by default. Each transformer
+output is validated independently against its own concept limits.
+
+Transformers performing direct conversions can opt in by setting
+`propagate_out_of_range = True` on the transformer class and returning the
+corresponding `out_of_range` column from `transform`.
+
+Transformers that recover valid values from alternative inputs should leave
+propagation disabled so that an invalid primary measurement does not
+invalidate a valid fallback value.
+
+The `out_of_range` column is reserved for limit validation and cannot be
+configured as a custom extension column.
 
 Limits are defined globally rather than in dataset-specific mappings.
 Dataset-specific event selection, unit conversion, structural validity

@@ -106,7 +106,7 @@ def test_preserve_upstream_limit_violation():
         schema_overrides={"numeric_value": pl.Float32},
     )
 
-    result = ConceptLimits(min=0, max=10).apply(original.lazy()).collect()
+    result = ConceptLimits(min=0, max=10).apply(original.lazy(), propagate_out_of_range=True).collect()
 
     assert result.height == 4
     assert result["numeric_value"].to_list() == [None, None, 5.0, None]
@@ -165,7 +165,7 @@ def test_upstream_violation_without_local_bounds():
         }
     )
 
-    result = ConceptLimits().apply(original).collect()
+    result = ConceptLimits().apply(original, propagate_out_of_range=True).collect()
 
     assert result["numeric_value"].to_list() == [None, None, 5.0]
     assert result["out_of_range"].to_list() == [True, None, None]
@@ -179,7 +179,7 @@ def test_disabled_limits_do_not_apply_upstream_flags():
         }
     )
 
-    result = ConceptLimits(min=0).apply(original, enabled=False).collect()
+    result = ConceptLimits(min=0).apply(original, enabled=False, propagate_out_of_range=True).collect()
 
     assert result["numeric_value"].to_list() == [None, 5.0]
     assert result["out_of_range"].to_list() == [None, None]

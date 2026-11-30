@@ -818,3 +818,79 @@ def test_configurable_global_limits(
         assert bmi["numeric_value"].to_list() == pytest.approx([20.0, 26.666666], abs=1e-4)
         assert heart_rate["out_of_range"].to_list() == [None, None]
         assert bmi["out_of_range"].to_list() == [None, None]
+
+
+@pytest.mark.parametrize(
+    "extension_source",
+    ["concept", "dataset", "mapping"],
+)
+def test_simple_rejects_reserved_limit_column(
+    extension_source: str,
+) -> None:
+    extension = {"out_of_range": "const(1)"}
+
+    concept = ConceptConfig(
+        name="heart_rate",
+        version="1.0.0",
+        extension_columns=extension if extension_source == "concept" else {},
+    )
+
+    mapping = MappingConfig.model_validate(
+        {
+            "pattern": {"table": "t", "code": "x"},
+            "columns": {
+                "extension": extension if extension_source == "mapping" else {},
+            },
+        }
+    )
+
+    events = pl.LazyFrame(
+        {
+            "subject_id": [1],
+            "time": [datetime(2024, 1, 1)],
+            "code": ["x"],
+        }
+    )
+
+    with pytest.raises(ValueError, match="out_of_range is reserved"):
+        ConceptStep.build_mapping_frame(
+            events,
+            concept,
+            mapping,
+            dataset="testdb",
+            version="1.0",
+            table="t",
+            event_name="E",
+            dataset_extension_columns=extension if extension_source == "dataset" else {},
+        ).collect()
+
+
+@pytest.mark.parametrize("extension_source", ["concept", "mapping"])
+def test_derived_rejects_reserved_limit_column(
+    tmp_path: Path,
+    extraction_config: Path,
+    concept_config: Path,
+    extension_source: str,
+) -> None:
+    config = tmp_path / "config"
+    dataset = config / "testdb" / "1.0"
+
+    if extension_source == "concept":
+        path = config / "concepts" / "bmi.yml"
+        definition = yaml.safe_load(path.read_text())
+        definition.setdefault("extension_columns", {})["out_of_range"] = "const(1)"
+    else:
+        path = dataset / "mappings" / "bmi.yml"
+        definition = yaml.safe_load(path.read_text())
+        definition["event"].setdefault("extension", {})["out_of_range"] = "const(1)"
+
+    path.write_text(yaml.safe_dump(definition))
+
+    load_extracation_config(dataset / "tables")
+    load_concept_config(config / "concepts", [dataset / "mappings"])
+
+    project = WeavEHRProject(tmp_path / "project")
+    ExtractionStep.load(project, extraction_config).run()
+
+    with pytest.raises(ValueError, match="out_of_range is reserved"):
+        ConceptStep.load(project, concept_config).run()

@@ -90,6 +90,7 @@ class ConceptLimits(BaseModel):
         lf: pl.LazyFrame,
         *,
         enabled: bool = True,
+        propagate_out_of_range: bool = False,
     ) -> pl.LazyFrame:
         """Apply concept limits without removing events.
 
@@ -97,14 +98,20 @@ class ConceptLimits(BaseModel):
         ``out_of_range``. Originally missing values are not marked as
         out of range.
 
-        Explicitly propagated upstream violations are preserved.
+        Upstream violations are preserved only when
+        propagate_out_of_range is enabled.
+        Otherwise, the output value is validated independently.
         When disabled, no limit validation is performed.
         """
         if not enabled:
             return lf.with_columns(pl.lit(None, dtype=pl.Boolean).alias("out_of_range"))
 
         value = pl.col("numeric_value")
-        upstream = pl.col("out_of_range").fill_null(False) if "out_of_range" in lf.collect_schema() else pl.lit(False)
+        upstream = (
+            pl.col("out_of_range").fill_null(False)
+            if propagate_out_of_range and "out_of_range" in lf.collect_schema()
+            else pl.lit(False)
+        )
 
         if self.min is None and self.max is None:
             return lf.with_columns(

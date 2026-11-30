@@ -279,3 +279,145 @@ def test_dependencies_are_resolved_in_a_stable_order(tmp_path: Path, concept: Co
     backwards()
 
     assert list(forwards.dependencies) == list(backwards.dependencies) == ["creatinine", "urine_output"]
+
+
+class FallbackTransformer(BaseConceptTransformer):
+    """Use a valid alternative when the primary value is missing."""
+
+    def transform(self, dependencies: dict[str, pl.LazyFrame]) -> pl.LazyFrame:
+        return (
+            dependencies["measurement_a"]
+            .join(
+                dependencies["measurement_b"].select(
+                    "subject_id",
+                    "time",
+                    pl.col("numeric_value").alias("fallback"),
+                ),
+                on=["subject_id", "time"],
+            )
+            .with_columns(pl.coalesce("numeric_value", "fallback").alias("numeric_value"))
+        )
+
+
+class PropagatingTransformer(FallbackTransformer):
+    """Explicitly preserve a flag returned by the transformer."""
+
+    propagate_out_of_range = True
+
+
+@pytest.mark.parametrize(
+    ("limits", "expected_value", "expected_flag"),
+    [
+        (ConceptLimits(), 5.0, None),
+        (ConceptLimits(min=0, max=10), 5.0, False),
+        (ConceptLimits(min=0, max=4), None, True),
+    ],
+)
+def test_fallback_does_not_inherit_invalid_primary_flag(
+    tmp_path: Path,
+    limits: ConceptLimits,
+    expected_value: float | None,
+    expected_flag: bool | None,
+) -> None:
+    primary = source("measurement_a")
+    fallback = source("measurement_b")
+
+    concept = ConceptConfig(
+        name="derived",
+        version="1.0.0",
+        unit="u",
+        limits=limits,
+    )
+
+    step = Step(tmp_path, primary, fallback)
+
+    write_output(step, primary, -1.0)
+    write_output(step, fallback, 5.0)
+
+    path = step.concept_output_file(primary, DATASET, DATASET_VERSION)
+
+    invalid = ConceptLimits(min=0).apply(pl.scan_parquet(path)).collect()
+    invalid.write_parquet(path)
+
+    FallbackTransformer(
+        concept,
+        config(primary.identifier, fallback.identifier),
+        cast(ConceptStep, step),
+    )()
+
+    written = output_of(step, concept)
+
+    assert written.height == 1
+    assert written["numeric_value"].to_list() == [expected_value]
+    assert written["out_of_range"].to_list() == [expected_flag]
+
+
+@pytest.mark.parametrize("apply_limits", [True, False])
+def test_transformer_can_explicitly_propagate_upstream_violation(
+    tmp_path: Path,
+    apply_limits: bool,
+) -> None:
+    primary = source("measurement_a")
+    fallback = source("measurement_b")
+    concept = source("derived")
+
+    step = Step(tmp_path, primary, fallback, apply_limits=apply_limits)
+
+    write_output(step, primary, -1.0)
+    write_output(step, fallback, 5.0)
+
+    path = step.concept_output_file(primary, DATASET, DATASET_VERSION)
+
+    invalid = ConceptLimits(min=0).apply(pl.scan_parquet(path)).collect()
+    invalid.write_parquet(path)
+
+    PropagatingTransformer(
+        concept,
+        config(primary.identifier, fallback.identifier),
+        cast(ConceptStep, step),
+    )()
+
+    written = output_of(step, concept)
+
+    assert written.height == 1
+
+    if apply_limits:
+        assert written["numeric_value"].to_list() == [None]
+        assert written["out_of_range"].to_list() == [True]
+    else:
+        assert written["numeric_value"].to_list() == [5.0]
+        assert written["out_of_range"].to_list() == [None]
+
+
+class ReservedColumnTransformer(Recording):
+    """Attempts to overwrite the reserved limit-validation column."""
+
+    extension_columns = {"out_of_range": "const(1)"}
+
+
+@pytest.mark.parametrize("extension_source", ["concept", "transformer"])
+def test_complex_rejects_reserved_limit_column(
+    tmp_path: Path,
+    extension_source: str,
+) -> None:
+    primary = source("measurement")
+
+    concept = ConceptConfig(
+        name="derived",
+        version="1.0.0",
+        extension_columns=({"out_of_range": "const(1)"} if extension_source == "concept" else {}),
+    )
+
+    step = Step(tmp_path, primary)
+    write_output(step, primary, 5.0)
+
+    transformer_class = ReservedColumnTransformer if extension_source == "transformer" else Recording
+
+    with pytest.raises(ValueError, match="out_of_range is reserved"):
+        transformer_class(
+            concept,
+            config(primary.identifier),
+            cast(ConceptStep, step),
+        )()
+
+    assert not step.concept_output_file(concept, DATASET, DATASET_VERSION).exists()
