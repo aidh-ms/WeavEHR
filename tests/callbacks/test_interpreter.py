@@ -154,9 +154,10 @@ class TestCalls:
         with pytest.raises(TypeError, match=r"\*\*kwargs syntax is not supported"):
             ExprInterpreter().eval("add(a, b, **opts)")
 
-    def test_unknown_callback_raises(self) -> None:
-        with pytest.raises(ValueError, match="Unknown callback"):
-            ExprInterpreter().eval("definitely_not_registered(a)")
+    @pytest.mark.parametrize("name", ["definitely_not_registered", "str_contains", "strip_str", "slice_str"])
+    def test_unknown_callback_raises(self, name: str) -> None:
+        with pytest.raises(ValueError, match=f"Unknown callback: {name}"):
+            ExprInterpreter().eval(f"{name}(a)")
 
     def test_bad_arguments_raise_type_error(self) -> None:
         with pytest.raises(TypeError, match="Bad arguments"):
@@ -237,6 +238,11 @@ class TestNamespaceMethods:
         expected = collect(text.select(polars(pl.col("sig")).alias("result")))["result"].to_list()
         assert evaluate(text, expr).to_list() == expected
 
+    def test_slice_on_a_numeric_id_after_cast(self) -> None:
+        lf = pl.LazyFrame({"subject_id": [120, 7, None]})
+        expr = parse_expr(lf, 'cast(subject_id, "string", strict=True).str.slice(0, 2, output=prefix)')
+        assert collect(lf.select(expr)).to_dict(as_series=False) == {"prefix": ["12", "7", None]}
+
     def test_a_literal_receiver(self, text: pl.LazyFrame) -> None:
         assert evaluate(text, '"2024-01-02".str.to_date("%Y-%m-%d")').to_list() == [date(2024, 1, 2)] * 3
 
@@ -295,8 +301,8 @@ class TestParseExpr:
 
     def test_string_matching_in_a_filter_preserves_unknown_values(self) -> None:
         lf = pl.LazyFrame({"label": ["alpha", "BETA", None, "alphabet", "zalpha"]})
-        assert evaluate(lf, 'str_contains(label, "(?i)^alpha$|beta")').to_list() == [True, True, None, False, False]
+        assert evaluate(lf, 'label.str.contains("(?i)^alpha$|beta")').to_list() == [True, True, None, False, False]
         filtered = collect(
-            lf.filter(parse_expr(lf, 'col(label) == None or not str_contains(label, "(?i)^alpha$|beta")'))
+            lf.filter(parse_expr(lf, 'col(label) == None or not label.str.contains("(?i)^alpha$|beta")'))
         )
         assert filtered["label"].to_list() == [None, "alphabet", "zalpha"]

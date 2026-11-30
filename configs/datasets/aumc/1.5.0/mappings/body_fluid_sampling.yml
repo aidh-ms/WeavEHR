@@ -41,7 +41,7 @@ mappings:
       numeric_value: const(1)
       text_value: col(text_value)
     filters:
-      - not str_contains(code, "//(SDD|Research)[ -]")
+      - not code.str.contains("//(SDD|Research)[ -]")
   - pattern:
       table: measurement
       event: MEASUREMENT
@@ -49,7 +49,7 @@ mappings:
     level: screening
     columns: *order_columns
     filters:
-      - str_contains(code, "//(SDD|Research)[ -]")
+      - code.str.contains("//(SDD|Research)[ -]")
   - pattern:
       table: measurement
       event: MEASUREMENT

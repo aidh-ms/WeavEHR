@@ -5,5 +5,5 @@ mappings:
     event: LAB
     code: ^(?:[A-Z_]+//)?(?:50889)(?:$|//)
   columns:
-    numeric_value: replace(str_contains(code, "(?i)//mg/dl$"), col(numeric_value) * 10, col(numeric_value))
+    numeric_value: replace(code.str.contains("(?i)//mg/dl$"), col(numeric_value) * 10, col(numeric_value))
     text_value: col(text_value)

@@ -71,7 +71,20 @@ filters:
 - Method calls nest in callbacks and operators, e.g. `cast(...)`, `replace(...)` or `== "x"`.
 - Only the `str` and `dt` namespaces are available; other methods (e.g. `col(a).alias("b")`) are rejected. A misspelled method or an argument the method does not take fails when the expression is parsed, so the shipped-config tests catch it.
 
-The methods are those of the installed Polars version, so their names and behaviour follow its API reference. The built-in string callbacks below (`str_contains`, `strip_str`, `slice_str`, …) remain available; new configurations can use either form.
+Use these namespace methods in new table configs and concept mappings. Their names and behaviour follow the installed Polars version. For example, `admittime.dt.year()` returns an integer year directly. Use `cast(admittime.dt.year(), "int64", output=admit_year)` when the output requires `Int64`.
+
+### Replacing removed string callbacks
+
+| Removed callback | Replacement for a string column |
+| --- | --- |
+| `str_contains(text_value, "^Trach")` | `text_value.str.contains("^Trach")` |
+| `strip_str(text_value)` | `text_value.str.strip_chars()` |
+| `strip_str(text_value, " %")` | `text_value.str.strip_chars(" %")` |
+| `slice_str(text_value, 0, 4, output=prefix)` | `text_value.str.slice(0, 4, output=prefix)` |
+
+All three methods preserve nulls. `.str.contains()` uses a regular expression by default. Quote literal patterns and character sets when migrating them, since a bare argument to a namespace method refers to a column. Pass an existing output name as `output=name` on the outermost call.
+
+The old callbacks first cast their input to a string. To preserve that behaviour for other input types, use a strict cast, for example `cast(itemid, "string", strict=True).str.contains("^22")`.
 
 ## Built-in callbacks
 
@@ -85,15 +98,16 @@ The methods are those of the installed Polars version, so their names and behavi
 | `max(a, b, ..., output=...)` | Row-wise maximum across columns |
 | `min(a, b, ..., output=...)` | Row-wise minimum across columns, ignoring nulls when a value is available |
 | `cast(value, dtype, strict=False, output=...)` | Cast to a dtype (`int64`, `float32`, `string`, `datetime`, …) |
-| `strip_str(value, characters=None, output=...)` | Trim whitespace, or a supplied character set, from both ends; e.g. `strip_str(text_value, " %")` turns `"60%"` into `"60"` |
-| `str_contains(value, pattern, output=...)` | Test strings against a regular expression; null values remain null. |
 | `replace(condition, then_value, else_value, output=...)` | Conditional value (`when/then/otherwise`) |
+
+`concat_str` joins multiple columns or literals with a separator and optional null skipping. `zero_pad_int` pads the integer part of a value while preserving its fractional suffix. `hash_encode` generates an integer identifier.
 
 ### Date and time
 
 | Callback | Description |
 | --- | --- |
 | `to_datetime(year, month, day, time, offset=None, offset_unit="minutes", output=...)` | Build a timestamp from components, optionally shifted by an offset column — the key tool for datasets like eICU that only store relative offsets |
+| `parse_date_time(*parts, format=..., strict=False, output=...)` | Concatenate stringified components and parse them together using the supplied datetime format |
 | `add_offset(datetime, offset, offset_unit="minutes", output=...)` | Shift a timestamp by an offset column (`weeks` … `nanoseconds`) |
 | `set_time(datetime, hours, minutes, seconds, output=...)` | Replace the time-of-day of a timestamp |
 | `datetime_diff(start, end, unit="days", output=...)` | Fractional `end - start` in `years` (365.25 days), `weeks`, `days`, `hours`, `minutes` or `seconds` |

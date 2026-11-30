@@ -60,9 +60,7 @@ join:
       - subject_id
 
 post_join_callbacks:
-  - cast(admittime, "string", output=admit_text)
-  - slice_str(admit_text, 0, 4, output=admit_year_text)
-  - cast(admit_year_text, "int64", output=admit_year)
+  - cast(admittime.dt.year(), "int64", output=admit_year)
 
 event_defaults:
   subject_id: col(subject_id)
