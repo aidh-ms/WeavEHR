@@ -1,0 +1,29 @@
+type: simple
+mappings:
+- pattern:
+    table: observation
+    event: OBSERVATION
+    code: ^45769206//Toedieningsweg(?:$|//)
+  columns:
+    text_value: |-
+      lookup(text_value, [
+        ["Ambu", "Ambu bag"],
+        ["B.Lucht", "Room air"],
+        ["CPAP", "Continuous positive airway pressure/Bilevel positive airway pressure mask"],
+        ["DL-tube", "Double lumen tracheobronchial tube"],
+        ["Diep Nasaal", "Basic nasal oxygen cannula"],
+        ["Guedel", "Guedel airway"],
+        ["Kapje", "Venturi mask"],
+        ["Kinnebak", "Face tent oxygen delivery device"],
+        ["Kunstneus", "Tracheostomy tube"],
+        ["Nasaal", "Basic nasal oxygen cannula"],
+        ["Nebulizer", "Nebulizer"],
+        ["Non-Rebreathing masker", "Nonrebreather oxygen mask"],
+        ["O2-bril", "Basic nasal oxygen cannula"],
+        ["Spreekcanule", "Tracheostomy tube"],
+        ["Spreekklepje", "Tracheostomy tube"],
+        ["Trach.stoma", "Tracheostomy tube"],
+        ["Waterset", "Ambu bag"],
+      ])
+  filters:
+  - drop_na(text_value)

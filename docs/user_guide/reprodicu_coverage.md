@@ -12,7 +12,7 @@ The table covers all enabled names in the five upstream measurement dictionaries
 | HiRID | 1.1.1 | 72 | 0 |
 | SICdb | 1.0.6 | 80 | 1 |
 | NWICU | 0.1.0 | 47 | 4 |
-| AUMC | 1.5.0 | 82 | 3 |
+| AUMC | 1.5.0 | 85 | 3 |
 
 MIMIC-IV 3.1 and SICdb 1.0.7/1.0.8 inherit their base mappings. AmsterdamUMCdb uses the OMOP release.
 
@@ -46,7 +46,7 @@ MIMIC-IV 3.1 and SICdb 1.0.7/1.0.8 inherit their base mappings. AmsterdamUMCdb u
 | Glasgow coma score motor | `gcs_motor` | Yes | Yes | Yes | Yes | · | · | Yes |
 | Richmond Agitation-Sedation Scale | `Richmond_agitation_sedation_scale` | Yes | Yes | Yes | Yes | New | · | Yes |
 | Numeric Pain Rating Scale | `numeric_pain_rating_scale` | New | New | New | · | New | · | · |
-| Confusion Assessment Method | — | · | · | · | · | · | · | · |
+| Confusion Assessment Method | `confusion_assessment_method` | · | · | · | · | · | · | New |
 
 ## Respiratory
 
@@ -70,7 +70,7 @@ MIMIC-IV 3.1 and SICdb 1.0.7/1.0.8 inherit their base mappings. AmsterdamUMCdb u
 | Minute volume setting Ventilator | `ventilator_minute_volume_set` | · | · | New | · | New | · | New |
 | Oxygen/Gas total [Pure volume fraction] Inhaled gas | `fraction_of_inspired_oxygen` | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Oxygen/Total gas setting [Volume Fraction] Ventilator | `ventilator_inspired_oxygen_fraction_set` | New | New | New | · | · | · | New |
-| Oxygen delivery system | `oxygen_delivery_system` | New | New | New | · | · | · | · |
+| Oxygen delivery system | `oxygen_delivery_system` | New | New | New | · | · | · | New |
 | Oxygen gas flow Oxygen delivery system | `oxygen_flow_rate` | Ext. | Ext. | New | New | New | · | New |
 | PEEP Respiratory system | `positive_end_expiratory_pressure` | Ext. | Yes | New | New | · | · | Ext. |
 | Positive end expiratory pressure setting Ventilator | `ventilator_peep_set` | New | New | · | New | New | · | New |
@@ -230,7 +230,7 @@ Nasogastric tube drainage also appears in the upstream intake/output vocabulary 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `admission_diagnosis_standard_concept_id` | New | · | · | · | · | · | · |
 | `admission_urgency` | New | New | New | · | · | New | · |
-| `apache_admission_diagnosis` | · | · | New | New | · | · | · |
+| `apache_admission_diagnosis` | · | · | New | New | · | · | New |
 | `care_site_standard_concept_id` | New | New | · | · | · | · | · |
 | `chart_observation_concept_id` | New | · | · | · | · | · | · |
 | `clinical_specialty` | New | New | New | New | · | · | · |

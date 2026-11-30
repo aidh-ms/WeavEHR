@@ -175,3 +175,19 @@ def test_icd_crosswalk_keeps_source_code_and_omits_ambiguous_targets() -> None:
     )
     rows = dict(result.select("text_value", "crosswalk_code").iter_rows())
     assert rows == {"0010": "A000", "00589": None}
+
+
+def test_amsterdam_cam_uses_the_label_of_the_documented_assessment() -> None:
+    result = map_rows(
+        "confusion_assessment_method",
+        dataset="aumc",
+        version="1.5.0",
+        table="observation",
+        event="OBSERVATION",
+        rows=[
+            {"code": "OBSERVATION//0//CAM-ICU score", "text_value": "POSITIEF"},
+            {"code": "OBSERVATION//0//CAM-ICU score", "text_value": "NEGATIEF"},
+            {"code": "OBSERVATION//0//Other assessment", "text_value": "POSITIEF"},
+        ],
+    )
+    assert result["text_value"].to_list() == ["CAM-ICU positive", "CAM-ICU negative"]

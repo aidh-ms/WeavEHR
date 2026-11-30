@@ -3,10 +3,11 @@ mappings:
 - pattern:
     table: condition_occurrence
     event: CONDITION
-    code: ^[1-9][0-9]*(?:$|//)
+    code: .+
   columns:
     text_value: code.str.extract(r"^(?:[A-Z_]+//)?([0-9]+)(?:$|//)", 1)
     extension:
       source_event: col(event)
   filters:
   - drop_na(text_value)
+  - text_value != "0"

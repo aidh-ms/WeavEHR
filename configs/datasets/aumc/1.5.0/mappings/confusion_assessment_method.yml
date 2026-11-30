@@ -1,0 +1,14 @@
+type: simple
+mappings:
+- pattern:
+    table: observation
+    event: OBSERVATION
+    code: ^(?:0//)?CAM-ICU score(?:$|//)
+  columns:
+    text_value: |-
+      lookup(text_value, [
+        ["NEGATIEF", "CAM-ICU negative"],
+        ["POSITIEF", "CAM-ICU positive"],
+      ])
+  filters:
+  - drop_na(text_value)
