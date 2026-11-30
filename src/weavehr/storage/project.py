@@ -25,13 +25,30 @@ logger = get_logger(__name__)
 
 
 class WeavEHRProject(FileStorage):
-    """A project with independent release outputs and named pooled exports."""
+    """WeavEHR project directory manager.
+
+    Extraction and concept steps store MEDS datasets under `datasets/<dataset>/<version>/<step>/`.
+    A pooled export stores its dataset under `exports/<step>/`. Each of these outputs has its
+    own data, metadata and configuration snapshot. The corresponding directory under
+    `workspace/` holds the step's working files.
+    """
 
     COMPLETION_MARKER = ".complete"
+    """File written in an output directory after a successful run."""
 
     def __init__(
         self, path: Path | str, overwrite: bool = False, *, read_only: bool = False, lock_timeout: float = 3600
     ) -> None:
+        """Initialize the WeavEHR project.
+
+        Args:
+            path: Base path for the project.
+            overwrite: If True, remove the entire existing project directory before creating
+                it again. This also removes its locks, so all jobs using the project must have stopped.
+            read_only: Open an existing project for inspection without creating or repairing directories.
+            lock_timeout: Maximum seconds to wait for a lock. Use zero to fail immediately
+                when a lock is held.
+        """
         if not isfinite(lock_timeout) or lock_timeout < 0:
             raise ValueError("lock_timeout must be a finite, non-negative number of seconds")
         super().__init__(Path(path), overwrite, read_only=read_only)
@@ -41,21 +58,26 @@ class WeavEHRProject(FileStorage):
                 directory.mkdir(exist_ok=True)
 
     def __enter__(self) -> "WeavEHRProject":
+        """Return the project for use in a `with` statement."""
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
+        """Leave the project on disk when the context exits."""
         pass
 
     @property
     def datasets_path(self) -> Path:
+        """Directory containing step outputs grouped by dataset and version."""
         return self.path / "datasets"
 
     @property
     def workspace_path(self) -> Path:
+        """Directory containing intermediate files for release steps and exports."""
         return self.path / "workspace"
 
     @property
     def exports_path(self) -> Path:
+        """Directory containing pooled MEDS datasets by export step name."""
         return self.path / "exports"
 
     def dataset_path(self, step: str, dataset: str | None = None, version: str | None = None) -> Path:
@@ -68,10 +90,12 @@ class WeavEHRProject(FileStorage):
         return self.datasets_path / path_component(dataset.lower()) / path_component(version) / step
 
     def workspace_dir_path(self, step: str, dataset: str | None = None, version: str | None = None) -> Path:
+        """Return the working directory for the corresponding release output or export."""
         output = self.dataset_path(step, dataset, version)
         return self.workspace_path / output.relative_to(self.path)
 
     def completion_marker(self, step: str, dataset: str | None = None, version: str | None = None) -> Path:
+        """Return the marker path for a release output or export, including before its first run."""
         return self.dataset_path(step, dataset, version) / self.COMPLETION_MARKER
 
     def completed_releases(self, step: str) -> list[tuple[str, str]]:
@@ -84,7 +108,13 @@ class WeavEHRProject(FileStorage):
         )
 
     def completed_dataset(self, step: str, dataset: str | None = None, version: str | None = None) -> MEDSDataset:
-        """Open a completed output without creating or repairing directories."""
+        """Open a step's collected dataset read-only, checking its current state on disk.
+
+        Supply both dataset and version for a release, or omit both for a named export.
+
+        Raises:
+            FileNotFoundError: If the completion marker or data directory is missing.
+        """
         marker = self.completion_marker(step, dataset, version)
         if not marker.is_file():
             raise FileNotFoundError(
@@ -171,12 +201,35 @@ class WeavEHRProject(FileStorage):
     def add_workspace_dir(
         self, name: str, dataset: str | None = None, version: str | None = None, *, overwrite: bool = False
     ) -> WorkspaceDir:
+        """Open or create the workspace directory for one step output.
+
+        Args:
+            name: Name of the step.
+            dataset: Source dataset name. Omit together with version for a named export.
+            version: Source dataset version.
+            overwrite: If True, remove the existing workspace for this output before creating it again.
+
+        Returns:
+            The workspace for this release step or export.
+        """
         with self.output_lock(self.completion_marker(name, dataset, version)):
             return WorkspaceDir(self.workspace_dir_path(name, dataset, version), overwrite=overwrite)
 
     def add_dataset(
         self, name: str, dataset: str | None = None, version: str | None = None, *, overwrite: bool = False
     ) -> MEDSDataset:
+        """Open or create the MEDS dataset for one step output.
+
+        Args:
+            name: Name of the step.
+            dataset: Source dataset name. Omit together with version for a named export.
+            version: Source dataset version.
+            overwrite: If True, invalidate this output and all dependent outputs, then
+                remove and recreate this output's directory. Dependent files stay on disk.
+
+        Returns:
+            The writable MEDS dataset for this release step or export.
+        """
         self.require_writable()
         path = self.dataset_path(name, dataset, version)
         marker = path / self.COMPLETION_MARKER

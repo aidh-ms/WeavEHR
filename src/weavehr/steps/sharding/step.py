@@ -190,12 +190,12 @@ class ShardingStep(ConfigurableBaseStep[ShardingStepConfig, ShardingConfig]):
     def extract(self) -> None:
         """Build subject-oriented shard files from the selected input files.
 
-        Every check that depends on the input (completed extraction, file layout,
+        Every check that depends on the input (completed releases, file layout,
         event selection, subject groups, extension columns) runs before the first
         shard is written, so a misconfigured run fails without partial output.
 
         Raises:
-            FileNotFoundError: If the extraction input has no completed run
+            FileNotFoundError: If a selected concept or extraction release has no completed run
             ValueError: If the input or the selection violates a rule of the
                 sharding configuration
         """
@@ -260,7 +260,12 @@ class ShardingStep(ConfigurableBaseStep[ShardingStepConfig, ShardingConfig]):
         pl.collect_all(sinks, engine="streaming")
 
     def _select_input_files(self, selected: list[InputFile]) -> list[InputFile]:
-        """Apply concept or event filters within the selected releases."""
+        """Apply concept or event filters within the selected releases.
+
+        Raises:
+            ValueError: If an exact concept identifier or an entry in ``events`` or
+                ``exclude_events`` matches no file in the selected releases.
+        """
         config = self._config.config
         if config.concepts:
             paths = set()

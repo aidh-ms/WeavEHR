@@ -86,7 +86,13 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
             table.save(self.configs_path)
 
     def extract(self) -> None:
-        """Extract the selected tables from this release into its own workspace."""
+        """Extract the selected tables from this release into its own workspace.
+
+        For each selected table, read the source data, perform the configured
+        joins, then apply post-join callbacks, filters, and transformations.
+        Map the resulting columns to events and write one MEDS Parquet file
+        per event name at ``<table>/<event>.parquet`` under the release's step workspace.
+        """
         cfg = self.release
         tables = self._tables
         logger.info("Extracting %s/%s (%d tables selected)", cfg.name, cfg.version, len(tables))

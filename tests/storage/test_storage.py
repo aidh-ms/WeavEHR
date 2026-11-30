@@ -83,6 +83,7 @@ class TestWeavEHRProject:
         assert not project.dataset_path("pooled").exists()
 
     def test_rediscovers_completed_releases_on_reopen(self, tmp_path: Path) -> None:
+        """A reopened project can reuse earlier output only for releases with a completion marker."""
         first = WeavEHRProject(tmp_path)
         first.add_dataset("extraction", "aumc", "1.5.0")
         first.add_dataset("extraction", "aumc", "2.0")

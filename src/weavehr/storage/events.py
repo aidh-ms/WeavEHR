@@ -87,7 +87,12 @@ def matching_concept_files(files: Sequence[InputFile], selector: str) -> list[In
 
 
 def concept_input_files(data_path: Path, dataset: str, version: str) -> list[InputFile]:
-    """Discover ``<concept path>/<concept version>.parquet`` within one release."""
+    """List concept Parquet files with their dataset, version and concept path.
+
+    Within a release's data directory, files are laid out as
+    ``<concept path>/<concept version>.parquet``. A Parquet file directly in
+    the data directory has no concept path and is skipped with a warning.
+    """
     files = []
     for path in sorted(data_path.rglob("*.parquet")):
         concept = path.parent.relative_to(data_path)
@@ -99,7 +104,14 @@ def concept_input_files(data_path: Path, dataset: str, version: str) -> list[Inp
 
 
 def extraction_input_files(data_path: Path, dataset: str, version: str) -> list[InputFile]:
-    """Discover ``<table>/<event>.parquet`` within one completed release."""
+    """List extraction Parquet files with their dataset, version, table and event.
+
+    The caller supplies the dataset and version. The table and event come from
+    the path ``<table>/<event>.parquet`` within the release's data directory.
+
+    Raises:
+        ValueError: If a Parquet file does not follow this layout.
+    """
     files = []
     for path in sorted(data_path.rglob("*.parquet")):
         relative = path.relative_to(data_path)

@@ -225,7 +225,14 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
         parts_dir.rmdir()
 
     def concept_output_file(self, concept: ConceptConfig) -> Path:
-        """Parquet file for this concept within the current release's workspace."""
+        """Return the workspace path for a concept's output for the current dataset release.
+
+        Args:
+            concept: The concept configuration to resolve the output file for.
+
+        Returns:
+            The path ``<concept name>/<concept version>.parquet`` under the release's step workspace.
+        """
         assert self._workspace_dir is not None
         return self._workspace_dir.path / concept.name / f"{concept.version}.parquet"
 

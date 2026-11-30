@@ -23,11 +23,42 @@ logger = get_logger(__name__)
 
 
 class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
-    """Collect one named MEDS output and track the inputs that produced it."""
+    """Abstract base class for configurable data processing steps.
+
+    Subclasses implement `load` to read their step configuration and `extract`
+    to write intermediate results to the workspace. The base class manages the
+    configuration snapshot, post-extraction hooks, collection into a MEDS
+    dataset and the completion marker for each output.
+
+    Type Parameters:
+        SCT: Step configuration type (must inherit from BaseStepConfig)
+        CT: Configuration type for the registry (must inherit from BaseConfig)
+
+    Attributes:
+        _project: The WeavEHR project containing this step.
+        _config: Configuration for this step.
+        _registry: Definitions available for extraction or harmonisation.
+        _workspace_dir: Workspace for the current output, set by `setup_project`.
+        _dataset: MEDS dataset that receives the files during collection.
+        _step_name: Lowercase step name used in output paths.
+    """
 
     COMPLETION_MARKER = WeavEHRProject.COMPLETION_MARKER
+    """File written to the output directory as the last action of a successful build."""
 
     def __init__(self, project: WeavEHRProject, config: SCT, registry: BaseConfigRegistry[CT]) -> None:
+        """Initialize the processing step.
+
+        Args:
+            project: The WeavEHR project to operate within
+            config: Configuration for this step
+            registry: Registry of definitions available to this step
+
+        Note:
+            Creating the first step loads the configurations bundled with WeavEHR
+            into the global registries, unless they were loaded already or
+            `WEAVEHR_AUTO_LOAD_CONFIGS` disables lazy loading.
+        """
         ensure_configs_loaded()
         self._project = project
         self._config = config
@@ -40,11 +71,23 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
     @classmethod
     @abstractmethod
     def load(cls, project: WeavEHRProject, config_path: Path) -> Self:
-        """Load a step from YAML."""
+        """Load a step instance from a configuration file.
+
+        Args:
+            project: The WeavEHR project to operate within
+            config_path: Path to the step configuration YAML file
+
+        Returns:
+            An initialized step instance
+        """
 
     @abstractmethod
     def extract(self) -> None:
-        """Write this output's data to its workspace."""
+        """Execute the core data extraction logic.
+
+        Subclasses extract or transform data and write the results to the
+        current output's workspace for post-processing and collection.
+        """
 
     @property
     def _scope(self) -> tuple[str, str] | tuple[()]:
@@ -52,14 +95,25 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
 
     @property
     def completion_marker(self) -> Path:
+        """Path of the `.complete` file that records a successful build.
+
+        The marker lives under `datasets/<dataset>/<version>/<step>/` for a
+        release or `exports/<step>/` for a pooled export.
+        """
         return self._project.completion_marker(self._step_name, *self._scope)
 
     @property
     def output_path(self) -> Path:
+        """Directory holding this output's MEDS data files.
+
+        This is the `data/` directory alongside the completion marker.
+        A completed earlier run is only reused while its output still exists.
+        """
         return self._project.dataset_path(self._step_name, *self._scope) / "data"
 
     @property
     def configs_path(self) -> Path:
+        """Directory holding the configuration snapshot for the current output."""
         return self.completion_marker.parent / "configs"
 
     @property
@@ -74,7 +128,21 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         return nullcontext(self.input_markers)
 
     def run(self) -> None:
-        """Reuse a complete output or rebuild it from a clean workspace."""
+        """Reuse a complete output or rebuild it from a clean workspace.
+
+        Release steps check each configured dataset version independently. An
+        output can be reused when overwrite is disabled, its data directory
+        exists, its completion marker lists the selected inputs, and its saved
+        step settings match the current settings. Use overwrite when the raw
+        data or registered definitions change.
+
+        A rebuild clears the output and workspace, saves the configuration
+        snapshot, runs extraction and post-processing hooks, and collects the
+        results. It writes the completion marker last, so the next run retries
+        an interrupted build from scratch. Concurrent builds of the same
+        release or named export share a lock. The project's `lock_timeout`
+        limits how long a build waits to acquire a lock.
+        """
         self._project.require_writable()
         # A step instance carries its active release and workspace across callbacks.
         if not self._run_lock.acquire(blocking=False):
@@ -164,18 +232,34 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         self.setup_config()
 
     def setup_config(self) -> None:
-        """Snapshot resolved definitions in addition to the step's YAML settings."""
+        """Snapshot resolved definitions in addition to the step's YAML settings.
+
+        Subclasses with table or concept definitions save those selected for the
+        current release under `configs_path`.
+        """
         self._project.require_writable()
 
     def setup_project(self, reset: bool = False) -> None:
+        """Create workspace and dataset directories for the current output.
+
+        Args:
+            reset: Discard the existing contents of both directories before a
+                rebuild. This invalidates the output's completion marker and
+                the markers of outputs that depend on it.
+        """
         self._dataset = self._project.add_dataset(self._step_name, *self._scope, overwrite=reset)
         self._workspace_dir = self._project.add_workspace_dir(self._step_name, *self._scope, overwrite=reset)
 
     def hooks(self) -> None:
-        """Optional post-extraction hooks."""
+        """Optional hook for subclasses to run after extraction and before collection."""
 
     def collect(self) -> None:
-        """Move this run's files into a MEDS dataset and describe its emitted codes."""
+        """Collect workspace results into the final MEDS dataset.
+
+        Moves all Parquet files from the workspace to the dataset's data
+        directory, preserving their relative paths, then writes the dataset
+        metadata and the vocabulary of codes emitted by this output.
+        """
         assert self._workspace_dir is not None and self._dataset is not None
         for source in self._workspace_dir.content:
             target = self._dataset.data_path / source.relative_to(self._workspace_dir.path)

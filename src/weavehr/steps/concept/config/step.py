@@ -10,7 +10,14 @@ from weavehr.steps.base.config import BaseStepConfig, DatasetRelease
 
 
 class DatasetConfig(DatasetRelease):
-    """Source release and additional columns to preserve during harmonisation."""
+    """Configuration for a source dataset release to harmonise.
+
+    Attributes:
+        name: Name of the dataset whose mappings to use.
+        version: Version of the dataset whose mappings to use.
+        overwrite: Override the step's overwrite setting for this release.
+        extension_columns: Dataset-wide extraction columns to preserve in concept outputs.
+    """
 
     extension_columns: dict[str, str] = Field(
         default_factory=dict,
