@@ -141,8 +141,8 @@ mapping does not use. [HiRID benchmark variable reference](https://github.com/ra
 `aki` combines `aki_creatinine` with `aki_urine_output`. The urine criterion
 uses measured body weight and the interval volumes described above. Each volume
 counts in full at its chart time, including volumes that cross a window boundary.
-A gap over 6 h between urine readings, or a reading with an unknown amount (see
-above), breaks coverage for all three urine windows (6, 12 and 24 h). This keeps the maximum gap within the shortest
+A gap over 6 h between emitted volumes breaks coverage for all three urine
+windows (6, 12 and 24 h). This keeps the maximum gap within the shortest
 assessment window. Creatinine can still provide a stage during these gaps.
 
 ### Other mappings
