@@ -1,0 +1,29 @@
+type: simple
+mappings:
+- pattern:
+    table: noteevents
+    event: NOTE
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:NOTE//)?([^/]+)(?:$|//)", 1), [
+        ["Case Management", "44814643"],
+        ["Consult", "44814639"],
+        ["Discharge summary", "44814637"],
+        ["ECG", "44814642"],
+        ["Echo", "44814642"],
+        ["General", "44814639"],
+        ["Nursing", "44814644"],
+        ["Nursing/other", "44814644"],
+        ["Nutrition", "44814643"],
+        ["Pharmacy", "44814643"],
+        ["Physician", "44814639"],
+        ["Radiology", "44814641"],
+        ["Rehab Services", "44814643"],
+        ["Respiratory", "44814643"],
+        ["Social Work", "44814643"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

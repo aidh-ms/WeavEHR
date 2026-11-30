@@ -173,3 +173,14 @@ events:
       available_time: col(ADMITTIME)
   filters:
   - drop_na(time)
+- name: ADMISSION_DIAGNOSIS
+  columns:
+    time: col(ADMITTIME)
+    code:
+    - const(ADMISSION_DIAGNOSIS)
+    text_value: col(DIAGNOSIS)
+    extension:
+      available_time: cast(None, "datetime")
+  filters:
+  - drop_na(time)
+  - drop_na(DIAGNOSIS)

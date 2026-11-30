@@ -1,0 +1,23 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: HOSPITAL_ADMISSION
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:HOSPITAL_ADMISSION//)?(?:[^/]*//){1}(.+)$", 1), [
+        ["** INFO NOT AVAILABLE **", "8844"],
+        ["CLINIC REFERRAL/PREMATURE", "8940"],
+        ["EMERGENCY ROOM ADMIT", "8870"],
+        ["HMO REFERRAL/SICK", "8940"],
+        ["PHYS REFERRAL/NORMAL DELI", "8940"],
+        ["TRANSFER FROM HOSP/EXTRAM", "8717"],
+        ["TRANSFER FROM OTHER HEALT", "8892"],
+        ["TRANSFER FROM SKILLED NUR", "8863"],
+        ["TRSF WITHIN THIS FACILITY", "8717"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

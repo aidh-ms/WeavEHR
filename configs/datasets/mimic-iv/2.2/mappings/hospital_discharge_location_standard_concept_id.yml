@@ -1,0 +1,27 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: HOSPITAL_DISCHARGE
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:HOSPITAL_DISCHARGE//)?([^/]+)(?:$|//)", 1), [
+        ["ACUTE HOSPITAL", "38004279"],
+        ["AGAINST ADVICE", "40482021"],
+        ["ASSISTED LIVING", "8615"],
+        ["CHRONIC/LONG TERM ACUTE CARE", "38004277"],
+        ["DIED", "4216643"],
+        ["HEALTHCARE FACILITY", "8615"],
+        ["HOME", "581476"],
+        ["HOME HEALTH CARE", "581476"],
+        ["HOSPICE", "8546"],
+        ["OTHER FACILITY", "3040792"],
+        ["PSYCH FACILITY", "8971"],
+        ["REHAB", "38004285"],
+        ["SKILLED NURSING FACILITY", "8863"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

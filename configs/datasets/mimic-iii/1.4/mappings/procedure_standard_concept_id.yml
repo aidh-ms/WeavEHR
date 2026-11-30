@@ -125,3 +125,34 @@ mappings:
       source_event: col(event)
   filters:
   - drop_na(text_value)
+- pattern:
+    table: cptevents
+    event: CPT
+    code: .+
+  columns:
+    text_value: |-
+      lookup(concat_str("[", costcenter, "][", cpt_section, "] ", cpt_subsection), [
+        ["[ICU][Evaluation and management] Case management services", "45888394"],
+        ["[ICU][Evaluation and management] Consultations", "45888170"],
+        ["[ICU][Evaluation and management] Critical care services", "45889908"],
+        ["[ICU][Evaluation and management] Follow-up inpatient consultations (deleted codes)", "42733800"],
+        ["[ICU][Evaluation and management] Hospital inpatient services", "45888919"],
+        ["[ICU][Evaluation and management] Prolonged services", "45890238"],
+        ["[ICU][Medicine] Central nervous system assessments/tests (neuro-cognitive, mental status, speech testing)", "45888918"],
+        ["[ICU][Medicine] Dialysis", "45889365"],
+        ["[ICU][Medicine] Psychiatry", "45889674"],
+        ["[ICU][Radiology] Diagnostic ultrasound", "45889037"],
+        ["[ICU][Surgery] Cardiovascular system", "45890138"],
+        ["[ICU][Surgery] Digestive system", "45888353"],
+        ["[ICU][Surgery] Hemic and lymphatic systems", "45888126"],
+        ["[ICU][Surgery] Mediastinum and diaphragm", "45888059"],
+        ["[ICU][Surgery] Musculoskeletal system", "45889792"],
+        ["[ICU][Surgery] Nervous system", "45889768"],
+        ["[ICU][Surgery] Operating microscope (deleted code)", "45889481"],
+        ["[ICU][Surgery] Respiratory system", "45888416"],
+        ["[ICU][Surgery] Urinary system", "45888397"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

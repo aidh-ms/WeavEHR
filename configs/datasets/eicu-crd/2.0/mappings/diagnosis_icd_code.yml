@@ -1,0 +1,13 @@
+type: simple
+mappings:
+- pattern:
+    table: diagnosis
+    event: DIAGNOSIS
+    code: .+
+  columns:
+    text_value: code.str.extract(r"(?:^|//)ICD//([^/]+)$", 1)
+    extension:
+      source_event: col(event)
+      icd_version: cast(None, "string")
+  filters:
+  - drop_na(text_value)

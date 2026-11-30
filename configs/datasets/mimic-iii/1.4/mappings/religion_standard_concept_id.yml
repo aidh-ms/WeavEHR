@@ -1,0 +1,34 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: RELIGION
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:RELIGION//)?([^/]+)(?:$|//)", 1), [
+        ["7TH DAY ADVENTIST", "4183095"],
+        ["BAPTIST", "4137621"],
+        ["BUDDHIST", "4143324"],
+        ["CATHOLIC", "4175384"],
+        ["CHRISTIAN SCIENTIST", "4169675"],
+        ["EPISCOPALIAN", "4206769"],
+        ["GREEK ORTHODOX", "4035797"],
+        ["HEBREW", "4171751"],
+        ["HINDU", "4266084"],
+        ["JEHOVAH'S WITNESS", "4172697"],
+        ["JEWISH", "4171751"],
+        ["LUTHERAN", "4135952"],
+        ["METHODIST", "4102310"],
+        ["MUSLIM", "4156951"],
+        ["NOT SPECIFIED", "44789584"],
+        ["OTHER", "44789584"],
+        ["PROTESTANT QUAKER", "4183092"],
+        ["ROMANIAN EAST. ORTH", "4083589"],
+        ["UNITARIAN-UNIVERSALIST", "4174815"],
+        ["UNOBTAINABLE", "44789584"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

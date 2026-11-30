@@ -1,0 +1,57 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: HOSPITAL_ADMISSION
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:HOSPITAL_ADMISSION//)?(?:[^/]*//){1}(.+)$", 1), [
+        ["AMBULATORY SURGERY TRANSFER", "8883"],
+        ["CLINIC REFERRAL", "38004207"],
+        ["Cardiac Surgery", "4148511"],
+        ["Cardiac Vascular Intensive Care Unit (CVICU)", "4149943"],
+        ["Cardiology", "4149946"],
+        ["Cardiology Surgery Intermediate", "4148511"],
+        ["Coronary Care Unit (CCU)", "4149943"],
+        ["EMERGENCY ROOM", "8870"],
+        ["Hematology/Oncology", "4150076"],
+        ["Hematology/Oncology Intermediate", "4150076"],
+        ["INFORMATION NOT AVAILABLE", "21498751"],
+        ["INTERNAL TRANSFER TO OR FROM PSYCH", "8971"],
+        ["Labor & Delivery", "4226137"],
+        ["Med/Surg", "4160026"],
+        ["Med/Surg/GYN", "4160026"],
+        ["Med/Surg/Trauma", "4160026"],
+        ["Medical Intensive Care Unit (MICU)", "40481392"],
+        ["Medical/Surgical (Gynecology)", "4150072"],
+        ["Medical/Surgical Intensive Care Unit (MICU/SICU)", "32037"],
+        ["Medicine/Cardiology Intermediate", "4149946"],
+        ["Neonatal Intensive Care Unit (NICU)", "4231410"],
+        ["Neuro Intermediate", "4150070"],
+        ["Neuro Stepdown", "4305525"],
+        ["Neuro Surgical Intensive Care Unit (Neuro SICU)", "4305366"],
+        ["Neurology", "4150070"],
+        ["Obstetrics (Postpartum & Antepartum)", "4148986"],
+        ["Obstetrics Antepartum", "4148986"],
+        ["Obstetrics Postpartum", "4148986"],
+        ["PACU", "4134563"],
+        ["PHYSICIAN REFERRAL", "38004207"],
+        ["Psychiatry", "4150077"],
+        ["Special Care Nursery (SCN)", "4150074"],
+        ["Surgery", "4150080"],
+        ["Surgery/Pancreatic/Biliary/Bariatric", "4148513"],
+        ["Surgery/Trauma", "4148517"],
+        ["Surgery/Vascular/Intermediate", "4150086"],
+        ["Surgical Intensive Care Unit (SICU)", "4305366"],
+        ["TRANSFER FROM HOSPITAL", "8717"],
+        ["TRANSFER FROM SKILLED NURSING FACILITY", "8863"],
+        ["Thoracic Surgery", "4148989"],
+        ["Transplant", "4147111"],
+        ["Trauma SICU (TSICU)", "763903"],
+        ["Vascular", "4150086"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

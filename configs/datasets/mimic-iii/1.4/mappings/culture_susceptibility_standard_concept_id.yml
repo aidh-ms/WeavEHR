@@ -1,0 +1,18 @@
+type: simple
+mappings:
+- pattern:
+    table: microbiologyevents
+    event: MICROBIOLOGY_SUSCEPTIBILITY
+    code: .+
+  columns:
+    text_value: |-
+      lookup(text_value, [
+        ["I", "4043352"],
+        ["P", "45880430"],
+        ["R", "4148441"],
+        ["S", "4038110"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

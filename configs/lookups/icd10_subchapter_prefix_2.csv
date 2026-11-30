@@ -1,0 +1,171 @@
+source,target
+A0,Intestinal infectious diseases
+A1,Tuberculosis
+A2,Certain zoonotic bacterial diseases
+A3,Other bacterial diseases
+A4,Other bacterial diseases
+A5,Infections with a predominantly sexual mode of transmission
+A8,Viral infections of the central nervous system
+A9,Arthropod-borne viral fevers and viral haemorrhagic fevers
+B0,Viral infections characterized by skin and mucous membrane lesions
+B1,Viral hepatitis
+B4,Mycoses
+B5,Protozoal diseases
+B7,Helminthiases
+D0,In situ neoplasms
+D1,Benign neoplasms
+D2,Benign neoplasms
+D4,Neoplasms of uncertain or unknown behaviour
+D7,Other diseases of blood and blood-forming organs
+D8,Certain disorders involving the immune mechanism
+E0,Disorders of thyroid gland
+E2,Disorders of other endocrine glands
+E3,Disorders of other endocrine glands
+E4,Malnutrition
+E5,Other nutritional deficiencies
+E7,Metabolic disorders
+E8,Metabolic disorders
+E9,Metabolic disorders
+F0,"Organic, including symptomatic, mental disorders"
+F1,Mental and behavioural disorders due to psychoactive substance use
+F2,"Schizophrenia, schizotypal and delusional disorders"
+F3,Mood [affective] disorders
+F4,"Neurotic, stress-related and somatoform disorders"
+F5,Behavioural syndromes associated with physiological disturbances and physical factors
+F6,Disorders of adult personality and behaviour
+F7,Mental retardation
+F8,Disorders of psychological development
+G0,Inflammatory diseases of the central nervous system
+G1,Systemic atrophies primarily affecting the central nervous system
+G2,Extrapyramidal and movement disorders
+G4,Episodic and paroxysmal disorders
+G5,"Nerve, nerve root and plexus disorders"
+G6,Polyneuropathies and other disorders of the peripheral nervous system
+G7,Diseases of myoneural junction and muscle
+G8,Cerebral palsy and other paralytic syndromes
+G9,Other disorders of the nervous system
+H0,"Disorders of eyelid, lacrimal system and orbit"
+H3,Disorders of choroid and retina
+H7,Diseases of middle ear and mastoid
+H8,Diseases of inner ear
+H9,Other disorders of ear
+I1,Hypertensive diseases
+I3,Other forms of heart disease
+I4,Other forms of heart disease
+I5,Other forms of heart disease
+I6,Cerebrovascular diseases
+I7,"Diseases of arteries, arterioles and capillaries"
+I8,"Diseases of veins, lymphatic vessels and lymph nodes, not elsewhere classified"
+I9,Other and unspecified disorders of the circulatory system
+J1,Influenza and pneumonia
+J2,Other acute lower respiratory infections
+J3,Other diseases of upper respiratory tract
+J4,Chronic lower respiratory diseases
+J6,Lung diseases due to external agents
+J7,Lung diseases due to external agents
+K0,"Diseases of oral cavity, salivary glands and jaws"
+K1,"Diseases of oral cavity, salivary glands and jaws"
+K2,"Diseases of oesophagus, stomach and duodenum"
+K4,Hernia
+K7,Diseases of liver
+K8,"Disorders of gallbladder, biliary tract and pancreas"
+K9,Other diseases of the digestive system
+L0,Infections of the skin and subcutaneous tissue
+L1,Bullous disorders
+L2,Dermatitis and eczema
+L3,Dermatitis and eczema
+L4,Papulosquamous disorders
+L6,Disorders of skin appendages
+L7,Disorders of skin appendages
+L8,Other disorders of the skin and subcutaneous tissue
+L9,Other disorders of the skin and subcutaneous tissue
+M0,Arthropathies
+M1,Arthropathies
+M2,Arthropathies
+M3,Systemic connective tissue disorders
+M4,Dorsopathies
+M5,Dorsopathies
+M6,Soft tissue disorders
+M7,Soft tissue disorders
+M8,Osteopathies and chondropathies
+N0,Glomerular diseases
+N3,Other diseases of urinary system
+N4,Diseases of male genital organs
+N5,Diseases of male genital organs
+N6,Disorders of breast
+N7,Inflammatory diseases of female pelvic organs
+N8,Noninflammatory disorders of female genital tract
+O0,Pregnancy with abortive outcome
+O1,"Oedema, proteinuria and hypertensive disorders in pregnancy, childbirth and the puerperium"
+O2,Other maternal disorders predominantly related to pregnancy
+O3,Maternal care related to the fetus and amniotic cavity and possible delivery problems
+O4,Maternal care related to the fetus and amniotic cavity and possible delivery problems
+O6,Complications of labour and delivery
+O7,Complications of labour and delivery
+P1,Birth trauma
+P2,Respiratory and cardiovascular disorders specific to the perinatal period
+P3,Infections specific to the perinatal period
+P5,Haemorrhagic and haematological disorders of fetus and newborn
+P6,Haemorrhagic and haematological disorders of fetus and newborn
+P8,Conditions involving the integument and temperature regulation of fetus and newborn
+P9,Other disorders originating in the perinatal period
+Q0,Congenital malformations of the nervous system
+Q1,"Congenital malformations of eye, ear, face and neck"
+Q2,Congenital malformations of the circulatory system
+Q4,Other congenital malformations of the digestive system
+Q5,Congenital malformations of genital organs
+Q7,Congenital malformations and deformations of the musculoskeletal system
+Q8,Other congenital malformations
+Q9,"Chromosomal abnormalities, not elsewhere classified"
+R0,Symptoms and signs involving the circulatory and respiratory systems
+R1,Symptoms and signs involving the digestive system and abdomen
+R3,Symptoms and signs involving the urinary system
+R5,General symptoms and signs
+R6,General symptoms and signs
+R7,"Abnormal findings on examination of blood, without diagnosis"
+S0,Injuries to the head
+S1,Injuries to the neck
+S2,Injuries to the thorax
+S3,"Injuries to the abdomen, lower back, lumbar spine and pelvis"
+S4,Injuries to the shoulder and upper arm
+S5,Injuries to the elbow and forearm
+S6,Injuries to the wrist and hand
+S7,Injuries to the hip and thigh
+S8,Injuries to the knee and lower leg
+S9,Injuries to the ankle and foot
+T2,Burns and corrosions
+T4,"Poisoning by drugs, medicaments and biological substances"
+T8,"Complications of surgical and medical care, not elsewhere classified"
+T9,"Sequelae of injuries, of poisoning and of other consequences of external causes"
+U0,Provisional assignment of new diseases of uncertain etiology or emergency use
+U1,Provisional assignment of new diseases of uncertain etiology or emergency use
+U2,Provisional assignment of new diseases of uncertain etiology or emergency use
+U3,Provisional assignment of new diseases of uncertain etiology or emergency use
+U4,Provisional assignment of new diseases of uncertain etiology or emergency use
+U8,Resistance to antimicrobial and antineoplastic drugs
+X0,Accidents
+X1,Accidents
+X2,Accidents
+X3,Accidents
+X4,Accidents
+X5,Accidents
+X6,Intentional self-harm
+X7,Intentional self-harm
+X9,Assault
+Y0,Assault
+Y1,Event of undetermined intent
+Y2,Event of undetermined intent
+Y4,Complications of medical and surgical care
+Y5,Complications of medical and surgical care
+Y6,Complications of medical and surgical care
+Y7,Complications of medical and surgical care
+Y9,Supplementary factors related to causes of morbidity and mortality classified elsewhere
+Z0,Persons encountering health services for examination and investigation
+Z1,Persons encountering health services for examination and investigation
+Z2,Persons with potential health hazards related to communicable diseases
+Z3,Persons encountering health services in circumstances related to reproduction
+Z4,Persons encountering health services for specific procedures and health care
+Z6,Persons with potential health hazards related to socioeconomic and psychosocial circumstances
+Z7,Persons encountering health services in other circumstances
+Z8,Persons with potential health hazards related to family and personal history and certain conditions
+Z9,Persons with potential health hazards related to family and personal history and certain conditions

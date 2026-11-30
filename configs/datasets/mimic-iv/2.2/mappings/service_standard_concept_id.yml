@@ -1,0 +1,33 @@
+type: simple
+mappings:
+- pattern:
+    table: services
+    event: SERVICE
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:SERVICE//)?([^/]+)(?:$|//)", 1), [
+        ["CMED", "4149946"],
+        ["CSURG", "4148511"],
+        ["DENT", "4148512"],
+        ["ENT", "4148991"],
+        ["EYE", "4148516"],
+        ["GU", "4148504"],
+        ["GYN", "4150072"],
+        ["MED", "4147091"],
+        ["NBB", "4160140"],
+        ["NMED", "4150070"],
+        ["OBS", "4148986"],
+        ["OMED", "4150083"],
+        ["ORTHO", "4150083"],
+        ["PSURG", "4150085"],
+        ["PSYCH", "4150077"],
+        ["SURG", "4150080"],
+        ["TRAUM", "4148517"],
+        ["TSURG", "4148989"],
+        ["VSURG", "4150086"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

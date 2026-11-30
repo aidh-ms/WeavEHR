@@ -1,0 +1,409 @@
+source,target
+A01,Non-Operative - Gastrointestinal
+A020,Non-Operative - Gastrointestinal
+A028,Non-Operative - Gastrointestinal
+A03,Non-Operative - Gastrointestinal
+A047,Non-Operative - Gastrointestinal
+A049,Non-Operative - Gastrointestinal
+A051,Non-Operative - Gastrointestinal
+A059,Non-Operative - Gastrointestinal
+A060,Non-Operative - Gastrointestinal
+A068,Non-Operative - Gastrointestinal
+A07,Non-Operative - Gastrointestinal
+A08,Non-Operative - Gastrointestinal
+A09,Non-Operative - Gastrointestinal
+A18,Non-Operative - Neurologic
+A289,Non-Operative - Neurologic
+A30,Non-Operative - Neurologic
+A312,Non-Operative - Neurologic
+A318,Non-Operative - Neurologic
+A32,Non-Operative - Neurologic
+A35,Non-Operative - Neurologic
+A36,Non-Operative - Neurologic
+A37,Non-Operative - Neurologic
+A38,Non-Operative - Neurologic
+A39,Non-Operative - Neurologic
+A4152,Non-Operative - Neurologic
+A42,Non-Operative - Neurologic
+A43,Non-Operative - Neurologic
+A480,Non-Operative - Neurologic
+A481,Non-Operative - Neurologic
+A483,Non-Operative - Neurologic
+A488,Non-Operative - Neurologic
+A499,Non-Operative - Neurologic
+A53,Non-Operative - Neurologic
+A54,Non-Operative - Neurologic
+A56,Non-Operative - Neurologic
+A64,Non-Operative - Neurologic
+A692,Non-Operative - Neurologic
+A6921,Non-Operative - Neurologic
+A810,Non-Operative - Neurologic
+A811,Non-Operative - Neurologic
+A812,Non-Operative - Neurologic
+A82,Non-Operative - Neurologic
+A83,Non-Operative - Neurologic
+A84,Non-Operative - Neurologic
+B16,Non-Operative - Gastrointestinal
+B171,Non-Operative - Gastrointestinal
+B179,Non-Operative - Gastrointestinal
+B181,Non-Operative - Gastrointestinal
+B182,Non-Operative - Gastrointestinal
+B189,Non-Operative - Gastrointestinal
+C16,Post-Operative - GI surgery for neoplasm
+C17,Post-Operative - GI surgery for neoplasm
+C18,Post-Operative - GI surgery for neoplasm
+C20,Post-Operative - GI surgery for neoplasm
+C22,Post-Operative - GI surgery for neoplasm
+C23,Post-Operative - GI surgery for neoplasm
+C24,Post-Operative - GI surgery for neoplasm
+C25,Post-Operative - GI surgery for neoplasm
+C261,Post-Operative - GI surgery for neoplasm
+C269,Post-Operative - GI surgery for neoplasm
+C720,Post-Operative - Craniotomy for neoplasm
+C729,Post-Operative - Craniotomy for neoplasm
+C780,Post-Operative - Thoracic surgery for neoplasm
+C782,Post-Operative - Thoracic surgery for neoplasm
+C783,Post-Operative - Thoracic surgery for neoplasm
+C786,Post-Operative - GI surgery for neoplasm
+C787,Post-Operative - GI surgery for neoplasm
+C788,Post-Operative - GI surgery for neoplasm
+E03,Non-Operative - Metabolic/Renal
+E035,Non-Operative - Metabolic/Renal
+E039,Non-Operative - Metabolic/Renal
+E04,Non-Operative - Metabolic/Renal
+E055,Non-Operative - Metabolic/Renal
+E059,Non-Operative - Metabolic/Renal
+E060,Non-Operative - Metabolic/Renal
+E061,Non-Operative - Metabolic/Renal
+E062,Non-Operative - Metabolic/Renal
+E063,Non-Operative - Metabolic/Renal
+E069,Non-Operative - Metabolic/Renal
+E0781,Non-Operative - Metabolic/Renal
+E079,Non-Operative - Metabolic/Renal
+E106,Non-Operative - Metabolic/Renal
+E109,Non-Operative - Metabolic/Renal
+E116,Non-Operative - Metabolic/Renal
+E119,Non-Operative - Metabolic/Renal
+E140,Non-Operative - Metabolic/Renal
+E1410,Non-Operative - Other - Diabetic ketoacidosis
+E142,Non-Operative - Metabolic/Renal
+E143,Non-Operative - Metabolic/Renal
+E144,Non-Operative - Metabolic/Renal
+E145,Non-Operative - Metabolic/Renal
+E146,Non-Operative - Metabolic/Renal
+E1460,Non-Operative - Metabolic/Renal
+E1463,Non-Operative - Metabolic/Renal
+E1464,Non-Operative - Metabolic/Renal
+E1468,Non-Operative - Metabolic/Renal
+E147,Non-Operative - Metabolic/Renal
+E149,Non-Operative - Metabolic/Renal
+E162,Non-Operative - Metabolic/Renal
+E20,Non-Operative - Metabolic/Renal
+E213,Non-Operative - Metabolic/Renal
+E214,Non-Operative - Metabolic/Renal
+E222,Non-Operative - Metabolic/Renal
+E229,Non-Operative - Metabolic/Renal
+E230,Non-Operative - Metabolic/Renal
+E232,Non-Operative - Metabolic/Renal
+E237,Non-Operative - Metabolic/Renal
+E242,Non-Operative - Metabolic/Renal
+E249,Non-Operative - Metabolic/Renal
+E25,Non-Operative - Metabolic/Renal
+E26,Non-Operative - Metabolic/Renal
+E271,Non-Operative - Metabolic/Renal
+E272,Non-Operative - Metabolic/Renal
+E273,Non-Operative - Metabolic/Renal
+E274,Non-Operative - Metabolic/Renal
+E275,Non-Operative - Metabolic/Renal
+E279,Non-Operative - Metabolic/Renal
+E282,Non-Operative - Metabolic/Renal
+E289,Non-Operative - Metabolic/Renal
+E29,Non-Operative - Metabolic/Renal
+E30,Non-Operative - Metabolic/Renal
+E31,Non-Operative - Metabolic/Renal
+E32,Non-Operative - Metabolic/Renal
+E340,Non-Operative - Metabolic/Renal
+E349,Non-Operative - Metabolic/Renal
+E46,Non-Operative - Metabolic/Renal
+E512,Non-Operative - Metabolic/Renal
+E519,Non-Operative - Metabolic/Renal
+E55,Non-Operative - Metabolic/Renal
+E561,Non-Operative - Metabolic/Renal
+E569,Non-Operative - Metabolic/Renal
+E63,Non-Operative - Metabolic/Renal
+E662,Non-Operative - Metabolic/Renal
+E668,Non-Operative - Metabolic/Renal
+E669,Non-Operative - Metabolic/Renal
+E67,Non-Operative - Metabolic/Renal
+E70,Non-Operative - Metabolic/Renal
+E703,Non-Operative - Metabolic/Renal
+E729,Non-Operative - Metabolic/Renal
+E73,Non-Operative - Metabolic/Renal
+E74,Non-Operative - Metabolic/Renal
+E75,Non-Operative - Metabolic/Renal
+E76,Non-Operative - Metabolic/Renal
+E77,Non-Operative - Metabolic/Renal
+E785,Non-Operative - Metabolic/Renal
+E789,Non-Operative - Metabolic/Renal
+E79,Non-Operative - Metabolic/Renal
+E802,Non-Operative - Metabolic/Renal
+E807,Non-Operative - Metabolic/Renal
+E830,Non-Operative - Metabolic/Renal
+E8310,Non-Operative - Metabolic/Renal
+E8319,Non-Operative - Metabolic/Renal
+E833,Non-Operative - Metabolic/Renal
+E8341,Non-Operative - Metabolic/Renal
+E8342,Non-Operative - Metabolic/Renal
+E8351,Non-Operative - Metabolic/Renal
+E8352,Non-Operative - Metabolic/Renal
+E839,Non-Operative - Metabolic/Renal
+E84,Non-Operative - Metabolic/Renal
+E85,Non-Operative - Metabolic/Renal
+E86,Non-Operative - Metabolic/Renal
+E870,Non-Operative - Metabolic/Renal
+E871,Non-Operative - Metabolic/Renal
+E872,Non-Operative - Metabolic/Renal
+E873,Non-Operative - Metabolic/Renal
+E875,Non-Operative - Metabolic/Renal
+E876,Non-Operative - Metabolic/Renal
+E877,Non-Operative - Metabolic/Renal
+E878,Non-Operative - Metabolic/Renal
+E8801,Non-Operative - Metabolic/Renal
+E883,Non-Operative - Metabolic/Renal
+E8880,Non-Operative - Metabolic/Renal
+E889,Non-Operative - Metabolic/Renal
+F100,Non-Operative - Other - Drug overdose
+F110,Non-Operative - Other - Drug overdose
+F120,Non-Operative - Other - Drug overdose
+F130,Non-Operative - Other - Drug overdose
+F140,Non-Operative - Other - Drug overdose
+F150,Non-Operative - Other - Drug overdose
+F160,Non-Operative - Other - Drug overdose
+F180,Non-Operative - Other - Drug overdose
+F190,Non-Operative - Other - Drug overdose
+G020,Non-Operative - Neurologic
+G021,Non-Operative - Neurologic
+G028,Non-Operative - Neurologic
+G030,Non-Operative - Neurologic
+G049,Non-Operative - Neurologic
+G050,Non-Operative - Neurologic
+G051,Non-Operative - Neurologic
+G052,Non-Operative - Neurologic
+G060,Non-Operative - Neurologic
+G061,Non-Operative - Neurologic
+G08,Non-Operative - Neurologic
+G10,Non-Operative - Neurologic
+I01,Non-Operative - Cardiovascular - Hypertension
+I10,Non-Operative - Cardiovascular - Hypertension
+I101,Non-Operative - Cardiovascular - Hypertension
+I150,Non-Operative - Cardiovascular - Hypertension
+I158,Non-Operative - Cardiovascular - Hypertension
+I200,Non-Operative - Cardiovascular - Coronary artery disease
+I209,Non-Operative - Cardiovascular - Coronary artery disease
+I213,Non-Operative - Cardiovascular - Coronary artery disease
+I214,Non-Operative - Cardiovascular - Coronary artery disease
+I219,Non-Operative - Cardiovascular - Coronary artery disease
+I241,Non-Operative - Cardiovascular - Coronary artery disease
+I249,Non-Operative - Cardiovascular - Coronary artery disease
+I2690,Non-Operative - Respiratory - Pulmonary embolus
+I2782,Non-Operative - Respiratory - Pulmonary embolus
+I311,Non-Operative - Cardiovascular
+I340,Non-Operative - Cardiovascular
+I341,Non-Operative - Cardiovascular
+I342,Non-Operative - Cardiovascular
+I349,Non-Operative - Cardiovascular
+I350,Non-Operative - Cardiovascular
+I351,Non-Operative - Cardiovascular
+I359,Non-Operative - Cardiovascular
+I360,Non-Operative - Cardiovascular
+I361,Non-Operative - Cardiovascular
+I369,Non-Operative - Cardiovascular
+I370,Non-Operative - Cardiovascular
+I371,Non-Operative - Cardiovascular
+I379,Non-Operative - Cardiovascular
+I38,Non-Operative - Cardiovascular
+I440,Non-Operative - Cardiovascular - Rhythm disturbance
+I441,Non-Operative - Cardiovascular - Rhythm disturbance
+I442,Non-Operative - Cardiovascular - Rhythm disturbance
+I447,Non-Operative - Cardiovascular - Rhythm disturbance
+I451,Non-Operative - Cardiovascular - Rhythm disturbance
+I456,Non-Operative - Cardiovascular - Rhythm disturbance
+I459,Non-Operative - Cardiovascular - Rhythm disturbance
+I461,Non-Operative - Cardiovascular - Postcardiac arrest
+I469,Non-Operative - Cardiovascular - Postcardiac arrest
+I471,Non-Operative - Cardiovascular - Rhythm disturbance
+I472,Non-Operative - Cardiovascular - Rhythm disturbance
+I490,Non-Operative - Cardiovascular - Rhythm disturbance
+I495,Non-Operative - Cardiovascular - Rhythm disturbance
+I499,Non-Operative - Cardiovascular - Rhythm disturbance
+I710,Non-Operative - Cardiovascular - Dissecting thoracic/abdominal aneurysm
+I711,Non-Operative - Cardiovascular - Dissecting thoracic/abdominal aneurysm
+I712,Non-Operative - Cardiovascular - Dissecting thoracic/abdominal aneurysm
+I713,Non-Operative - Cardiovascular - Dissecting thoracic/abdominal aneurysm
+I714,Non-Operative - Cardiovascular - Dissecting thoracic/abdominal aneurysm
+I718,Non-Operative - Cardiovascular - Dissecting thoracic/abdominal aneurysm
+I719,Non-Operative - Cardiovascular - Dissecting thoracic/abdominal aneurysm
+J01,Non-Operative - Respiratory
+J02,Non-Operative - Respiratory
+J11,Non-Operative - Respiratory - Infection
+J110,Non-Operative - Respiratory - Infection
+J111,Non-Operative - Respiratory - Infection
+J118,Non-Operative - Respiratory - Infection
+J12,Non-Operative - Respiratory - Infection
+J15,Non-Operative - Respiratory - Infection
+J172,Non-Operative - Respiratory - Infection
+J18,Non-Operative - Respiratory - Infection
+J22,Non-Operative - Respiratory - Infection
+J42,Non-Operative - Respiratory - Chronic obstructive pulmonary disease
+J439,Non-Operative - Respiratory - Chronic obstructive pulmonary disease
+J441,Non-Operative - Respiratory - Chronic obstructive pulmonary disease
+J448,Non-Operative - Respiratory - Chronic obstructive pulmonary disease
+J6790,Non-Operative - Respiratory - Aspiration/poisoning/toxic
+J6799,Non-Operative - Respiratory - Aspiration/poisoning/toxic
+J683,Non-Operative - Respiratory - Aspiration/poisoning/toxic
+J689,Non-Operative - Respiratory - Aspiration/poisoning/toxic
+J690,Non-Operative - Respiratory - Aspiration/poisoning/toxic
+J700,Non-Operative - Respiratory - Aspiration/poisoning/toxic
+J704,Non-Operative - Respiratory - Aspiration/poisoning/toxic
+J705,Non-Operative - Respiratory - Aspiration/poisoning/toxic
+J9581,Non-Operative - Respiratory - Pulmonary edema (non-cardiogenic)
+J9609,Post-Operative - Respiratory insufficiency after surgery
+J9699,Post-Operative - Respiratory insufficiency after surgery
+K2214,Non-Operative - Other - Gastrointestinal bleeding
+K2215,Post-Operative - Gastrointestinal perforation/obstruction
+K222,Post-Operative - Gastrointestinal perforation/obstruction
+K223,Post-Operative - Gastrointestinal perforation/obstruction
+K226,Non-Operative - Other - Gastrointestinal bleeding
+K254,Non-Operative - Other - Gastrointestinal bleeding
+K255,Post-Operative - Gastrointestinal perforation/obstruction
+K264,Non-Operative - Other - Gastrointestinal bleeding
+K265,Post-Operative - Gastrointestinal perforation/obstruction
+K274,Non-Operative - Other - Gastrointestinal bleeding
+K275,Post-Operative - Gastrointestinal perforation/obstruction
+K311,Post-Operative - Gastrointestinal perforation/obstruction
+K315,Post-Operative - Gastrointestinal perforation/obstruction
+K3180,Non-Operative - Other - Gastrointestinal bleeding
+K3188,Non-Operative - Other - Gastrointestinal bleeding
+K460,Post-Operative - Gastrointestinal perforation/obstruction
+K5520,Non-Operative - Other - Gastrointestinal bleeding
+K565,Post-Operative - Gastrointestinal perforation/obstruction
+K566,Post-Operative - Gastrointestinal perforation/obstruction
+K578,Post-Operative - Gastrointestinal perforation/obstruction
+K631,Post-Operative - Gastrointestinal perforation/obstruction
+K6380,Non-Operative - Other - Gastrointestinal bleeding
+K8081,Post-Operative - Gastrointestinal perforation/obstruction
+K820,Post-Operative - Gastrointestinal perforation/obstruction
+K822,Post-Operative - Gastrointestinal perforation/obstruction
+K920,Non-Operative - Other - Gastrointestinal bleeding
+K921,Non-Operative - Other - Gastrointestinal bleeding
+K922,Non-Operative - Other - Gastrointestinal bleeding
+N01,Non-Operative - Metabolic/Renal
+N03,Non-Operative - Metabolic/Renal
+N04,Non-Operative - Metabolic/Renal
+N05,Non-Operative - Metabolic/Renal
+N10,Non-Operative - Metabolic/Renal
+N11,Non-Operative - Metabolic/Renal
+N12,Non-Operative - Metabolic/Renal
+N133,Non-Operative - Metabolic/Renal
+N134,Non-Operative - Metabolic/Renal
+N137,Non-Operative - Metabolic/Renal
+N139,Non-Operative - Metabolic/Renal
+N14,Non-Operative - Metabolic/Renal
+N151,Non-Operative - Metabolic/Renal
+N170,Non-Operative - Metabolic/Renal
+N179,Non-Operative - Metabolic/Renal
+N181,Non-Operative - Metabolic/Renal
+N182,Non-Operative - Metabolic/Renal
+N183,Non-Operative - Metabolic/Renal
+N184,Non-Operative - Metabolic/Renal
+N185,Non-Operative - Metabolic/Renal
+N189,Non-Operative - Metabolic/Renal
+N19,Non-Operative - Metabolic/Renal
+N23,Non-Operative - Metabolic/Renal
+N250,Non-Operative - Metabolic/Renal
+N251,Non-Operative - Metabolic/Renal
+N258,Non-Operative - Metabolic/Renal
+N259,Non-Operative - Metabolic/Renal
+N279,Non-Operative - Metabolic/Renal
+N280,Non-Operative - Metabolic/Renal
+N281,Non-Operative - Metabolic/Renal
+N289,Non-Operative - Metabolic/Renal
+N300,Non-Operative - Metabolic/Renal
+N302,Non-Operative - Metabolic/Renal
+N304,Non-Operative - Metabolic/Renal
+N309,Non-Operative - Metabolic/Renal
+N31,Non-Operative - Metabolic/Renal
+N322,Non-Operative - Metabolic/Renal
+N324,Non-Operative - Metabolic/Renal
+N329,Non-Operative - Metabolic/Renal
+N34,Non-Operative - Metabolic/Renal
+N35,Non-Operative - Metabolic/Renal
+N36,Non-Operative - Metabolic/Renal
+N390,Non-Operative - Metabolic/Renal
+N399,Non-Operative - Metabolic/Renal
+O880,Non-Operative - Respiratory - Pulmonary embolus
+O881,Non-Operative - Respiratory - Pulmonary embolus
+O882,Non-Operative - Respiratory - Pulmonary embolus
+O883,Non-Operative - Respiratory - Pulmonary embolus
+R0689,Post-Operative - Respiratory insufficiency after surgery
+R0902,Post-Operative - Respiratory insufficiency after surgery
+R092,Non-Operative - Respiratory - Postrespiratory arrest
+R560,Non-Operative - Neurologic - Seizure disorder
+R5688,Non-Operative - Neurologic - Seizure disorder
+R570,Non-Operative - Cardiovascular - Cardiogenic shock
+R571,Non-Operative - Cardiovascular - Hemorrhagic shock/hypovolemia
+R572,Non-Operative - Cardiovascular - Sepsis
+R650,Non-Operative - Cardiovascular - Sepsis
+R651,Non-Operative - Cardiovascular - Sepsis
+S01,Non-Operative - Trauma - Head trauma
+S020,Non-Operative - Trauma - Head trauma
+S025,Non-Operative - Trauma - Head trauma
+S029,Non-Operative - Trauma - Head trauma
+S03,Non-Operative - Trauma - Head trauma
+S04,Non-Operative - Trauma - Head trauma
+S05,Non-Operative - Trauma - Head trauma
+S060,Non-Operative - Trauma - Head trauma
+S061,Non-Operative - Trauma - Head trauma
+S062,Non-Operative - Trauma - Head trauma
+S063,Non-Operative - Trauma - Head trauma
+S069,Non-Operative - Trauma - Head trauma
+S092,Non-Operative - Trauma - Head trauma
+S099,Non-Operative - Trauma - Head trauma
+S10,Non-Operative - Trauma - Head trauma
+T383,Non-Operative - Other - Drug overdose
+T388,Non-Operative - Other - Drug overdose
+T390,Non-Operative - Other - Drug overdose
+T391,Non-Operative - Other - Drug overdose
+T393,Non-Operative - Other - Drug overdose
+T405,Non-Operative - Other - Drug overdose
+T406,Non-Operative - Other - Drug overdose
+T409,Non-Operative - Other - Drug overdose
+T41,Non-Operative - Other - Drug overdose
+T424,Non-Operative - Other - Drug overdose
+T426,Non-Operative - Other - Drug overdose
+T427,Non-Operative - Other - Drug overdose
+T430,Non-Operative - Other - Drug overdose
+T432,Non-Operative - Other - Drug overdose
+T436,Non-Operative - Other - Drug overdose
+T439,Non-Operative - Other - Drug overdose
+T447,Non-Operative - Other - Drug overdose
+T451,Non-Operative - Other - Drug overdose
+T455,Non-Operative - Other - Drug overdose
+T456,Non-Operative - Other - Drug overdose
+T461,Non-Operative - Other - Drug overdose
+T462,Non-Operative - Other - Drug overdose
+T469,Non-Operative - Other - Drug overdose
+T481,Non-Operative - Other - Drug overdose
+T509,Non-Operative - Other - Drug overdose
+T510,Non-Operative - Other - Drug overdose
+T518,Non-Operative - Other - Drug overdose
+T52,Non-Operative - Other - Drug overdose
+T542,Non-Operative - Other - Drug overdose
+T543,Non-Operative - Other - Drug overdose
+T549,Non-Operative - Other - Drug overdose
+T56,Non-Operative - Other - Drug overdose
+T58,Non-Operative - Other - Drug overdose
+T59,Non-Operative - Other - Drug overdose
+T60,Non-Operative - Other - Drug overdose
+T629,Non-Operative - Other - Drug overdose
+T63,Non-Operative - Other - Drug overdose

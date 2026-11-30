@@ -1,0 +1,19 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: ETHNICITY
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:ETHNICITY//)?([^/]+)(?:$|//)", 1), [
+        ["AMERICAN INDIAN/ALASKA NATIVE", "8657"],
+        ["ASIAN", "8515"],
+        ["BLACK/AFRICAN AMERICAN", "8516"],
+        ["HISPANIC/LATINO", "38003563"],
+        ["WHITE", "8527"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

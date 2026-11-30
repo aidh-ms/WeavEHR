@@ -1,0 +1,9 @@
+name: diagnosis_icd10_group
+version: 1.0.0
+extension_columns:
+  dataset: col(dataset)
+  table: col(table)
+  source_event: col(event)
+  chapter: cast(None, "string")
+  subchapter: cast(None, "string")
+  apache_group: cast(None, "string")

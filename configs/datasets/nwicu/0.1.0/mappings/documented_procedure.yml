@@ -1,0 +1,22 @@
+type: simple
+mappings:
+- pattern:
+    table: procedureevents
+    event: PROCEDURE_START
+    code: .+
+  columns:
+    text_value: code.str.extract(r"^(?:PROCEDURE_START//)?(?:[^/]*//){1}(.+)$", 1)
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)
+- pattern:
+    table: procedureevents
+    event: PROCEDURE_END
+    code: .+
+  columns:
+    text_value: code.str.extract(r"^(?:PROCEDURE_END//)?(?:[^/]*//){1}(.+)$", 1)
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

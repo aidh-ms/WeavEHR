@@ -1,0 +1,19 @@
+type: simple
+mappings:
+- pattern:
+    table: transfers
+    event: TRANSFER_TO
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:TRANSFER_TO//)?(?:[^/]*//){1}(.+)$", 1), [
+        ["Emergency Department", "8870"],
+        ["Emergency Department Observation", "8870"],
+        ["Medicine", "38004515"],
+        ["Medicine/Cardiology", "581383"],
+        ["Nursery - Well Babies", "4160140"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

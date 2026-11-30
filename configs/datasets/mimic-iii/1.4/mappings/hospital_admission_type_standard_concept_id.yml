@@ -1,0 +1,18 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: HOSPITAL_ADMISSION
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:HOSPITAL_ADMISSION//)?([^/]+)(?:$|//)", 1), [
+        ["ELECTIVE", "9201"],
+        ["EMERGENCY", "262"],
+        ["NEWBORN", "9201"],
+        ["URGENT", "262"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

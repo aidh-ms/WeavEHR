@@ -181,3 +181,5 @@ Bare names reach your callback as `ColumnRef` (a `str` subclass), and quoted str
 An unlisted or missing input yields null. A duplicate source key raises an error.
 For example, `lookup(text_value, [["CVVH", "hemofiltration"], ["CVVHD", "hemodialysis"]])`
 harmonizes two recorded dialysis modes. Use `drop_na(text_value)` to omit unrecognized values.
+
+For a shared dictionary, put a UTF-8 CSV with the header `source,target` in the configuration root's `lookups/` directory. For example, `lookup(normalized_code, "icd9_to_icd10_diagnoses")` reads `lookups/icd9_to_icd10_diagnoses.csv`. Both columns are strings, including codes with leading zeros. The first matching file in the configuration search order supplies the complete dictionary.

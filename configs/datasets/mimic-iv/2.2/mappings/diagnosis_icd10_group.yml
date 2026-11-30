@@ -1,0 +1,22 @@
+type: simple
+mappings:
+- pattern:
+    table: diagnoses_icd
+    event: DIAGNOSIS
+    code: (?:^|//)ICD//10//
+  callbacks:
+  - code.str.extract(r"(?:^|//)ICD//10//([^/]+)(?:$|//)", 1).str.replace_all(r"\.", "", output=icd10)
+  - lookup(icd10.str.slice(0, 2), "icd10_chapter_prefix_2", output=chapter_0)
+  - lookup(icd10.str.slice(0, 1), "icd10_chapter_prefix_1", output=chapter_1)
+  - lookup(icd10.str.slice(0, 3), "icd10_subchapter_prefix_3", output=subchapter_0)
+  - lookup(icd10.str.slice(0, 2), "icd10_subchapter_prefix_2", output=subchapter_1)
+  - lookup(icd10.str.slice(0, 1), "icd10_subchapter_prefix_1", output=subchapter_2)
+  columns:
+    text_value: col(icd10)
+    extension:
+      source_event: col(event)
+      chapter: first_not_null(chapter_0, chapter_1)
+      subchapter: first_not_null(subchapter_0, subchapter_1, subchapter_2)
+      apache_group: lookup(icd10, "icd10_apache_group")
+  filters:
+  - drop_na(text_value)

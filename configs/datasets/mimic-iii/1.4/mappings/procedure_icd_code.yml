@@ -1,0 +1,16 @@
+type: simple
+mappings:
+- pattern:
+    table: procedures_icd
+    event: PROCEDURE
+    code: (?:^|//)ICD//9//
+  columns:
+    text_value: code.str.extract(r"(?:^|//)ICD//(?:9|10)//([^/]+)(?:$|//)", 1)
+    extension:
+      source_event: col(event)
+      icd_version: code.str.extract(r"(?:^|//)ICD//(9|10)//", 1)
+      crosswalk_code: lookup(normalized_code, "icd9_to_icd10_procedures")
+  filters:
+  - drop_na(text_value)
+  callbacks:
+  - code.str.extract(r"(?:^|//)ICD//(?:9|10)//([^/]+)(?:$|//)", 1).str.replace_all(r"\.", "", output=normalized_code)

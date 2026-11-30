@@ -1,0 +1,479 @@
+source,target
+A60,Infections with a predominantly sexual mode of transmission
+A61,Infections with a predominantly sexual mode of transmission
+A62,Infections with a predominantly sexual mode of transmission
+A63,Infections with a predominantly sexual mode of transmission
+A64,Infections with a predominantly sexual mode of transmission
+A65,Other spirochaetal diseases
+A66,Other spirochaetal diseases
+A67,Other spirochaetal diseases
+A68,Other spirochaetal diseases
+A69,Other spirochaetal diseases
+A70,Other diseases caused by chlamydiae
+A71,Other diseases caused by chlamydiae
+A72,Other diseases caused by chlamydiae
+A73,Other diseases caused by chlamydiae
+A74,Other diseases caused by chlamydiae
+A75,Rickettsioses
+A76,Rickettsioses
+A77,Rickettsioses
+A78,Rickettsioses
+A79,Rickettsioses
+B20,Human immunodeficiency virus [HIV] disease
+B21,Human immunodeficiency virus [HIV] disease
+B22,Human immunodeficiency virus [HIV] disease
+B23,Human immunodeficiency virus [HIV] disease
+B24,Human immunodeficiency virus [HIV] disease
+B25,Other viral diseases
+B26,Other viral diseases
+B27,Other viral diseases
+B28,Other viral diseases
+B29,Other viral diseases
+B30,Other viral diseases
+B31,Other viral diseases
+B32,Other viral diseases
+B33,Other viral diseases
+B34,Other viral diseases
+B35,Mycoses
+B36,Mycoses
+B37,Mycoses
+B38,Mycoses
+B39,Mycoses
+B61,Protozoal diseases
+B62,Protozoal diseases
+B63,Protozoal diseases
+B64,Protozoal diseases
+B65,Helminthiases
+B66,Helminthiases
+B67,Helminthiases
+B68,Helminthiases
+B69,Helminthiases
+B80,Helminthiases
+B81,Helminthiases
+B82,Helminthiases
+B83,Helminthiases
+B85,"Pediculosis, acariasis and other infestations"
+B86,"Pediculosis, acariasis and other infestations"
+B87,"Pediculosis, acariasis and other infestations"
+B88,"Pediculosis, acariasis and other infestations"
+B89,"Pediculosis, acariasis and other infestations"
+B90,Sequelae of infectious and parasitic diseases
+B91,Sequelae of infectious and parasitic diseases
+B92,Sequelae of infectious and parasitic diseases
+B93,Sequelae of infectious and parasitic diseases
+B94,Sequelae of infectious and parasitic diseases
+B95,"Bacterial, viral and other infectious agents"
+B96,"Bacterial, viral and other infectious agents"
+B97,"Bacterial, viral and other infectious agents"
+B98,"Bacterial, viral and other infectious agents"
+B99,Other infectious diseases
+D30,Benign neoplasms
+D31,Benign neoplasms
+D32,Benign neoplasms
+D33,Benign neoplasms
+D34,Benign neoplasms
+D35,Benign neoplasms
+D36,Benign neoplasms
+D37,Neoplasms of uncertain or unknown behaviour
+D38,Neoplasms of uncertain or unknown behaviour
+D39,Neoplasms of uncertain or unknown behaviour
+D50,Nutritional anaemias
+D51,Nutritional anaemias
+D52,Nutritional anaemias
+D53,Nutritional anaemias
+D55,Haemolytic anaemias
+D56,Haemolytic anaemias
+D57,Haemolytic anaemias
+D58,Haemolytic anaemias
+D59,Haemolytic anaemias
+D60,Aplastic and other anaemias
+D61,Aplastic and other anaemias
+D62,Aplastic and other anaemias
+D63,Aplastic and other anaemias
+D64,Aplastic and other anaemias
+D65,"Coagulation defects, purpura and other haemorrhagic conditions"
+D66,"Coagulation defects, purpura and other haemorrhagic conditions"
+D67,"Coagulation defects, purpura and other haemorrhagic conditions"
+D68,"Coagulation defects, purpura and other haemorrhagic conditions"
+D69,"Coagulation defects, purpura and other haemorrhagic conditions"
+E10,Diabetes mellitus
+E11,Diabetes mellitus
+E12,Diabetes mellitus
+E13,Diabetes mellitus
+E14,Diabetes mellitus
+E15,Other disorders of glucose regulation and pancreatic internal secretion
+E16,Other disorders of glucose regulation and pancreatic internal secretion
+E60,Other nutritional deficiencies
+E61,Other nutritional deficiencies
+E62,Other nutritional deficiencies
+E63,Other nutritional deficiencies
+E64,Other nutritional deficiencies
+E65,Obesity and other hyperalimentation
+E66,Obesity and other hyperalimentation
+E67,Obesity and other hyperalimentation
+E68,Obesity and other hyperalimentation
+E69,Obesity and other hyperalimentation
+F90,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F91,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F92,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F93,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F94,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F95,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F96,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F97,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F98,Behavioural and emotional disorders with onset usually occurring in childhood and adolescence
+F99,Unspecified mental disorder
+G30,Other degenerative diseases of the nervous system
+G31,Other degenerative diseases of the nervous system
+G32,Other degenerative diseases of the nervous system
+G35,Demyelinating diseases of the central nervous system
+G36,Demyelinating diseases of the central nervous system
+G37,Demyelinating diseases of the central nervous system
+G38,Demyelinating diseases of the central nervous system
+G39,Demyelinating diseases of the central nervous system
+H10,Disorders of conjunctiva
+H11,Disorders of conjunctiva
+H12,Disorders of conjunctiva
+H13,Disorders of conjunctiva
+H15,"Disorders of sclera, cornea, iris and ciliary body"
+H16,"Disorders of sclera, cornea, iris and ciliary body"
+H17,"Disorders of sclera, cornea, iris and ciliary body"
+H18,"Disorders of sclera, cornea, iris and ciliary body"
+H19,"Disorders of sclera, cornea, iris and ciliary body"
+H20,"Disorders of sclera, cornea, iris and ciliary body"
+H21,"Disorders of sclera, cornea, iris and ciliary body"
+H22,"Disorders of sclera, cornea, iris and ciliary body"
+H25,Disorders of lens
+H26,Disorders of lens
+H27,Disorders of lens
+H28,Disorders of lens
+H40,Glaucoma
+H41,Glaucoma
+H42,Glaucoma
+H43,Disorders of vitreous body and globe
+H44,Disorders of vitreous body and globe
+H45,Disorders of vitreous body and globe
+H46,Disorders of optic nerve and visual pathways
+H47,Disorders of optic nerve and visual pathways
+H48,Disorders of optic nerve and visual pathways
+H49,"Disorders of ocular muscles, binocular movement, accommodation and refraction"
+H50,"Disorders of ocular muscles, binocular movement, accommodation and refraction"
+H51,"Disorders of ocular muscles, binocular movement, accommodation and refraction"
+H52,"Disorders of ocular muscles, binocular movement, accommodation and refraction"
+H53,Visual disturbances and blindness
+H54,Visual disturbances and blindness
+H55,Other disorders of eye and adnexa
+H56,Other disorders of eye and adnexa
+H57,Other disorders of eye and adnexa
+H58,Other disorders of eye and adnexa
+H60,Diseases of external ear
+H61,Diseases of external ear
+H62,Diseases of external ear
+H65,Diseases of middle ear and mastoid
+H66,Diseases of middle ear and mastoid
+H67,Diseases of middle ear and mastoid
+H68,Diseases of middle ear and mastoid
+H69,Diseases of middle ear and mastoid
+I00,Acute rheumatic fever
+I01,Acute rheumatic fever
+I02,Acute rheumatic fever
+I05,Chronic rheumatic heart diseases
+I06,Chronic rheumatic heart diseases
+I07,Chronic rheumatic heart diseases
+I08,Chronic rheumatic heart diseases
+I09,Chronic rheumatic heart diseases
+I20,Ischaemic heart diseases
+I21,Ischaemic heart diseases
+I22,Ischaemic heart diseases
+I23,Ischaemic heart diseases
+I24,Ischaemic heart diseases
+I25,Ischaemic heart diseases
+I26,Pulmonary heart disease and diseases of pulmonary circulation
+I27,Pulmonary heart disease and diseases of pulmonary circulation
+I28,Pulmonary heart disease and diseases of pulmonary circulation
+J00,Acute upper respiratory infections
+J01,Acute upper respiratory infections
+J02,Acute upper respiratory infections
+J03,Acute upper respiratory infections
+J04,Acute upper respiratory infections
+J05,Acute upper respiratory infections
+J06,Acute upper respiratory infections
+J09,Influenza and pneumonia
+J80,Other respiratory diseases principally affecting the interstitium
+J81,Other respiratory diseases principally affecting the interstitium
+J82,Other respiratory diseases principally affecting the interstitium
+J83,Other respiratory diseases principally affecting the interstitium
+J84,Other respiratory diseases principally affecting the interstitium
+J85,Suppurative and necrotic conditions of lower respiratory tract
+J86,Suppurative and necrotic conditions of lower respiratory tract
+J90,Other diseases of pleura
+J91,Other diseases of pleura
+J92,Other diseases of pleura
+J93,Other diseases of pleura
+J94,Other diseases of pleura
+J95,Other diseases of the respiratory system
+J96,Other diseases of the respiratory system
+J97,Other diseases of the respiratory system
+J98,Other diseases of the respiratory system
+J99,Other diseases of the respiratory system
+K30,"Diseases of oesophagus, stomach and duodenum"
+K31,"Diseases of oesophagus, stomach and duodenum"
+K35,Diseases of appendix
+K36,Diseases of appendix
+K37,Diseases of appendix
+K38,Diseases of appendix
+K50,Noninfective enteritis and colitis
+K51,Noninfective enteritis and colitis
+K52,Noninfective enteritis and colitis
+K55,Other diseases of intestines
+K56,Other diseases of intestines
+K57,Other diseases of intestines
+K58,Other diseases of intestines
+K59,Other diseases of intestines
+K60,Other diseases of intestines
+K61,Other diseases of intestines
+K62,Other diseases of intestines
+K63,Other diseases of intestines
+K64,Other diseases of intestines
+K65,Diseases of peritoneum
+K66,Diseases of peritoneum
+K67,Diseases of peritoneum
+L50,Urticaria and erythema
+L51,Urticaria and erythema
+L52,Urticaria and erythema
+L53,Urticaria and erythema
+L54,Urticaria and erythema
+L55,Radiation-related disorders of the skin and subcutaneous tissue
+L56,Radiation-related disorders of the skin and subcutaneous tissue
+L57,Radiation-related disorders of the skin and subcutaneous tissue
+L58,Radiation-related disorders of the skin and subcutaneous tissue
+L59,Radiation-related disorders of the skin and subcutaneous tissue
+M91,Osteopathies and chondropathies
+M92,Osteopathies and chondropathies
+M93,Osteopathies and chondropathies
+M94,Osteopathies and chondropathies
+M95,Other disorders of the musculoskeletal system and connective tissue
+M96,Other disorders of the musculoskeletal system and connective tissue
+M97,Other disorders of the musculoskeletal system and connective tissue
+M98,Other disorders of the musculoskeletal system and connective tissue
+M99,Other disorders of the musculoskeletal system and connective tissue
+N10,Renal tubulo-interstitial diseases
+N11,Renal tubulo-interstitial diseases
+N12,Renal tubulo-interstitial diseases
+N13,Renal tubulo-interstitial diseases
+N14,Renal tubulo-interstitial diseases
+N15,Renal tubulo-interstitial diseases
+N16,Renal tubulo-interstitial diseases
+N17,Renal failure
+N18,Renal failure
+N19,Renal failure
+N20,Urolithiasis
+N21,Urolithiasis
+N22,Urolithiasis
+N23,Urolithiasis
+N25,Other disorders of kidney and ureter
+N26,Other disorders of kidney and ureter
+N27,Other disorders of kidney and ureter
+N28,Other disorders of kidney and ureter
+N29,Other disorders of kidney and ureter
+N90,Noninflammatory disorders of female genital tract
+N91,Noninflammatory disorders of female genital tract
+N92,Noninflammatory disorders of female genital tract
+N93,Noninflammatory disorders of female genital tract
+N94,Noninflammatory disorders of female genital tract
+N95,Noninflammatory disorders of female genital tract
+N96,Noninflammatory disorders of female genital tract
+N97,Noninflammatory disorders of female genital tract
+N98,Noninflammatory disorders of female genital tract
+N99,Other disorders of the genitourinary system
+O80,Delivery
+O81,Delivery
+O82,Delivery
+O83,Delivery
+O84,Delivery
+O85,Complications predominantly related to the puerperium
+O86,Complications predominantly related to the puerperium
+O87,Complications predominantly related to the puerperium
+O88,Complications predominantly related to the puerperium
+O89,Complications predominantly related to the puerperium
+O90,Complications predominantly related to the puerperium
+O91,Complications predominantly related to the puerperium
+O92,Complications predominantly related to the puerperium
+O94,"Other obstetric conditions, not elsewhere classified"
+O95,"Other obstetric conditions, not elsewhere classified"
+O96,"Other obstetric conditions, not elsewhere classified"
+O97,"Other obstetric conditions, not elsewhere classified"
+O98,"Other obstetric conditions, not elsewhere classified"
+O99,"Other obstetric conditions, not elsewhere classified"
+P00,"Fetus and newborn affected by maternal factors and by complications of pregnancy, labour and delivery"
+P01,"Fetus and newborn affected by maternal factors and by complications of pregnancy, labour and delivery"
+P02,"Fetus and newborn affected by maternal factors and by complications of pregnancy, labour and delivery"
+P03,"Fetus and newborn affected by maternal factors and by complications of pregnancy, labour and delivery"
+P04,"Fetus and newborn affected by maternal factors and by complications of pregnancy, labour and delivery"
+P05,Disorders related to length of gestation and fetal growth
+P06,Disorders related to length of gestation and fetal growth
+P07,Disorders related to length of gestation and fetal growth
+P08,Disorders related to length of gestation and fetal growth
+P70,Transitory endocrine and metabolic disorders specific to fetus and newborn
+P71,Transitory endocrine and metabolic disorders specific to fetus and newborn
+P72,Transitory endocrine and metabolic disorders specific to fetus and newborn
+P73,Transitory endocrine and metabolic disorders specific to fetus and newborn
+P74,Transitory endocrine and metabolic disorders specific to fetus and newborn
+P75,Digestive system disorders of fetus and newborn
+P76,Digestive system disorders of fetus and newborn
+P77,Digestive system disorders of fetus and newborn
+P78,Digestive system disorders of fetus and newborn
+Q30,Congenital malformations of the respiratory system
+Q31,Congenital malformations of the respiratory system
+Q32,Congenital malformations of the respiratory system
+Q33,Congenital malformations of the respiratory system
+Q34,Congenital malformations of the respiratory system
+Q35,Cleft lip and cleft palate
+Q36,Cleft lip and cleft palate
+Q37,Cleft lip and cleft palate
+Q38,Other congenital malformations of the digestive system
+Q39,Other congenital malformations of the digestive system
+Q60,Congenital malformations of the urinary system
+Q61,Congenital malformations of the urinary system
+Q62,Congenital malformations of the urinary system
+Q63,Congenital malformations of the urinary system
+Q64,Congenital malformations of the urinary system
+Q65,Congenital malformations and deformations of the musculoskeletal system
+Q66,Congenital malformations and deformations of the musculoskeletal system
+Q67,Congenital malformations and deformations of the musculoskeletal system
+Q68,Congenital malformations and deformations of the musculoskeletal system
+Q69,Congenital malformations and deformations of the musculoskeletal system
+R20,Symptoms and signs involving the skin and subcutaneous tissue
+R21,Symptoms and signs involving the skin and subcutaneous tissue
+R22,Symptoms and signs involving the skin and subcutaneous tissue
+R23,Symptoms and signs involving the skin and subcutaneous tissue
+R25,Symptoms and signs involving the nervous and musculoskeletal systems
+R26,Symptoms and signs involving the nervous and musculoskeletal systems
+R27,Symptoms and signs involving the nervous and musculoskeletal systems
+R29,Symptoms and signs involving the nervous and musculoskeletal systems
+R40,"Symptoms and signs involving cognition, perception, emotional state and behaviour"
+R41,"Symptoms and signs involving cognition, perception, emotional state and behaviour"
+R42,"Symptoms and signs involving cognition, perception, emotional state and behaviour"
+R43,"Symptoms and signs involving cognition, perception, emotional state and behaviour"
+R44,"Symptoms and signs involving cognition, perception, emotional state and behaviour"
+R45,"Symptoms and signs involving cognition, perception, emotional state and behaviour"
+R46,"Symptoms and signs involving cognition, perception, emotional state and behaviour"
+R47,Symptoms and signs involving speech and voice
+R48,Symptoms and signs involving speech and voice
+R49,Symptoms and signs involving speech and voice
+R80,"Abnormal findings on examination of urine, without diagnosis"
+R81,"Abnormal findings on examination of urine, without diagnosis"
+R82,"Abnormal findings on examination of urine, without diagnosis"
+R83,"Abnormal findings on examination of other body fluids, substances and tissues, without diagnosis"
+R84,"Abnormal findings on examination of other body fluids, substances and tissues, without diagnosis"
+R85,"Abnormal findings on examination of other body fluids, substances and tissues, without diagnosis"
+R86,"Abnormal findings on examination of other body fluids, substances and tissues, without diagnosis"
+R87,"Abnormal findings on examination of other body fluids, substances and tissues, without diagnosis"
+R88,"Abnormal findings on examination of other body fluids, substances and tissues, without diagnosis"
+R89,"Abnormal findings on examination of other body fluids, substances and tissues, without diagnosis"
+R90,"Abnormal findings on diagnostic imaging and in function studies, without diagnosis"
+R91,"Abnormal findings on diagnostic imaging and in function studies, without diagnosis"
+R92,"Abnormal findings on diagnostic imaging and in function studies, without diagnosis"
+R93,"Abnormal findings on diagnostic imaging and in function studies, without diagnosis"
+R94,"Abnormal findings on diagnostic imaging and in function studies, without diagnosis"
+R95,Ill-defined and unknown causes of mortality
+R96,Ill-defined and unknown causes of mortality
+R97,Ill-defined and unknown causes of mortality
+R98,Ill-defined and unknown causes of mortality
+R99,Ill-defined and unknown causes of mortality
+T00,Injuries involving multiple body regions
+T01,Injuries involving multiple body regions
+T02,Injuries involving multiple body regions
+T03,Injuries involving multiple body regions
+T04,Injuries involving multiple body regions
+T05,Injuries involving multiple body regions
+T06,Injuries involving multiple body regions
+T07,Injuries involving multiple body regions
+T08,"Injuries to unspecified part of trunk, limb or body region"
+T09,"Injuries to unspecified part of trunk, limb or body region"
+T10,"Injuries to unspecified part of trunk, limb or body region"
+T11,"Injuries to unspecified part of trunk, limb or body region"
+T12,"Injuries to unspecified part of trunk, limb or body region"
+T13,"Injuries to unspecified part of trunk, limb or body region"
+T14,"Injuries to unspecified part of trunk, limb or body region"
+T15,Effects of foreign body entering through natural orifice
+T16,Effects of foreign body entering through natural orifice
+T17,Effects of foreign body entering through natural orifice
+T18,Effects of foreign body entering through natural orifice
+T19,Effects of foreign body entering through natural orifice
+T30,Burns and corrosions
+T31,Burns and corrosions
+T32,Burns and corrosions
+T33,Frostbite
+T34,Frostbite
+T35,Frostbite
+T36,"Poisoning by drugs, medicaments and biological substances"
+T37,"Poisoning by drugs, medicaments and biological substances"
+T38,"Poisoning by drugs, medicaments and biological substances"
+T39,"Poisoning by drugs, medicaments and biological substances"
+T50,"Poisoning by drugs, medicaments and biological substances"
+T51,Toxic effects of substances chiefly nonmedicinal as to source
+T52,Toxic effects of substances chiefly nonmedicinal as to source
+T53,Toxic effects of substances chiefly nonmedicinal as to source
+T54,Toxic effects of substances chiefly nonmedicinal as to source
+T55,Toxic effects of substances chiefly nonmedicinal as to source
+T56,Toxic effects of substances chiefly nonmedicinal as to source
+T57,Toxic effects of substances chiefly nonmedicinal as to source
+T58,Toxic effects of substances chiefly nonmedicinal as to source
+T59,Toxic effects of substances chiefly nonmedicinal as to source
+T60,Toxic effects of substances chiefly nonmedicinal as to source
+T61,Toxic effects of substances chiefly nonmedicinal as to source
+T62,Toxic effects of substances chiefly nonmedicinal as to source
+T63,Toxic effects of substances chiefly nonmedicinal as to source
+T64,Toxic effects of substances chiefly nonmedicinal as to source
+T65,Toxic effects of substances chiefly nonmedicinal as to source
+T66,Other and unspecified effects of external causes
+T67,Other and unspecified effects of external causes
+T68,Other and unspecified effects of external causes
+T69,Other and unspecified effects of external causes
+T70,Other and unspecified effects of external causes
+T71,Other and unspecified effects of external causes
+T72,Other and unspecified effects of external causes
+T73,Other and unspecified effects of external causes
+T74,Other and unspecified effects of external causes
+T75,Other and unspecified effects of external causes
+T76,Other and unspecified effects of external causes
+T77,Other and unspecified effects of external causes
+T78,Other and unspecified effects of external causes
+T79,Certain early complications of trauma
+X80,Intentional self-harm
+X81,Intentional self-harm
+X82,Intentional self-harm
+X83,Intentional self-harm
+X84,Intentional self-harm
+X85,Assault
+X86,Assault
+X87,Assault
+X88,Assault
+X89,Assault
+Y30,Event of undetermined intent
+Y31,Event of undetermined intent
+Y32,Event of undetermined intent
+Y33,Event of undetermined intent
+Y34,Event of undetermined intent
+Y35,Legal intervention and operations of war
+Y36,Legal intervention and operations of war
+Y80,Complications of medical and surgical care
+Y81,Complications of medical and surgical care
+Y82,Complications of medical and surgical care
+Y83,Complications of medical and surgical care
+Y84,Complications of medical and surgical care
+Y85,Sequelae of external causes of morbidity and mortality
+Y86,Sequelae of external causes of morbidity and mortality
+Y87,Sequelae of external causes of morbidity and mortality
+Y88,Sequelae of external causes of morbidity and mortality
+Y89,Sequelae of external causes of morbidity and mortality
+Z51,Persons encountering health services for specific procedures and health care
+Z52,Persons encountering health services for specific procedures and health care
+Z53,Persons encountering health services for specific procedures and health care
+Z54,Persons encountering health services for specific procedures and health care
+Z55,Persons with potential health hazards related to socioeconomic and psychosocial circumstances
+Z56,Persons with potential health hazards related to socioeconomic and psychosocial circumstances
+Z57,Persons with potential health hazards related to socioeconomic and psychosocial circumstances
+Z58,Persons with potential health hazards related to socioeconomic and psychosocial circumstances
+Z59,Persons with potential health hazards related to socioeconomic and psychosocial circumstances

@@ -6,13 +6,13 @@ The table covers all enabled names in the five upstream measurement dictionaries
 
 | Dataset | Base release | New mappings | Existing mappings extended |
 | --- | --- | ---: | ---: |
-| MIMIC-III | 1.4 | 90 | 9 |
-| MIMIC-IV | 2.2 | 85 | 31 |
-| eICU | 2.0 | 93 | 3 |
+| MIMIC-III | 1.4 | 112 | 9 |
+| MIMIC-IV | 2.2 | 101 | 31 |
+| eICU | 2.0 | 94 | 4 |
 | HiRID | 1.1.1 | 72 | 0 |
-| SICdb | 1.0.6 | 78 | 0 |
-| NWICU | 0.1.0 | 43 | 4 |
-| AUMC | 1.5.0 | 80 | 3 |
+| SICdb | 1.0.6 | 80 | 1 |
+| NWICU | 0.1.0 | 47 | 4 |
+| AUMC | 1.5.0 | 82 | 3 |
 
 MIMIC-IV 3.1 and SICdb 1.0.7/1.0.8 inherit their base mappings. AmsterdamUMCdb uses the OMOP release.
 
@@ -97,7 +97,7 @@ MIMIC-IV 3.1 and SICdb 1.0.7/1.0.8 inherit their base mappings. AmsterdamUMCdb u
 | Anion gap | `anion_gap` | Yes | Ext. | New | New | New | New | Yes |
 | aPTT | `partial_thromboplastin_time` | Yes | Ext. | Yes | Yes | Yes | Yes | Yes |
 | Aspartate aminotransferase | `aspartate_aminotransferase` | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| Base excess | `base_excess` | Yes | Ext. | Yes | Yes | Yes | · | Yes |
+| Base excess | `base_excess` | Yes | Ext. | Ext. | Yes | Ext. | · | Yes |
 | Basophils/leukocytes | `basophils` | Yes | Yes | Yes | New | Yes | Yes | Yes |
 | Bicarbonate | `bicarbonate` | Ext. | Ext. | Yes | Yes | Yes | · | Yes |
 | Bilirubin | `total_bilirubin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -168,7 +168,7 @@ MIMIC-IV 3.1 and SICdb 1.0.7/1.0.8 inherit their base mappings. AmsterdamUMCdb u
 | Troponin T.cardiac | `troponin_t` | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Urate | `urate` | New | New | New | New | New | New | · |
 | Urea nitrogen | `blood_urea_nitrogen` | Yes | Ext. | Yes | Yes | Yes | Yes | Yes |
-| Urea nitrogen (other specimen) | `urine_urea_nitrogen` | New | New | · | New | New | New | · |
+| Urea nitrogen (other specimen) | `urine_urea_nitrogen` | New | New | · | New | New | New | New |
 
 ## Intake and output
 
@@ -228,8 +228,11 @@ Nasogastric tube drainage also appears in the upstream intake/output vocabulary 
 
 | WeavEHR concept | MIMIC-III | MIMIC-IV | eICU | HiRID | SICdb | NWICU | AUMC |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `admission_diagnosis_standard_concept_id` | New | · | · | · | · | · | · |
 | `admission_urgency` | New | New | New | · | · | New | · |
 | `apache_admission_diagnosis` | · | · | New | New | · | · | · |
+| `care_site_standard_concept_id` | New | New | · | · | · | · | · |
+| `chart_observation_concept_id` | New | · | · | · | · | · | · |
 | `clinical_specialty` | New | New | New | New | · | · | · |
 | `culture_antibiotic_rxnorm_code` | New | · | · | · | · | · | · |
 | `culture_antibiotic_standard_concept_id` | · | New | · | · | · | · | · |
@@ -238,23 +241,44 @@ Nasogastric tube drainage also appears in the upstream intake/output vocabulary 
 | `culture_organism_standard_concept_id` | · | New | · | · | · | · | · |
 | `culture_specimen` | · | · | New | · | · | · | · |
 | `culture_specimen_standard_concept_id` | New | New | · | · | · | · | · |
+| `culture_susceptibility_standard_concept_id` | New | New | · | · | · | · | · |
 | `culture_test_standard_concept_id` | · | New | · | · | · | · | · |
+| `diagnosis_icd10_group` | · | New | · | · | New | New | · |
+| `diagnosis_icd_code` | New | New | New | · | New | New | · |
+| `diagnosis_sequence_type_concept_id` | New | · | · | · | · | · | · |
+| `diagnosis_standard_concept_id` | · | · | · | · | · | · | New |
 | `documented_airway_type` | · | · | New | · | · | · | · |
 | `documented_device` | · | · | · | · | New | · | · |
 | `documented_fluid_class` | New | New | New | New | New | New | New |
+| `documented_procedure` | New | New | · | · | · | New | · |
 | `documented_treatment` | · | · | New | · | · | · | · |
+| `drg_standard_concept_id` | New | New | · | · | · | · | · |
+| `ethnicity_standard_concept_id` | New | · | · | · | · | · | · |
 | `fluid_output_nasogastric_tube` | New | New | · | · | · | · | · |
 | `hospital_admission_location` | New | New | New | · | · | New | · |
+| `hospital_admission_location_standard_concept_id` | New | New | · | · | · | · | · |
+| `hospital_admission_type_standard_concept_id` | New | New | · | · | · | · | · |
 | `hospital_discharge_location` | New | New | New | · | · | New | · |
+| `hospital_discharge_location_standard_concept_id` | New | New | · | · | · | · | · |
+| `insurance_standard_concept_id` | New | New | · | · | · | · | · |
 | `intensive_care_unit_type` | · | · | New | · | · | · | · |
+| `lab_loinc_code` | New | New | · | · | · | New | · |
+| `marital_status_standard_concept_id` | New | New | · | · | · | · | · |
 | `medication_class` | New | New | · | New | · | · | · |
 | `medication_ingredient` | New | New | New | New | New | New | New |
 | `medication_route` | New | New | New | New | New | New | · |
+| `medication_route_standard_concept_id` | New | New | · | · | · | · | · |
 | `medication_standard_concept_id` | New | New | · | New | New | · | New |
+| `note_category_standard_concept_id` | New | · | · | · | · | · | · |
 | `patient_ethnicity` | New | New | New | · | · | New | · |
+| `procedure_icd_code` | New | New | · | · | · | · | · |
 | `procedure_standard_concept_id` | New | New | · | · | · | · | New |
+| `race_standard_concept_id` | New | New | · | · | · | · | · |
 | `recorded_apache_iv` | · | · | New | · | · | · | · |
 | `recorded_aps_iii` | · | · | New | · | · | · | · |
+| `recorded_datetime_observation_concept_id` | New | · | · | · | · | · | · |
 | `recorded_saps_iii` | · | · | · | · | New | · | · |
 | `recorded_sofa` | · | · | · | · | New | · | · |
+| `religion_standard_concept_id` | New | · | · | · | · | · | · |
 | `service_admission_type` | New | New | · | · | · | · | · |
+| `service_standard_concept_id` | New | New | · | · | · | · | · |

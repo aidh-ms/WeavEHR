@@ -1,0 +1,132 @@
+type: simple
+mappings:
+- pattern:
+    table: prescriptions
+    event: MEDICATION_ORDER
+    code: .+
+  columns:
+    text_value: |-
+      lookup(route, [
+        ["AD", "4023156"],
+        ["AERO", "45956874"],
+        ["AS", "4023156"],
+        ["AU", "4023156"],
+        ["AXILLARY", "45956879"],
+        ["BOTH EARS", "4023156"],
+        ["BOTH EYES", "4157760"],
+        ["BU", "4181897"],
+        ["BUCCAL", "4181897"],
+        ["DIALYS", "45956871"],
+        ["DWELL", "4112421"],
+        ["ED", "4225555"],
+        ["ENTERAL TUBE ONLY ? NOT ORAL", "4128794"],
+        ["ET", "4186832"],
+        ["EX-VIVO", "4231622"],
+        ["G TUBE", "4128794"],
+        ["IA", "4006860"],
+        ["IC", "4224886"],
+        ["ID", "4139962"],
+        ["IH", "45956874"],
+        ["IJ", "4112421"],
+        ["IM", "4302612"],
+        ["IN", "45956874"],
+        ["INHALATION", "45956874"],
+        ["INTERSPACE", "4225555"],
+        ["INTRAPERICARDIAL", "4222259"],
+        ["IO", "4157760"],
+        ["IP", "4243022"],
+        ["IR", "4231622"],
+        ["IRR", "4231622"],
+        ["IT", "4217202"],
+        ["IV", "4112421"],
+        ["IV BOLUS", "4112421"],
+        ["IV DRIP", "4112421"],
+        ["IVPCA", "4112421"],
+        ["IVS", "4112421"],
+        ["IVT", "4224886"],
+        ["J TUBE", "4128794"],
+        ["LEFT EAR", "4023156"],
+        ["LEFT EYE", "4157760"],
+        ["LOCK", "4112421"],
+        ["LUMBAR PLEXUS", "4217202"],
+        ["NAS", "4128792"],
+        ["ND", "4128792"],
+        ["NEB", "45956874"],
+        ["NG", "4128794"],
+        ["NG/OG", "4128794"],
+        ["NS", "4128792"],
+        ["NU", "4157760"],
+        ["OD", "4157760"],
+        ["OG", "4128794"],
+        ["ORAL", "4128794"],
+        ["OS", "4157760"],
+        ["OU", "4157760"],
+        ["PB", "4112421"],
+        ["PERIPHNERVE", "45956879"],
+        ["PL", "4156707"],
+        ["PO", "4128794"],
+        ["PO OR ENTERAL TUBE", "4128794"],
+        ["PO/IV", "4128794"],
+        ["PO/NG", "4128794"],
+        ["PO/OG", "4128794"],
+        ["PO/PR", "4128794"],
+        ["PR", "4115462"],
+        ["RECTAL", "4115462"],
+        ["REPLACE", "45956871"],
+        ["RIGHT EAR", "4023156"],
+        ["RIGHT EYE", "4157760"],
+        ["SC", "4139962"],
+        ["SCPCA", "4139962"],
+        ["SCPUMP", "4139962"],
+        ["SL", "4292110"],
+        ["SUBCUT", "4139962"],
+        ["TD", "4262099"],
+        ["TP", "4231622"],
+        ["TT", "4231622"],
+        ["VG", "4136280"],
+        ["VT", "4217202"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)
+- pattern:
+    table: inputevents_mv
+    event: INFUSION_START
+    code: .+
+  columns:
+    text_value: |-
+      lookup(ordercategoryname, [
+        ["01-Drips", "4112421"],
+        ["02-Fluids (Crystalloids)", "4112421"],
+        ["03-IV Fluid Bolus", "4112421"],
+        ["04-Fluids (Colloids)", "4112421"],
+        ["05-Med Bolus", "4112421"],
+        ["06-Insulin (Non IV)", "4139962"],
+        ["07-Blood Products", "4112421"],
+        ["08-Antibiotics (IV)", "4112421"],
+        ["09-Antibiotics (Non IV)", "4128794"],
+        ["10-Prophylaxis (IV)", "4112421"],
+        ["11-Prophylaxis (Non IV)", "45956875"],
+        ["12-Parenteral Nutrition", "4112421"],
+        ["13-Enteral Nutrition", "4128794"],
+        ["14-Oral/Gastric Intake", "4128794"],
+        ["15-Supplements", "45956875"],
+        ["16-Pre Admission", "45956875"],
+        ["By Mouth", "4128794"],
+        ["Drip", "4112421"],
+        ["GU", "4233974"],
+        ["Gastric/Feeding Tube", "4128794"],
+        ["IV Drip", "4112421"],
+        ["IV Piggyback", "4112421"],
+        ["Intravenous", "4112421"],
+        ["Intravenous Infusion", "4112421"],
+        ["Intravenous push", "4112421"],
+        ["Nasogastric", "4128794"],
+        ["Oral", "4128794"],
+        ["Oral or Nasogastric", "4128794"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

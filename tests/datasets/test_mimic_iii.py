@@ -405,6 +405,8 @@ def test_every_iv_coverage_gap_has_an_explicit_reason() -> None:
         "culture_organism_standard_concept_id",
         "culture_test_standard_concept_id",
         "reticulocytes",
+        # MIMIC-III uses ICD-9 for hospital diagnoses.
+        "diagnosis_icd10_group",
     }
 
 

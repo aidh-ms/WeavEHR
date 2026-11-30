@@ -112,3 +112,66 @@ def test_mimic_iv_drug_product_depends_on_order_category() -> None:
         ],
     )
     assert set(result["text_value"]) == {"40221349", "40087256"}
+
+
+def test_icd_groups_preserve_version_and_use_the_longest_matching_prefix() -> None:
+    result = map_rows(
+        "diagnosis_icd10_group",
+        dataset="mimic-iv",
+        version="2.2",
+        table="diagnoses_icd",
+        event="DIAGNOSIS",
+        rows=[{"code": "DIAGNOSIS//ICD//10//H60.1//Otitis"}, {"code": "DIAGNOSIS//ICD//9//0010//Cholera"}],
+    )
+    assert result["text_value"].to_list() == ["H601"]
+    assert result["chapter"].to_list() == ["Diseases of the ear and mastoid process"]
+
+
+def test_billing_subsection_can_identify_a_procedure_without_free_text() -> None:
+    result = map_rows(
+        "procedure_standard_concept_id",
+        dataset="mimic-iii",
+        version="1.4",
+        table="cptevents",
+        event="CPT",
+        rows=[
+            {
+                "code": "CPT//99231",
+                "costcenter": "ICU",
+                "cpt_section": "Evaluation and management",
+                "cpt_subsection": "Hospital inpatient services",
+            }
+        ],
+    )
+    assert result["text_value"].to_list() == ["45888919"]
+
+
+def test_recorded_base_deficit_is_negative_base_excess() -> None:
+    result = map_rows(
+        "base_excess",
+        dataset="eicu-crd",
+        version="2.0",
+        table="lab",
+        event="LAB",
+        rows=[
+            {"code": "LAB//Base Deficit//mEq/L", "numeric_value": 4},
+            {"code": "LAB//Base Deficit//unknown", "numeric_value": 42},
+        ],
+    )
+    assert result["numeric_value"].to_list() == [-4]
+
+
+def test_icd_crosswalk_keeps_source_code_and_omits_ambiguous_targets() -> None:
+    result = map_rows(
+        "diagnosis_icd_code",
+        dataset="mimic-iv",
+        version="2.2",
+        table="diagnoses_icd",
+        event="DIAGNOSIS",
+        rows=[
+            {"code": "DIAGNOSIS//ICD//9//0010//Cholera"},
+            {"code": "DIAGNOSIS//ICD//9//00589//Other bacterial food poisoning"},
+        ],
+    )
+    rows = dict(result.select("text_value", "crosswalk_code").iter_rows())
+    assert rows == {"0010": "A000", "00589": None}

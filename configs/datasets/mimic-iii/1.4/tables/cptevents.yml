@@ -54,5 +54,8 @@ events:
     text_value: col(DESCRIPTION)
     extension:
       available_time: first_not_null(CHARTDATE, DISCHTIME, output=time)
+      costcenter: col(COSTCENTER)
+      cpt_section: col(SECTIONHEADER)
+      cpt_subsection: col(SUBSECTIONHEADER)
   filters:
   - drop_na(time)

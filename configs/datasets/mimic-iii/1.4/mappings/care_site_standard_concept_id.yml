@@ -1,0 +1,42 @@
+type: simple
+mappings:
+- pattern:
+    table: transfers
+    event: TRANSFER_TO
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:TRANSFER_TO//)?(?:[^/]*//){1}(.+)$", 1), [
+        ["BIDMC", "4318944"],
+        ["CCU", "4149943"],
+        ["CMED", "45765807"],
+        ["CSRU", "4138949"],
+        ["CSURG", "45765807"],
+        ["DENT", "40489497"],
+        ["EMERGENCY ward #?", "4021520"],
+        ["ENT", "45765823"],
+        ["GU", "45765830"],
+        ["GYN", "45765805"],
+        ["MED", "45765841"],
+        ["MICU", "40481392"],
+        ["NB", "4192653"],
+        ["NBB", "4192653"],
+        ["NICU", "4231410"],
+        ["NMED", "45773131"],
+        ["NSURG", "45773132"],
+        ["NWARD", "4160140"],
+        ["OBS", "45765852"],
+        ["OMED", "45765884"],
+        ["ORTHO", "45765884"],
+        ["PSURG", "45765882"],
+        ["PSYCH", "45765869"],
+        ["SICU", "4305366"],
+        ["SURG", "45765829"],
+        ["TRAUM", "4263098"],
+        ["TSICU", "4305366"],
+        ["VSURG", "4087906"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

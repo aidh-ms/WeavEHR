@@ -1,6 +1,7 @@
 """Golden input/output tests for the built-in callback classes."""
 
 from datetime import date, datetime
+from pathlib import Path
 
 import polars as pl
 import pytest
@@ -450,3 +451,20 @@ def test_lookup_uses_exact_values_and_preserves_unknowns_as_null() -> None:
         parse_expr(lf, 'lookup(label, [["A", "first"], ["A", "second"]])')
     with pytest.raises(ValueError, match="quoted source and target strings"):
         parse_expr(lf, 'lookup(label, [[label, "single"]])')
+
+
+def test_named_lookup_reads_codes_as_strings_and_rejects_duplicate_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from weavehr.callbacks._callbacks import conditional
+
+    monkeypatch.setattr(conditional, "get_search_roots", lambda: [tmp_path])
+    directory = tmp_path / "lookups"
+    directory.mkdir()
+    (directory / "codes.csv").write_text("source,target\n01,first\n1,second\n")
+    (directory / "duplicates.csv").write_text("source,target\n01,first\n01,second\n")
+    frame = pl.DataFrame({"label": ["01", "1", "001"]}).lazy()
+    result = frame.select(parse_expr(frame, 'lookup(label, "codes", output=value)')).collect()
+    assert result["value"].to_list() == ["first", "second", None]
+    with pytest.raises(ValueError, match="Duplicate lookup key"):
+        parse_expr(frame, 'lookup(label, "duplicates")')

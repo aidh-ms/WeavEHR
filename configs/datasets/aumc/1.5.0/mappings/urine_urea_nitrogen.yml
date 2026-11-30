@@ -1,0 +1,11 @@
+# AMSTEL 3012898 is spot urine urea (mmol/L). Each mmol contains 28 mg of nitrogen.
+type: simple
+mappings:
+  - pattern:
+      table: measurement
+      event: MEASUREMENT
+      code: "^3012898//.*//(?i:mmol/L)$"
+    columns:
+      numeric_value: numeric_value * 2.8
+    filters:
+      - drop_na(numeric_value)

@@ -1,0 +1,19 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: INSURANCE
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:INSURANCE//)?([^/]+)(?:$|//)", 1), [
+        ["Government", "21498981"],
+        ["Medicaid", "45885112"],
+        ["Medicare", "45883718"],
+        ["Private", "21498514"],
+        ["Self Pay", "21499435"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)

@@ -1,0 +1,55 @@
+type: simple
+mappings:
+- pattern:
+    table: admissions
+    event: ETHNICITY
+    code: .+
+  columns:
+    text_value: |-
+      lookup(code.str.extract(r"^(?:ETHNICITY//)?([^/]+)(?:$|//)", 1), [
+        ["AMERICAN INDIAN/ALASKA NATIVE", "8657"],
+        ["AMERICAN INDIAN/ALASKA NATIVE FEDERALLY RECOGNIZED TRIBE", "8657"],
+        ["ASIAN", "8515"],
+        ["ASIAN - ASIAN INDIAN", "38003574"],
+        ["ASIAN - CAMBODIAN", "38003578"],
+        ["ASIAN - CHINESE", "38003579"],
+        ["ASIAN - FILIPINO", "38003581"],
+        ["ASIAN - JAPANESE", "38003584"],
+        ["ASIAN - KOREAN", "38003585"],
+        ["ASIAN - OTHER", "8515"],
+        ["ASIAN - THAI", "38003591"],
+        ["ASIAN - VIETNAMESE", "38003592"],
+        ["BLACK/AFRICAN", "38003600"],
+        ["BLACK/AFRICAN AMERICAN", "38003599"],
+        ["BLACK/CAPE VERDEAN", "38003600"],
+        ["BLACK/HAITIAN", "38003605"],
+        ["CARIBBEAN ISLAND", "4077359"],
+        ["HISPANIC OR LATINO", "4188159"],
+        ["HISPANIC/LATINO - CENTRAL AMERICAN (OTHER)", "4188159"],
+        ["HISPANIC/LATINO - COLOMBIAN", "4188159"],
+        ["HISPANIC/LATINO - CUBAN", "4188159"],
+        ["HISPANIC/LATINO - DOMINICAN", "4188159"],
+        ["HISPANIC/LATINO - GUATEMALAN", "4188159"],
+        ["HISPANIC/LATINO - HONDURAN", "4188159"],
+        ["HISPANIC/LATINO - MEXICAN", "4188159"],
+        ["HISPANIC/LATINO - PUERTO RICAN", "4188159"],
+        ["HISPANIC/LATINO - SALVADORAN", "4188159"],
+        ["MIDDLE EASTERN", "38003615"],
+        ["MULTI RACE ETHNICITY", "4212311"],
+        ["NATIVE HAWAIIAN OR OTHER PACIFIC ISLANDER", "8557"],
+        ["OTHER", "4087921"],
+        ["PATIENT DECLINED TO ANSWER", "4218674"],
+        ["PORTUGUESE", "4213463"],
+        ["SOUTH AMERICAN", "4188159"],
+        ["UNABLE TO OBTAIN", "4218674"],
+        ["UNKNOWN/NOT SPECIFIED", "4218674"],
+        ["WHITE", "8527"],
+        ["WHITE - BRAZILIAN", "8527"],
+        ["WHITE - EASTERN EUROPEAN", "38003614"],
+        ["WHITE - OTHER EUROPEAN", "38003614"],
+        ["WHITE - RUSSIAN", "38003614"],
+      ])
+    extension:
+      source_event: col(event)
+  filters:
+  - drop_na(text_value)
