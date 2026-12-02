@@ -378,6 +378,23 @@ WEIGHT = [
     ]
 ]
 
+HEIGHT = [
+    Case(
+        concept="patient_height",
+        table="measurement",
+        event="MEASUREMENT",
+        code=code("MEASUREMENT", concept_id, source, "cm"),
+        value=185.0,
+        extra=IN_VISIT,
+        expect=[{"numeric_value": 185.0}] if admission else NOTHING,
+        note=note,
+    )
+    for concept_id, source, admission, note in [
+        (3023540, "height", True, "header: the admission height, AMSTEL's midpoint of the group (180-189 = 185 cm)"),
+        (3036277, SOURCE, False, "header: other body height items are not read"),
+    ]
+]
+
 CASES = [
     *MOLAR_CONVERSIONS,
     *MASS_CONVERSIONS,
@@ -393,6 +410,7 @@ CASES = [
     *ANTIBIOTICS,
     *CULTURES,
     *WEIGHT,
+    *HEIGHT,
 ]
 
 
