@@ -410,6 +410,10 @@ back across it is scored, rather than reading it as no urine. Ordinary mapped
 concepts retain the original records. Finite zero values and valueless
 ventilation markers retain their usual meaning.
 
+AKI's urine criterion is a rate per body weight. Where a subject has no weight
+recorded (yet), every shipped `aki_urine_output` mapping stages urine at 75 kg
+(`kwargs.default_weight_kg`), as ricu-extensions does, rather than not at all.
+
 ### Respiratory SOFA ventilation state
 
 Respiratory SOFA consumes `ventilation_start` and `ventilation_end` markers.
