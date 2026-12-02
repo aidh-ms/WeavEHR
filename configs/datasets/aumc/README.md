@@ -68,7 +68,7 @@ for that clinical concept.
 Currently mapped (`simple`, from the OMOP `measurement` table): the
 laboratory panels (blood gas, chemistry, haematology), vital signs, the core
 respiratory numerics (SpO2, respiratory rate, FiO2) and urine output. Sex,
-age, the ventilation windows, GCS, suspected infection, the vasopressor rates,
+age, height, the ventilation windows, GCS, suspected infection, the vasopressor rates,
 SOFA, AKI and Sepsis-3 are described below.
 
 The measurements from mimic-code that AUMCdb records are mapped too: further
@@ -85,7 +85,7 @@ modes) and `device_exposure` (oxygen devices, tubes and tracheostomies). On
 AUMCdb 1.5.0 they select the listed items as intended. Whether a heat-moisture
 exchanger (Kunstneus) always means a tracheostomy is still open.
 
-#### Sex and age
+#### Sex, age and height
 
 AUMCdb records sex, an age group and an admission-year group per admission,
 but no dates. AMSTEL's `person` row takes sex and birth year from the
@@ -101,6 +101,12 @@ patient's first admission (`insert_person.sql`):
   midpoint, with no month or day, and each admission (`visit_occurrence`)
   starts on 1 January of its year midpoint plus its time since the patient's
   first admission.
+- `patient_height`: the admission height, which AMSTEL writes to `measurement`
+  like the admission weight (`insert_stem_table_from_admissions.sql`): one row
+  per admission at its start, with source value `height`, in cm. The value is
+  AMSTEL's midpoint of the height group (159- = 155, 160-169 = 165, ..., 190+ =
+  195); ricu uses 150 and 200 cm for the open-ended groups. Other body height
+  items are not read.
 
 The age is therefore a `derived` mapping: it joins `MEDS_BIRTH` to each
 admission's `VISIT_START` and counts the years completed in between
@@ -346,8 +352,7 @@ Not yet mapped / not cleanly mappable from OMOP:
   current mapping yields no values. AMSTEL maps "+3 erg geagiteerd" and
   "+2 geagiteerd" to one answer concept, so the score has to come from the
   label (ricu reads its first two characters); pending.
-- Height (an AMSTEL `measurement`, like the admission weight), admission
-  type, other drug *presence* and microbiology results
+- Admission type, other drug *presence* and microbiology results
   (`drug_exposure`/`specimen`): pending.
 - **troponin_I**, **erythrocyte_distribution_width**, **totcal_CO2**: no
   approved AMSTEL target in AUMCdb.
