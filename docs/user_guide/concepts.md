@@ -416,6 +416,10 @@ collected partly before the window counts only in part. Counted in full at its
 chart time, a 4-hourly volume would put 8 h of output into a 6 h window and hide
 oliguria. Renal SOFA still counts each volume in full at its chart time.
 
+AKI's urine criterion is a rate per body weight. Where a subject has no weight
+recorded (yet), every shipped `aki_urine_output` mapping stages urine at 75 kg
+(`kwargs.default_weight_kg`), as ricu-extensions does, rather than not at all.
+
 ### Respiratory SOFA ventilation state
 
 Respiratory SOFA consumes `ventilation_start` and `ventilation_end` markers.

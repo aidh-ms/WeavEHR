@@ -1144,6 +1144,19 @@ def test_sepsis3_ignores_a_blood_gas_scored_after_the_blood_pressure(tmp_path: P
     assert onsets({"sepsis3": SEPSIS3_ON_TOTAL}) == [(1, at(1)), (2, at(5))]
 
 
+def test_aki_assumes_75_kg_where_an_admission_has_no_weight(tmp_path: Path) -> None:
+    urine = code("MEASUREMENT", 3014315, "UrineCAD", "ml")
+    outputs = run_concepts(
+        tmp_path,
+        dataset=DATASET,
+        version=VERSION,
+        concepts=["patient_weight", "urine_output", "aki_urine_output"],
+        sources={"measurement/MEASUREMENT": [{"time": at(h), "code": urine, "numeric_value": 25.0} for h in range(7)]},
+    )
+    # 150 mL in six hours at the assumed 75 kg is 0.33 mL/kg/h, stage 1 (as ricu-extensions' kdigo_urine)
+    assert_rows(outputs["aki_urine_output"], [{"time": at(6), "numeric_value": 1}], context="AUMC urine AKI, no weight")
+
+
 def test_aki_uses_admission_weight_and_counts_each_urine_collection_once(tmp_path: Path) -> None:
     weight = code("MEASUREMENT", 3013762, "weight", "kg")
     urine = code("MEASUREMENT", 3014315, "UrineCAD", "ml")
