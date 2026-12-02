@@ -3,7 +3,7 @@
 # AMSTEL (inst/sql/insert_death.sql) fills death_datetime from AUMCdb's dateofdeath, which mostly holds only the
 # day of death: shifted onto AMSTEL's synthetic timeline it becomes the start of that day at an arbitrary time,
 # not 00:00. Deaths in the ICU (discharge destination "Overleden") are therefore timed at the ICU discharge
-# (VISIT_END), as ricu-extensions' aumc_death_icu does, unless the recorded death is more than 24 h later. Any
+# (the visit end, ICU_DISCHARGE), as ricu-extensions' aumc_death_icu does, unless the recorded death is more than 24 h later. Any
 # other death is put at the end of its recorded day (death_datetime + 23:59:59), as for a bare death_date, so a
 # death on the day of an ICU discharge falls after it. See the README ("Death").
 #

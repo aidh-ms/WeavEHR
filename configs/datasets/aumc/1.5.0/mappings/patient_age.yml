@@ -23,7 +23,7 @@ type: derived
 table:
   pattern:
     table: visit_occurrence
-    event: VISIT_START
+    event: ICU_ADMISSION
     code: ^32037(//.*)?$
   columns: [subject_id, time, dataset, table]
 join:
