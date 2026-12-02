@@ -410,6 +410,12 @@ back across it is scored, rather than reading it as no urine. Ordinary mapped
 concepts retain the original records. Finite zero values and valueless
 ventilation markers retain their usual meaning.
 
+AKI's urine criterion spreads each urine volume evenly over the interval since
+the subject's previous urine record before it sums a window, so a volume
+collected partly before the window counts only in part. Counted in full at its
+chart time, a 4-hourly volume would put 8 h of output into a 6 h window and hide
+oliguria. Renal SOFA still counts each volume in full at its chart time.
+
 ### Respiratory SOFA ventilation state
 
 Respiratory SOFA consumes `ventilation_start` and `ventilation_end` markers.

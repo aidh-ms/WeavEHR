@@ -338,11 +338,21 @@ class SegmentedRollingSum(_Rolling):
     its timestamp even where another record of the input has a value then.
 
     ``gap`` defaults to ``window``.
+
+    By default each record counts in full at its timestamp. With ``allocate``,
+    a record's amount is spread evenly over the interval since the previous
+    record of the input, the time over which it was collected, and a window
+    counts only the part of that interval inside it. Coverage guarantees that
+    previous record within the segment, and only the window's earliest record
+    can reach back before the window opens. Records in full at their timestamp
+    overstate a window whose earliest record was collected partly before it:
+    charted every 4 h, a 6 h window holds 8 h of output.
     """
 
-    def __init__(self, window: str, *, gap: str | None = None) -> None:
+    def __init__(self, window: str, *, gap: str | None = None, allocate: bool = False) -> None:
         super().__init__(window)
         self._gap = gap or window
+        self._allocate = allocate
 
     def collapse(self, col: str) -> pl.Expr:
         unknown = (pl.col(_event(col)).is_not_null() & pl.col(col).is_null()).any()
@@ -377,12 +387,52 @@ class SegmentedRollingSum(_Rolling):
             .alias(start)
         )
 
+        total = pl.col(col).rolling_sum_by(_TIME, self._window, closed="right").over(_SUBJECT).fill_null(0)
+        helpers = [last, start]
+        if self._allocate:
+            lf, before, more = self._collected_before_window(lf, col, last)
+            total, helpers = total - before, helpers + more
+
         return lf.with_columns(
             pl.when((pl.col(start) <= _ago(self._window)) & (pl.col(last) >= _ago(self._gap)))
-            .then(pl.col(col).rolling_sum_by(_TIME, self._window, closed="right").over(_SUBJECT).fill_null(0))
+            .then(total)
             .otherwise(None)
             .alias(col)
-        ).drop(last, start)
+        ).drop(helpers)
+
+    def _collected_before_window(
+        self, lf: pl.LazyFrame, col: str, last: str
+    ) -> tuple[pl.LazyFrame, pl.Expr, list[str]]:
+        """The part of the window's earliest record collected before the window opened, as an expression on the
+        returned grid, with the helper columns it adds."""
+        prev, first = f"__previous_{col}", f"__first_{col}"
+        first_prev, first_amount = f"__first_previous_{col}", f"__first_amount_{col}"
+        record_us = pl.when(pl.col(_present(col))).then(pl.col(_TIME).dt.epoch("us"))
+
+        # at a record, the previous record's time (the grid is unique per subject and time, so `last` one row back)
+        lf = lf.with_columns(
+            pl.when(pl.col(_present(col))).then(pl.col(last).shift(1).over(_SUBJECT)).otherwise(None).alias(prev)
+        )
+        # the earliest record in the trailing window (t - window, t], with its previous record's time and amount
+        lf = lf.with_columns(record_us.rolling_min_by(_TIME, self._window, closed="right").over(_SUBJECT).alias(first))
+        records = lf.filter(pl.col(_present(col))).select(
+            _SUBJECT,
+            pl.col(_TIME).dt.epoch("us").alias(first),
+            pl.col(prev).alias(first_prev),
+            pl.col(col).alias(first_amount),
+        )
+        lf = lf.join(records, on=[_SUBJECT, first], how="left", maintain_order="left")
+
+        first_time = pl.from_epoch(pl.col(first), time_unit="us")
+        span = (first_time - pl.col(first_prev)).dt.total_microseconds()
+        before = (_ago(self._window) - pl.col(first_prev)).dt.total_microseconds()
+        part = (
+            pl.when(pl.col(first_prev).is_not_null() & (span > 0) & (before > 0))
+            .then(pl.col(first_amount) * before / span)
+            .otherwise(0.0)
+            .fill_null(0.0)
+        )
+        return lf, part, [prev, first, first_prev, first_amount]
 
 
 class RollingMax(_Rolling):
