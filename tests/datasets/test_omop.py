@@ -6,7 +6,8 @@ a shipped table config (`extract_native`) and pins a convention of
 ``configs/datasets/omop/README.md`` that a single YAML line does not show:
 
 - every event is dated by ``<x>_datetime``, else by the mandatory ``<x>_date``, and dropped if
-  it has neither; end events use their own end columns;
+  it has neither; end events use their own end columns; a death dated only by ``death_date`` is
+  put at the end of that day;
 - the birth falls back from ``birth_datetime`` to the date parts, else to January 1 of the
   year of birth;
 - native Parquet timestamps and dates give the same times as text columns parsed with the
@@ -64,15 +65,19 @@ def as_date(value: datetime | None, representation: Representation) -> date | st
 
 
 class Dated(NamedTuple):
-    """The columns that date one extracted event."""
+    """The columns that date one extracted event, and whether a bare date means the end of that day."""
 
     datetime_column: str | None
     date_column: str
+    date_at_end_of_day: bool = False
+
+
+END_OF_DAY: Final = timedelta(hours=23, minutes=59, seconds=59)
 
 
 DATED_EVENTS: Final[Mapping[str, Mapping[str, Dated]]] = {
     "condition_occurrence": {"CONDITION": Dated("condition_start_datetime", "condition_start_date")},
-    "death": {"MEDS_DEATH": Dated("death_datetime", "death_date")},
+    "death": {"MEDS_DEATH": Dated("death_datetime", "death_date", date_at_end_of_day=True)},
     "device_exposure": {
         "DEVICE_START": Dated("device_exposure_start_datetime", "device_exposure_start_date"),
         "DEVICE_END": Dated("device_exposure_end_datetime", "device_exposure_end_date"),
@@ -117,7 +122,7 @@ def dated_rows(
     """
     rows: dict[int, dict[str, Any]] = {person: {"person_id": person} for person in (TIMED, DATE_ONLY, UNDATED)}
     expect: dict[str, list[dict[str, Any]]] = {}
-    for i, (event, (datetime_column, date_column)) in enumerate(events.items()):
+    for i, (event, (datetime_column, date_column, date_at_end_of_day)) in enumerate(events.items()):
         timed, date_only = day(3 * i + 1), day(3 * i + 2)
         rows[TIMED][date_column] = as_date(timed, representation)
         rows[DATE_ONLY][date_column] = as_date(date_only, representation)
@@ -127,7 +132,11 @@ def dated_rows(
             expected_timed = timed + timedelta(hours=8.5)
         expect[event] = [
             {"subject_id": TIMED, "time": expected_timed, "available_time": ABSENT},
-            {"subject_id": DATE_ONLY, "time": date_only, "available_time": ABSENT},
+            {
+                "subject_id": DATE_ONLY,
+                "time": date_only + END_OF_DAY if date_at_end_of_day else date_only,
+                "available_time": ABSENT,
+            },
         ]
     if len(events) > 1:
         start = next(iter(events))
