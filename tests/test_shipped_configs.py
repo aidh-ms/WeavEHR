@@ -507,6 +507,19 @@ def test_rate_concepts_convert_their_own_drug_with_the_shared_transformer(concep
         assert drug in levels, f"{where}: no {drug} infusion events to read"
 
 
+AKI_URINE_CONCEPT = CONFIG_ROOT / "concepts" / "outcome" / "aki_urine_output.yml"
+
+
+@pytest.mark.parametrize("concept_dir", DATASET_CONCEPT_DIRS, ids=relative_id)
+def test_aki_urine_output_assumes_75_kg_without_a_recorded_weight(concept_dir: Path) -> None:
+    """As ricu-extensions' kdigo_urine, a stay without a weight is staged at 75 kg rather than not at all."""
+    dataset, version = concept_dir.parent.parent.name, concept_dir.parent.name
+    concept = ConceptConfig.load(AKI_URINE_CONCEPT, dataset_paths=[concept_dir])
+    for mapping in concept.get_dataset_concepts(dataset, version):
+        assert isinstance(mapping, ComplexDatasetConceptConfig), relative_id(concept_dir)
+        assert mapping.kwargs.get("default_weight_kg") == 75, relative_id(concept_dir)
+
+
 def test_config_inventory_is_nonempty() -> None:
     assert len(effective_table_cases()) >= 50
     assert len(CONCEPT_FILES) >= 80

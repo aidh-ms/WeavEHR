@@ -209,6 +209,38 @@ class TestUrineOutputCriterion:
         assert 61.0 not in out  # the new segment has not matured
         assert out[67.0] == 1.0  # ...and grades again once it has
 
+    def test_a_volume_collected_partly_before_a_window_counts_only_in_part(self, weight: pl.LazyFrame) -> None:
+        # 128 mL every 4 h is 32 mL/h. The 6 h window (2 h, 8 h] holds half of the volume charted at 4 h, which was
+        # collected over (0 h, 4 h], and all of the one charted at 8 h: 192 mL, i.e. 6 h at 32 mL/h. Counted in full
+        # at their chart times, the two records would put 8 h of output into the window.
+        urine = series(*[(hours, 128.0) for hours in range(0, 25, 4)])
+        aligned = make(AkiUrineOutputTransformer).align({"urine_output": urine, "patient_weight": weight}).collect()
+        sums = {(row["time"] - T0).total_seconds() / 3600: row for row in aligned.iter_rows(named=True)}
+        assert sums[8.0]["urine_output_6h"] == pytest.approx(192.0)
+        assert sums[24.0]["urine_output_6h"] == pytest.approx(192.0)
+        assert sums[24.0]["urine_output_12h"] == pytest.approx(384.0)  # 4 h spacing divides 12 h: no partial record
+
+    def test_oliguria_charted_every_4h_stages_once_the_window_is_covered(self, weight: pl.LazyFrame) -> None:
+        # 32 mL/h at 70 kg is 0.46 mL/kg/h: stage 1 at 8 h (the 12 h window is not covered yet), stage 2 at 12 h
+        out = stages(
+            make(AkiUrineOutputTransformer),
+            {"urine_output": series(*[(hours, 128.0) for hours in range(0, 25, 4)]), "patient_weight": weight},
+        )
+        assert out[8.0] == 1.0
+        assert out[12.0] == 2.0
+
+    def test_a_partial_volume_uses_the_subjects_previous_urine_record(self) -> None:
+        # Urine at 0, 3, 5 and 10 h. The 6 h window at 10 h opens at 4 h, half-way through the interval (3 h, 5 h] of
+        # the 5 h record. The weight record at 4 h is not a urine record, and a second subject charted at the same
+        # times keeps its own amounts.
+        volumes = {1: (10.0, 30.0, 40.0, 100.0), 2: (10.0, 30.0, 80.0, 10.0)}
+        urine = frame(*[(s, at(h), v) for s, values in volumes.items() for h, v in zip((0, 3, 5, 10), values)])
+        weight = frame((1, at(4), 70.0), (2, at(4), 70.0))
+        aligned = make(AkiUrineOutputTransformer).align({"urine_output": urine, "patient_weight": weight}).collect()
+        sums = {(row["subject_id"], row["time"]): row["urine_output_6h"] for row in aligned.iter_rows(named=True)}
+        assert sums[(1, at(10))] == pytest.approx(120.0)  # 40 / 2 + 100
+        assert sums[(2, at(10))] == pytest.approx(50.0)  # 80 / 2 + 10
+
     def test_weight_is_required(self) -> None:
         urine = {"urine_output": series(*[(hours, 28.0) for hours in range(1, 25)])}
         assert stages(make(AkiUrineOutputTransformer), urine) == {}

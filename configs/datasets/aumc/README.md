@@ -252,9 +252,9 @@ respiratory score, but on AUMCdb 1.5.0 only 21 rows (20 patients) exceed 100.
 #### Acute kidney injury
 
 `aki` combines `aki_creatinine` and `aki_urine_output`. The urine criterion
-uses the admission weight-group midpoint in kg and the deduplicated urine
-volumes in mL. Serum creatinine can supply a stage when weight or urine
-coverage is missing.
+uses the admission weight-group midpoint in kg, or 75 kg where an admission has
+no weight (as ricu-extensions), and the deduplicated urine volumes in mL. Serum
+creatinine can supply a stage when urine coverage is missing.
 
 #### Sepsis-3
 
