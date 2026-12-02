@@ -419,6 +419,10 @@ oliguria. The previous record is that of any source the concept pools
 step with the others can still overstate a window, though by less. Renal SOFA
 still counts each volume in full at its chart time.
 
+AKI's urine criterion is a rate per body weight. Where a subject has no weight
+recorded (yet), every shipped `aki_urine_output` mapping stages urine at 75 kg
+(`kwargs.default_weight_kg`), as ricu-extensions does, rather than not at all.
+
 ### Respiratory SOFA ventilation state
 
 Respiratory SOFA consumes `ventilation_start` and `ventilation_end` markers.

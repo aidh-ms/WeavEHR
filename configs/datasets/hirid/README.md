@@ -139,8 +139,9 @@ mapping does not use. [HiRID benchmark variable reference](https://github.com/ra
 ### Acute kidney injury
 
 `aki` combines `aki_creatinine` with `aki_urine_output`. The urine criterion
-uses measured body weight and the interval volumes described above. Each volume
-is spread over its interval since the previous reading, so a window counts only
+uses measured body weight, or 75 kg where none is recorded yet (as
+ricu-extensions), and the interval volumes described above. Each volume is
+spread over its interval since the previous reading, so a window counts only
 the part of a volume collected inside it (renal SOFA still counts it in full at
 its chart time). A gap over 6 h between emitted volumes breaks coverage for all
 three urine windows (6, 12 and 24 h). This keeps the maximum gap within the shortest
