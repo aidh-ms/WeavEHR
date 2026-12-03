@@ -157,6 +157,16 @@ with WeavEHRProject(project_path) as project:
     concept_step.run()
 ```
 
+The `weavehr` command does steps 1–3 in one go, for one or more releases with all their concepts:
+
+```bash
+weavehr build output/project mimic-iv/3.1=/path/to/physionet.org/files/mimiciv/3.1 eicu-crd/2.0=/path/to/eicu-crd/2.0
+```
+
+Each release is given as `<name>/<version>=<raw files>`. The command names the steps Extraction and Concept as
+above, skips completed releases unless given `--overwrite`, and takes
+`--config-root` for your own [configuration root](docs/user_guide/pipeline.md#loading-configurations).
+
 **4. Use the results.** Each step writes one MEDS dataset per source release. For example, the project contains:
 
 ```

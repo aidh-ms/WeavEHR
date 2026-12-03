@@ -23,6 +23,7 @@ uv run ty check .             # type checking (ty, used in CI; a [tool.mypy] con
 
 uv run mkdocs serve           # docs locally
 uv run jupyter lab            # example notebook: example/pipeline.ipynb
+uv run weavehr build <project> mimic-iv-demo/2.2=<raw files> [...]   # extract releases + all their concepts
 ```
 
 ## Architecture
