@@ -265,11 +265,11 @@ def test_icu_discharge_and_length_of_stay_need_an_out_time(tmp_path: Path) -> No
     )
 
     assert_rows(
-        events["icu_admission"],
+        events["ICU_ADMISSION"],
         [{"stay_id": 10, "time": at(0)}, {"stay_id": 20, "time": at(72)}],
-        context="icu_admission",
+        context="ICU_ADMISSION",
     )
-    for event in ("icu_discharge", "icu_length_of_stay"):
+    for event in ("ICU_DISCHARGE", "icu_length_of_stay"):
         assert_rows(events[event], [{"stay_id": 10, "time": at(48)}], context=event)
 
 

@@ -38,7 +38,7 @@ measurements (`omr`).
 
 ## Extension columns
 
-The three ICU-stay events (`icu_admission`, `icu_discharge`,
+The three ICU-stay events (`ICU_ADMISSION`, `ICU_DISCHARGE`,
 `icu_length_of_stay`) carry the stay's `first_careunit` and `last_careunit`.
 HCPCS events carry the row's own `short_description`: the description part of
 their code comes from `d_hcpcs.long_description`, which is missing for many

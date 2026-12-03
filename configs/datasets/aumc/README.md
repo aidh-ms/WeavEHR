@@ -12,6 +12,14 @@ OMOP CDM 5.4 by the [AMSTEL ETL](https://github.com/AmsterdamUMC/AMSTEL).
   `mappings/`, the paths of the partitioned tables and the timing of
   `MEDS_DEATH` (see [Death](#death)).
 
+## ICU stays
+
+Every AUMCdb admission is one OMOP `visit_occurrence` (32037, Intensive Care).
+Its start and end are therefore emitted as `ICU_ADMISSION` and `ICU_DISCHARGE`
+(`1.5.0/tables/visit_occurrence.yml`), the ICU stay events of every ICU dataset,
+instead of OMOP's `VISIT_START` and `VISIT_END`, with the admission
+(`visit_occurrence_id`) as `stay_id`.
+
 ## Death
 
 `MEDS_DEATH` comes from AMSTEL's `death` table (`1.5.0/tables/death.yml`), but
@@ -27,7 +35,7 @@ not with AMSTEL's time:
   at the ICU discharge for 51, 0–1 h before it for 25, 1–6 h before for 252,
   6–24 h before for 1,672, more than 24 h before for 271 and after it for 10.
 - A death in the ICU (destination "Overleden") is therefore timed at the ICU
-  discharge (`VISIT_END`), as ricu-extensions' `aumc_death_icu` does, unless
+  discharge (`ICU_DISCHARGE`), as ricu-extensions' `aumc_death_icu` does, unless
   the recorded death is more than 24 h later. Any other death is put at the end
   of its recorded day (`death_datetime` + 23:59:59), like a bare `death_date`
   in [`omop`](../omop/), so a death later on the day of an ICU discharge falls
@@ -109,7 +117,7 @@ patient's first admission (`insert_person.sql`):
   items are not read.
 
 The age is therefore a `derived` mapping: it joins `MEDS_BIRTH` to each
-admission's `VISIT_START` and counts the years completed in between
+admission's `ICU_ADMISSION` and counts the years completed in between
 (`completed_years`), capped at 90. The first admission gets its group's
 midpoint and a later admission the midpoint plus the years since the first.
 These are midpoints, not exact ages. ricu reads each admission's own age
