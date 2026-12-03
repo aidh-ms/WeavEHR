@@ -109,6 +109,13 @@ For the admission identified by `hadm_id`, `1` means the patient died in hospita
 discharge time. For the patient's recorded death time,
 [read `MEDS_DEATH` directly from extraction](export.md#read-birth-and-death-from-extraction).
 
+Every dataset with ICU stays emits `ICU_ADMISSION` and `ICU_DISCHARGE`, and both carry the stay's `stay_id`. The
+earliest admission and the latest discharge with the same `stay_id` are the stay. ICU stays can therefore be read
+the same way from any such dataset, e.g. with
+`scan_events(project, dataset=dataset, events=["ICU_ADMISSION", "ICU_DISCHARGE"], extension_columns="stay_id")`.
+Where a source records no discharge, the table config derives one (HiRID: the last observation). A new dataset with
+ICU stays should follow this convention; `tests/test_shipped_configs.py` checks it for the bundled releases.
+
 Every column an expression references must exist at that point: declared under `columns` (of the table or a joined table) or created earlier by a callback's `output=`. An unknown name, such as a typo like `col(enter_timestamp)` for a column created as `entered_timestamp`, fails the extraction with an error that suggests close matches. It never turns silently into a text value (see [column references and literals](expressions.md#column-references-and-literals)).
 
 `event_defaults` at the table level provides defaults for all events of the table; individual events override them (an explicit empty list overrides a default, too). One table can emit several events — for example, the bundled `inputevents.yml` produces `INFUSION_START`, `INFUSION_END`, and `SUBJECT_WEIGHT_AT_INFUSION` events from a single read.

@@ -346,7 +346,9 @@ class SegmentedRollingSum(_Rolling):
     previous record within the segment, and only the window's earliest record
     can reach back before the window opens. Records in full at their timestamp
     overstate a window whose earliest record was collected partly before it:
-    charted every 4 h, a 6 h window holds 8 h of output.
+    charted every 4 h, a 6 h window holds 8 h of output. The allocated sum is
+    exact at the input's own records. Between two records it leaves out the
+    part of the next record's amount collected so far, which is not known yet.
     """
 
     def __init__(self, window: str, *, gap: str | None = None, allocate: bool = False) -> None:
@@ -388,51 +390,29 @@ class SegmentedRollingSum(_Rolling):
         )
 
         total = pl.col(col).rolling_sum_by(_TIME, self._window, closed="right").over(_SUBJECT).fill_null(0)
-        helpers = [last, start]
         if self._allocate:
-            lf, before, more = self._collected_before_window(lf, col, last)
-            total, helpers = total - before, helpers + more
+            total = total - self._collected_before_window(col, last)
 
         return lf.with_columns(
             pl.when((pl.col(start) <= _ago(self._window)) & (pl.col(last) >= _ago(self._gap)))
             .then(total)
             .otherwise(None)
             .alias(col)
-        ).drop(helpers)
+        ).drop(last, start)
 
-    def _collected_before_window(
-        self, lf: pl.LazyFrame, col: str, last: str
-    ) -> tuple[pl.LazyFrame, pl.Expr, list[str]]:
-        """The part of the window's earliest record collected before the window opened, as an expression on the
-        returned grid, with the helper columns it adds."""
-        prev, first = f"__previous_{col}", f"__first_{col}"
-        first_prev, first_amount = f"__first_previous_{col}", f"__first_amount_{col}"
-        record_us = pl.when(pl.col(_present(col))).then(pl.col(_TIME).dt.epoch("us"))
-
-        # at a record, the previous record's time (the grid is unique per subject and time, so `last` one row back)
-        lf = lf.with_columns(
-            pl.when(pl.col(_present(col))).then(pl.col(last).shift(1).over(_SUBJECT)).otherwise(None).alias(prev)
+    def _collected_before_window(self, col: str, last: str) -> pl.Expr:
+        """The part of the window's earliest record that was collected before the window opened."""
+        # row of the earliest record in the trailing window (t - window, t], counted within the subject
+        first = (
+            pl.when(pl.col(_present(col)))
+            .then(pl.int_range(pl.len()))
+            .rolling_min_by(_TIME, self._window, closed="right")
         )
-        # the earliest record in the trailing window (t - window, t], with its previous record's time and amount
-        lf = lf.with_columns(record_us.rolling_min_by(_TIME, self._window, closed="right").over(_SUBJECT).alias(first))
-        records = lf.filter(pl.col(_present(col))).select(
-            _SUBJECT,
-            pl.col(_TIME).dt.epoch("us").alias(first),
-            pl.col(prev).alias(first_prev),
-            pl.col(col).alias(first_amount),
-        )
-        lf = lf.join(records, on=[_SUBJECT, first], how="left", maintain_order="left")
-
-        first_time = pl.from_epoch(pl.col(first), time_unit="us")
-        span = (first_time - pl.col(first_prev)).dt.total_microseconds()
-        before = (_ago(self._window) - pl.col(first_prev)).dt.total_microseconds()
-        part = (
-            pl.when(pl.col(first_prev).is_not_null() & (span > 0) & (before > 0))
-            .then(pl.col(first_amount) * before / span)
-            .otherwise(0.0)
-            .fill_null(0.0)
-        )
-        return lf, part, [prev, first, first_prev, first_amount]
+        # the grid is unique per subject and time, so `last` one row back is that record's previous record
+        charted, previous = pl.col(_TIME).gather(first), pl.col(last).shift(1).gather(first)
+        before = (_ago(self._window) - previous).dt.total_microseconds()
+        span = (charted - previous).dt.total_microseconds()
+        return pl.when(before > 0).then(pl.col(col).gather(first) * before / span).otherwise(0.0).over(_SUBJECT)
 
 
 class RollingMax(_Rolling):

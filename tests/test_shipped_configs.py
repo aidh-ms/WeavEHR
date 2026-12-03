@@ -520,6 +520,36 @@ def test_aki_urine_output_assumes_75_kg_without_a_recorded_weight(concept_dir: P
         assert mapping.kwargs.get("default_weight_kg") == 75, relative_id(concept_dir)
 
 
+ICU_RELEASES = [
+    "aumc/1.5.0",
+    "eicu-crd/2.0",
+    "eicu-demo/2.0",
+    "hirid/1.1.1",
+    "mimic-iii/1.4",
+    "mimic-iii-carevue/1.4",
+    "mimic-iii-demo/1.4",
+    "mimic-iv/2.2",
+    "mimic-iv/3.1",
+    "mimic-iv-demo/2.2",
+    "nwicu/0.1.0",
+]
+
+
+@pytest.mark.parametrize("release", ICU_RELEASES)
+def test_icu_releases_emit_icu_stay_events_with_a_stay_id(release: str) -> None:
+    """Every release with ICU stays emits ICU_ADMISSION and ICU_DISCHARGE, each carrying the stay's stay_id, so ICU
+    stays are read the same way in every dataset."""
+    tables = CONFIG_ROOT / "datasets" / release / "tables"
+    events = {
+        event.name: event
+        for name in resolve_effective_configs(tables)
+        for event in load_effective_table(tables, name).events
+    }
+    for name in ("ICU_ADMISSION", "ICU_DISCHARGE"):
+        assert name in events, f"{release} has no {name} event"
+        assert "stay_id" in (events[name].columns.extension or {}), f"{release} {name} has no stay_id"
+
+
 def test_config_inventory_is_nonempty() -> None:
     assert len(effective_table_cases()) >= 50
     assert len(CONCEPT_FILES) >= 80

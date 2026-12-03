@@ -30,6 +30,9 @@ dependencies = [
     "pyyaml>=6.0.2",
 ]
 
+[project.scripts]
+weavehr = "weavehr.cli:main"
+
 [project.urls]
 homepage = "https://github.com/aidh-ms/WeavEHR"
 repository = "https://github.com/aidh-ms/WeavEHR"

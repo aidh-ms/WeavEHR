@@ -229,6 +229,18 @@ class TestUrineOutputCriterion:
         assert out[8.0] == 1.0
         assert out[12.0] == 2.0
 
+    def test_a_partial_volume_uses_the_subjects_previous_urine_record(self) -> None:
+        # Urine at 0, 3, 5 and 10 h. The 6 h window at 10 h opens at 4 h, half-way through the interval (3 h, 5 h] of
+        # the 5 h record. The weight record at 4 h is not a urine record, and a second subject charted at the same
+        # times keeps its own amounts.
+        volumes = {1: (10.0, 30.0, 40.0, 100.0), 2: (10.0, 30.0, 80.0, 10.0)}
+        urine = frame(*[(s, at(h), v) for s, values in volumes.items() for h, v in zip((0, 3, 5, 10), values)])
+        weight = frame((1, at(4), 70.0), (2, at(4), 70.0))
+        aligned = make(AkiUrineOutputTransformer).align({"urine_output": urine, "patient_weight": weight}).collect()
+        sums = {(row["subject_id"], row["time"]): row["urine_output_6h"] for row in aligned.iter_rows(named=True)}
+        assert sums[(1, at(10))] == pytest.approx(120.0)  # 40 / 2 + 100
+        assert sums[(2, at(10))] == pytest.approx(50.0)  # 80 / 2 + 10
+
     def test_weight_is_required(self) -> None:
         urine = {"urine_output": series(*[(hours, 28.0) for hours in range(1, 25)])}
         assert stages(make(AkiUrineOutputTransformer), urine) == {}

@@ -414,7 +414,10 @@ AKI's urine criterion spreads each urine volume evenly over the interval since
 the subject's previous urine record before it sums a window, so a volume
 collected partly before the window counts only in part. Counted in full at its
 chart time, a 4-hourly volume would put 8 h of output into a 6 h window and hide
-oliguria. Renal SOFA still counts each volume in full at its chart time.
+oliguria. The previous record is that of any source the concept pools
+(MIMIC-IV's `urine_output` pools 11 urine items), so a source charted out of
+step with the others can still overstate a window, though by less. Renal SOFA
+still counts each volume in full at its chart time.
 
 AKI's urine criterion is a rate per body weight. Where a subject has no weight
 recorded (yet), every shipped `aki_urine_output` mapping stages urine at 75 kg

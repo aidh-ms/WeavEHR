@@ -12,6 +12,14 @@ OMOP CDM 5.4 by the [AMSTEL ETL](https://github.com/AmsterdamUMC/AMSTEL).
   `mappings/`, the paths of the partitioned tables and the timing of
   `MEDS_DEATH` (see [Death](#death)).
 
+## ICU stays
+
+Every AUMCdb admission is one OMOP `visit_occurrence` (32037, Intensive Care).
+Its start and end are therefore emitted as `ICU_ADMISSION` and `ICU_DISCHARGE`
+(`1.5.0/tables/visit_occurrence.yml`), the ICU stay events of every ICU dataset,
+instead of OMOP's `VISIT_START` and `VISIT_END`, with the admission
+(`visit_occurrence_id`) as `stay_id`.
+
 ## Death
 
 `MEDS_DEATH` comes from AMSTEL's `death` table (`1.5.0/tables/death.yml`), but
@@ -27,7 +35,7 @@ not with AMSTEL's time:
   at the ICU discharge for 51, 0–1 h before it for 25, 1–6 h before for 252,
   6–24 h before for 1,672, more than 24 h before for 271 and after it for 10.
 - A death in the ICU (destination "Overleden") is therefore timed at the ICU
-  discharge (`VISIT_END`), as ricu-extensions' `aumc_death_icu` does, unless
+  discharge (`ICU_DISCHARGE`), as ricu-extensions' `aumc_death_icu` does, unless
   the recorded death is more than 24 h later. Any other death is put at the end
   of its recorded day (`death_datetime` + 23:59:59), like a bare `death_date`
   in [`omop`](../omop/), so a death later on the day of an ICU discharge falls
@@ -68,7 +76,7 @@ for that clinical concept.
 Currently mapped (`simple`, from the OMOP `measurement` table): the
 laboratory panels (blood gas, chemistry, haematology), vital signs, the core
 respiratory numerics (SpO2, respiratory rate, FiO2) and urine output. Sex,
-age, the ventilation windows, GCS, suspected infection, the vasopressor rates,
+age, height, the ventilation windows, GCS, suspected infection, the vasopressor rates,
 SOFA, AKI and Sepsis-3 are described below.
 
 The measurements from mimic-code that AUMCdb records are mapped too: further
@@ -85,7 +93,7 @@ modes) and `device_exposure` (oxygen devices, tubes and tracheostomies). On
 AUMCdb 1.5.0 they select the listed items as intended. Whether a heat-moisture
 exchanger (Kunstneus) always means a tracheostomy is still open.
 
-#### Sex and age
+#### Sex, age and height
 
 AUMCdb records sex, an age group and an admission-year group per admission,
 but no dates. AMSTEL's `person` row takes sex and birth year from the
@@ -101,9 +109,15 @@ patient's first admission (`insert_person.sql`):
   midpoint, with no month or day, and each admission (`visit_occurrence`)
   starts on 1 January of its year midpoint plus its time since the patient's
   first admission.
+- `patient_height`: the admission height, which AMSTEL writes to `measurement`
+  like the admission weight (`insert_stem_table_from_admissions.sql`): one row
+  per admission at its start, with source value `height`, in cm. The value is
+  AMSTEL's midpoint of the height group (159- = 155, 160-169 = 165, ..., 190+ =
+  195); ricu uses 150 and 200 cm for the open-ended groups. Other body height
+  items are not read.
 
 The age is therefore a `derived` mapping: it joins `MEDS_BIRTH` to each
-admission's `VISIT_START` and counts the years completed in between
+admission's `ICU_ADMISSION` and counts the years completed in between
 (`completed_years`), capped at 90. The first admission gets its group's
 midpoint and a later admission the midpoint plus the years since the first.
 These are midpoints, not exact ages. ricu reads each admission's own age
@@ -346,8 +360,7 @@ Not yet mapped / not cleanly mappable from OMOP:
   current mapping yields no values. AMSTEL maps "+3 erg geagiteerd" and
   "+2 geagiteerd" to one answer concept, so the score has to come from the
   label (ricu reads its first two characters); pending.
-- Height (an AMSTEL `measurement`, like the admission weight), admission
-  type, other drug *presence* and microbiology results
+- Admission type, other drug *presence* and microbiology results
   (`drug_exposure`/`specimen`): pending.
 - **troponin_I**, **erythrocyte_distribution_width**, **totcal_CO2**: no
   approved AMSTEL target in AUMCdb.

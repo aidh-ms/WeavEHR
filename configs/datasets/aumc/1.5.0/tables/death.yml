@@ -3,7 +3,7 @@
 # AMSTEL (inst/sql/insert_death.sql) fills death_datetime from AUMCdb's dateofdeath, which mostly holds only the
 # day of death: shifted onto AMSTEL's synthetic timeline it becomes the start of that day at an arbitrary time,
 # not 00:00. Deaths in the ICU (discharge destination "Overleden") are therefore timed at the ICU discharge
-# (VISIT_END), as ricu-extensions' aumc_death_icu does, unless the recorded death is more than 24 h later. Any
+# (the visit end, ICU_DISCHARGE), as ricu-extensions' aumc_death_icu does, unless the recorded death is more than 24 h later. Any
 # other death is put at the end of its recorded day (death_datetime + 23:59:59), as for a bare death_date, so a
 # death on the day of an ICU discharge falls after it. See the README ("Death").
 #
@@ -38,9 +38,20 @@ join:
     both_on:
       - person_id
 
+# After the join, a row is one patient: the death record (death_date, death_datetime) and icu_death, the end of the
+# patient's "Overleden" visit. Either side may be missing. The result is called dod because the OMOP death table
+# this file extends times MEDS_DEATH by col(dod).
 post_join_callbacks:
+  # The end of the recorded day of death: death_datetime is the start of that day at an arbitrary time, so add a
+  # day less a second; without it, take the date-only death_date at 23:59:59.
   - set_time(death_date, 23, 59, 59, output=death_date_end)
   - add_offset(death_datetime, 86399, offset_unit="seconds", output=death_day_end)
   - first_not_null(death_day_end, death_date_end, output=recorded_death)
+  # Hours from the ICU discharge to the recorded death (death_datetime - icu_death; negative if it lies before).
   - datetime_diff(icu_death, death_datetime, unit="hours", output=death_after_icu_hours)
+  # replace(condition, then, else) is if/then/else, and "== None" / "!= None" test for null. So dod is:
+  #   "Overleden" visit, recorded death at most 24 h after its end (or before it) -> the ICU discharge
+  #   "Overleden" visit, no death record                                          -> the ICU discharge
+  #   "Overleden" visit, recorded death more than 24 h after its end              -> the end of the recorded day
+  #   no "Overleden" visit (died after leaving the ICU)                           -> the end of the recorded day
   - replace(icu_death != None and (death_datetime == None or death_after_icu_hours <= 24), icu_death, recorded_death, output=dod)

@@ -23,7 +23,7 @@ self-documenting and harmonisation can key on the leading numeric id.
 | --------------- | ------------------------------- | ----------------------------------------------- |
 | `observations`  | `observation_tables/` (`variableid`) | `OBSERVATION`                              |
 | `pharma`        | `pharma_records/` (`pharmaid`)  | `PHARMA`                                        |
-| `general`       | `general_table.csv`             | `SEX`, `AGE`, `ICU_ADMISSION`, `MEDS_BIRTH`, `MEDS_DEATH` |
+| `general`       | `general_table.csv`             | `SEX`, `AGE`, `ICU_ADMISSION`, `ICU_DISCHARGE`, `MEDS_BIRTH`, `MEDS_DEATH` |
 
 HiRID records whether a patient died (`general_table.discharge_status`) but not
 when. For patients whose status is `dead`, `general` places `MEDS_DEATH` at the
@@ -31,6 +31,17 @@ end of monitoring: the patient's last heart rate (`variableid` 200) or invasive
 mean arterial pressure (110) observation, joined in from the observation tables.
 This follows ricu's `hirid_death`. Patients without either observation get no
 `MEDS_DEATH`.
+
+HiRID records no ICU discharge either. `general` places `ICU_DISCHARGE` at the
+patient's last observation of any variable, joined in from the observation
+tables, as ricu ends a HiRID stay (`id_win_helper.hirid_env`). Each patient has
+one ICU stay, so the `general` events carry the `patientid` as `stay_id`.
+
+The end of monitoring used for `MEDS_DEATH` would cut many stays short. On HiRID
+1.1.1 (2026-12-03, all 33,904 patients), the last observation of any variable
+coincided with the last heart rate or invasive MAP observation for 8,341
+patients. It was more than 1 h later for 5,520 and more than 6 h later for 1,740
+(99th percentile: 31 h).
 
 ## Concept mappings
 

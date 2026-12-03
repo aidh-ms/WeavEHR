@@ -36,14 +36,14 @@ event_defaults:
     last_careunit: col(last_careunit)
 
 events:
-  - name: icu_admission
+  - name: ICU_ADMISSION
     columns:
       code:
         - const("ICU_ADMISSION")
       time: col(intime)
       extension:
         available_time: col(intime)
-  - name: icu_discharge
+  - name: ICU_DISCHARGE
     columns:
       code:
         - const("ICU_DISCHARGE")

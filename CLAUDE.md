@@ -23,6 +23,7 @@ uv run ty check .             # type checking (ty, used in CI; a [tool.mypy] con
 
 uv run mkdocs serve           # docs locally
 uv run jupyter lab            # example notebook: example/pipeline.ipynb
+uv run weavehr build <project> mimic-iv-demo/2.2=<raw files> [...]   # extract releases + all their concepts
 ```
 
 ## Architecture
@@ -73,7 +74,7 @@ Dataset, version, and name are inferred from file paths for dataset-bound config
 
 ## Common Workflows
 
-**Add a dataset:** create `config/datasets/<name>/<version>/tables/*.yml` table configs (pure YAML, no Python); reference the release under `config.data`; verify via `datasets/<name>/<version>/extraction/metadata/codes.parquet`.
+**Add a dataset:** create `config/datasets/<name>/<version>/tables/*.yml` table configs (pure YAML, no Python); reference the release under `config.data`; verify via `datasets/<name>/<version>/extraction/metadata/codes.parquet`. A dataset with ICU stays emits `ICU_ADMISSION` and `ICU_DISCHARGE` events carrying `stay_id` (checked in `tests/test_shipped_configs.py`).
 
 **Add a concept:** define `config/concepts/<category>/<name>.yml`, then add a same-named mapping YAML per dataset under `config/datasets/<dataset>/<version>/mappings/`.
 

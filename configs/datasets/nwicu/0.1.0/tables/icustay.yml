@@ -34,7 +34,7 @@ event_defaults:
     stay_id: col(stay_id)
 
 events:
-  - name: icu_admission
+  - name: ICU_ADMISSION
     columns:
       time: col(intime)
       code:
@@ -43,7 +43,7 @@ events:
         available_time: col(intime)
         careunit: col(first_careunit)
 
-  - name: icu_discharge
+  - name: ICU_DISCHARGE
     columns:
       time: col(outtime)
       code:
