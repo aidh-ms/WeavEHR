@@ -27,15 +27,17 @@ def build(
     The steps are named Extraction and Concept, as in the user guide's step configs. The bundled configurations are
     loaded, preceded by `config_roots` (see `load_configs`). Completed releases are skipped unless `overwrite` is set.
     """
+    for name, version, path in releases:
+        # extraction skips a table whose file is missing, so a mistyped directory would complete an empty release
+        if not path.is_dir():
+            raise FileNotFoundError(f"Raw files path {path} of {name}/{version} is not a directory")
     load_configs(custom_config_path=list(config_roots), dataset_filter=sorted({name for name, _, _ in releases}))
     data = [{"name": name, "version": version, "path": str(path.resolve())} for name, version, path in releases]
     mappings = [{"name": name, "version": version} for name, version, _ in releases]
     extraction = ExtractionStepConfig(name="Extraction", version="1.0.0", overwrite=overwrite, config={"data": data})
+    # rebuilding an extraction invalidates its concepts, so the concept step needs no overwrite of its own
     concept = ConceptStepConfig(
-        name="Concept",
-        version="1.0.0",
-        overwrite=overwrite,
-        config={"extraction_step": "Extraction", "mapping_configs": mappings},
+        name="Concept", version="1.0.0", config={"extraction_step": "Extraction", "mapping_configs": mappings}
     )
     with WeavEHRProject(project) as weavehr_project:
         ExtractionStep(weavehr_project, extraction, dataset_config_registry).run()
@@ -48,7 +50,8 @@ def release(value: str) -> Release:
     name, _, version = dataset.partition("/")
     if not (name and version and path):
         raise argparse.ArgumentTypeError(f"expected <name>/<version>=<raw files>, got {value!r}")
-    return name, version, Path(path)
+    # dataset names are lower case, as step configs make them; the shell does not expand `~` after `mimic-iv/3.1=`
+    return name.lower(), version, Path(path).expanduser()
 
 
 def main(argv: Sequence[str] | None = None) -> None:

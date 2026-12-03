@@ -43,7 +43,7 @@ def configure_logging(
 
     This function sets up console logging for the WeavEHR package. It's safe to call
     multiple times - subsequent calls will reconfigure the logging system. It is meant
-    for applications and scripts; WeavEHR never calls it itself. Records no longer
+    for applications and scripts, such as the `weavehr` command; the library never calls it. Records no longer
     propagate to the root logger afterwards, to avoid duplicate output.
 
     Args:

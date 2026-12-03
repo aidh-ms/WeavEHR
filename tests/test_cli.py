@@ -79,6 +79,23 @@ def test_build_extracts_releases_and_builds_their_concepts(tmp_path: Path) -> No
         heart_rate = scan_events(project, "heart_rate", dataset=f"{dataset}/1.0").collect().sort("time")
         assert heart_rate["numeric_value"].to_list() == values
 
+    # A completed release keeps its output until it is overwritten.
+    write(tmp_path / "other-ds" / "vitals.csv", "subject_id,charttime,heart_rate\n1,2024-01-01 08:00:00,70\n")
+    for overwrite, values in ((False, [60]), (True, [70])):
+        cli.build(project, releases, config_roots=[root], overwrite=overwrite)
+        heart_rate = scan_events(project, "heart_rate", dataset="other-ds/1.0").collect()
+        assert heart_rate["numeric_value"].to_list() == values
+
+
+def test_build_needs_the_directory_with_the_raw_files(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="custom-ds/1.0"):
+        cli.build(tmp_path / "project", [("custom-ds", "1.0", tmp_path / "missing")])
+    assert not (tmp_path / "project").exists()
+
+
+def test_release_lowercases_the_name_and_expands_the_home_directory() -> None:
+    assert cli.release("MIMIC-IV/3.1=~/raw") == ("mimic-iv", "3.1", Path.home() / "raw")
+
 
 def test_main_passes_the_build_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []

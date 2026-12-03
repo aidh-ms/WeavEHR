@@ -30,7 +30,7 @@ uv run weavehr build <project> mimic-iv-demo/2.2=<raw files> [...]   # extract r
 
 The pipeline is **project + steps**, all processing on **Polars LazyFrames** (streaming `sink_parquet`), all configuration in **Pydantic v2** models loaded from YAML.
 
-Public API (`src/weavehr/__init__.py`): `WeavEHRProject`, `ExtractionStep`, `ConceptStep`, `ShardingStep`, `PersistenceStep`, `scan_events` (plus the config registries and `load_configs`). The `weavehr build` command (`src/weavehr/cli.py`, `[project.scripts]`) runs extraction and concepts for one or more releases (`<name>/<version>=<raw files>`).
+Public API (`src/weavehr/__init__.py`): `WeavEHRProject`, `ExtractionStep`, `ConceptStep`, `ShardingStep`, `PersistenceStep`, `scan_events` (plus the config registries and `load_configs`).
 
 ```python
 with WeavEHRProject(project_path) as project:
