@@ -37,6 +37,12 @@ patient's last observation of any variable, joined in from the observation
 tables, as ricu ends a HiRID stay (`id_win_helper.hirid_env`). Each patient has
 one ICU stay, so the `general` events carry the `patientid` as `stay_id`.
 
+The end of monitoring used for `MEDS_DEATH` would cut many stays short. On HiRID
+1.1.1 (2026-12-03, all 33,904 patients), the last observation of any variable
+coincided with the last heart rate or invasive MAP observation for 8,341
+patients. It was more than 1 h later for 5,520 and more than 6 h later for 1,740
+(99th percentile: 31 h).
+
 ## Concept mappings
 
 The shared concepts in `configs/concepts/` are ricu-derived, and so are these
