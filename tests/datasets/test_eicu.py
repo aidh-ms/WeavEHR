@@ -388,7 +388,7 @@ def test_sepsis_chain_uses_both_antibiotic_sources_and_death(tmp_path: Path, dea
         tmp_path,
         dataset=DATASET,
         version=VERSION,
-        concepts=["antibiotics", "dextrose_as_D10", "suspected_infection", "sepsis3", *SOFA_COMPONENTS],
+        concepts=["antibiotics", "dextrose_as_D10", "suspected_infection", "sepsis3", *SOFA_COMPONENTS, "sofa"],
         mapping_overrides=sofa_component_stubs(),
         sources={
             "medication/MEDICATION_ORDER": medication_orders,

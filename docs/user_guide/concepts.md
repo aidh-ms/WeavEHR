@@ -640,7 +640,7 @@ Pairing, window lengths and the cumulative-minimum baseline follow
 
 `kwargs.rise` sets what the rise is measured on:
 
-- `total` (the transformer's default): the `sofa` total, as in ricu. A component without a score
+- `total` (the default, and the shipped mappings'): the `sofa` total, as in ricu. A component without a score
   in its 24-hour SOFA window counts 0 in the total, so the total also rises
   when a component is scored for the first time, or scored again after its
   score expired. Cardiovascular SOFA 0 at minute 5 and respiratory SOFA 2 at
@@ -673,10 +673,10 @@ kwargs:
   rise: components
 ```
 
-The shipped mappings (MIMIC-IV, eICU-CRD, AUMCdb and the demos that inherit
-them) use `components`, which departs from ricu; a mapping with `sofa` and
-`rise: total` reproduces ricu's rule. Use one setting for every dataset that
-is compared. On MIMIC-IV demo 2.2, `components` finds Sepsis-3 in 49 of the
+The shipped mappings (MIMIC-IV, eICU-CRD, HiRID, AUMCdb and the demos that
+inherit them) list `sofa` and use `total`, as ricu and the Sepsis-3 definition
+("an acute change in total SOFA score"). Use one setting for every dataset that
+is compared. On MIMIC-IV demo 2.2, `components` found Sepsis-3 in 49 of the
 73 patients with a suspected infection, `total` in 56; the onsets it drops
 come from components scored for the first time.
 
