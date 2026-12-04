@@ -4,6 +4,7 @@ mappings:
       table: infusiondrug
       event: INFUSION
       code: (?i)(bactrim|cipro|flagyl|metronidazole|zithromax|zosyn|(((amika|cleo|ofloxa)|(azithro|clinda|tobra|vanco)my)c|(ampi|oxa|peni|pipera)cill|cefazol|levaqu|rifamp)in)
+    level: administration
     columns:
       numeric_value: const(1)
       text_value: col(text_value)
@@ -13,6 +14,7 @@ mappings:
       table: medication
       event: MEDICATION_ORDER
       code: (?i)(cipro|flagyl|maxipime|metronidazole|tazobactam|zosyn|cef(azolin|epime)|(((azithro|clinda|vanco)my|ofloxa|vanco)c|levaqu|piperacill|roceph)in)
+    level: order
     columns:
       time: col(prescribed_start)
       numeric_value: const(1)

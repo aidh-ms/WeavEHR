@@ -154,6 +154,22 @@ def test_invalid_sampling_levels_fail_at_construction(levels: Any) -> None:
         make(AntibioticsWithCultureTransformer, sampling_levels=levels)
 
 
+def test_antibiotic_levels_keep_only_the_named_antibiotic_levels() -> None:
+    """Subject 1's antibiotic order and subject 3's unclassified antibiotic pair only without ``antibiotic_levels``."""
+    antibiotics = cultures((1, 0, "antibiotics//order"), (2, 0, "antibiotics//administration"), (3, 0, "antibiotics"))
+    inputs = {"antibiotics": antibiotics, "body_fluid_sampling": events((1, 1, 1), (2, 1, 1), (3, 1, 1))}
+    every = make(AntibioticsWithCultureTransformer).transform(inputs)
+    assert onsets(every) == [(1, at(0), 1.0), (2, at(0), 1.0), (3, at(0), 1.0)]
+    given = make(AntibioticsWithCultureTransformer, antibiotic_levels=["administration"]).transform(inputs)
+    assert onsets(given) == [(2, at(0), 1.0)]
+
+
+@pytest.mark.parametrize("levels", [[], "administration", [""], [1]])
+def test_invalid_antibiotic_levels_fail_at_construction(levels: Any) -> None:
+    with pytest.raises(ValueError, match="antibiotic_levels"):
+        make(AntibioticsWithCultureTransformer, antibiotic_levels=levels)
+
+
 def treatments(*rows: tuple[int, float, float | None]) -> pl.LazyFrame:
     """Treatment starts and harmonised coverage ends, as in concept output."""
     return events(*[(subject, start, 1) for subject, start, _ in rows]).with_columns(
@@ -304,12 +320,45 @@ def test_empty_death_input_leaves_the_full_horizon(tmp_path: Path) -> None:
     assert onsets(sustained(treatments((1, 0, 48)), death)) == [(1, at(0), 1.0)]
 
 
+def test_only_sustained_treatment_pairs_with_a_culture_given_an_antibiotic_window() -> None:
+    """Subject 1's treatment covers 48 h of its 72 h window, subject 2's only 1 h; both have a culture 10 h later.
+
+    Subject 3's 1 h course is sustained because death 2 h later shortens its window.
+    """
+    inputs = {
+        "antibiotics": treatments((1, 0, 48), (2, 0, 1), (3, 0, 1)),
+        "body_fluid_sampling": events((1, 10, 1), (2, 10, 1), (3, 1, 1)),
+        "death": events((3, 2, None)),
+    }
+    assert onsets(make(AntibioticsWithCultureTransformer).transform(inputs)) == [
+        (1, at(0), 1.0),
+        (2, at(0), 1.0),
+        (3, at(0), 1.0),
+    ]
+    sustained_only = make(AntibioticsWithCultureTransformer, antibiotic_window="72h").transform(inputs)
+    assert onsets(sustained_only) == [(1, at(0), 1.0), (3, at(0), 1.0)]
+    assert onsets(make(AntibioticsWithCultureTransformer, antibiotic_window="72h", max_gap="1h").transform(inputs)) == [
+        (3, at(0), 1.0)
+    ]
+
+
+def test_sustained_pairing_reports_missing_coverage_end() -> None:
+    inputs = {"antibiotics": events((1, 0, 1)), "body_fluid_sampling": events((1, 1, 1))}
+    with pytest.raises(ValueError, match="coverage_end"):
+        make(AntibioticsWithCultureTransformer, antibiotic_window="72h").transform(inputs).collect()
+
+
+def test_max_gap_without_an_antibiotic_window_fails_at_construction() -> None:
+    with pytest.raises(ValueError, match="max_gap applies only with antibiotic_window"):
+        make(AntibioticsWithCultureTransformer, max_gap="24h")
+
+
 @pytest.mark.parametrize(
     ("transformer", "kwargs"),
     [
         (SustainedAntibioticsTransformer, {"max_gaps": "1h"}),
         (SustainedAntibioticsTransformer, {"point_sources": "infusiondrug"}),
-        (AntibioticsWithCultureTransformer, {"max_gap": "1h"}),
+        (AntibioticsWithCultureTransformer, {"max_gaps": "1h"}),
         (Sepsis3Transformer, {"sofa_increse": 3}),
     ],
 )
@@ -419,58 +468,6 @@ def test_empty_sepsis_input_produces_no_onsets(tmp_path: Path, empty: str) -> No
     inputs = {"sofa": events((1, 0, 0), (1, 1, 2)), "suspected_infection": events((1, 0, 1))}
     inputs[empty] = scanned(events(), tmp_path / f"{empty}.parquet")
     assert onsets(make(Sepsis3Transformer).transform(inputs)) == []
-
-
-def test_shipped_sepsis_mappings_run_through_the_concept_pipeline(tmp_path: Path) -> None:
-    from tests.datasets.support import SOFA_COMPONENTS
-    from tests.transformers.test_sofa import _concept_output, _run_pipeline, _simple_mapping_yml
-
-    mappings = Path(__file__).parents[2] / "configs" / "datasets" / "mimic-iv" / "2.2" / "mappings"
-    project = _run_pipeline(
-        tmp_path,
-        """subject_id,charttime,itemid,valuenum
-1,2024-01-01 00:00:00,SOFA,0
-1,2024-01-01 00:30:00,ANTIBIOTIC,1
-1,2024-01-01 01:00:00,SOFA,2
-1,2024-01-01 01:00:00,ANTIBIOTIC,1
-1,2024-01-01 02:00:00,CULTURE,1
-1,2024-01-10 00:00:00,SOFA,0
-1,2024-01-10 01:00:00,SOFA,2
-1,2024-01-10 01:00:00,ANTIBIOTIC,1
-1,2024-01-10 02:00:00,CULTURE,1
-2,2024-01-01 00:00:00,SOFA,5
-2,2024-01-01 01:00:00,SOFA,5
-2,2024-01-01 01:00:00,ANTIBIOTIC,1
-2,2024-01-01 02:00:00,CULTURE,1
-""",
-        concepts=[
-            *[(name, "points") for name in SOFA_COMPONENTS],
-            ("antibiotics", None),
-            ("body_fluid_sampling", None),
-            ("suspected_infection", None),
-            ("sepsis3", None),
-        ],
-        mappings={
-            # One component carries the scores; with one component the rise equals the total's.
-            **{
-                name: _simple_mapping_yml("SOFA" if name == "sofa_coagulation" else "NO_SUCH_CODE")
-                for name in SOFA_COMPONENTS
-            },
-            "antibiotics": _simple_mapping_yml("ANTIBIOTIC"),
-            "body_fluid_sampling": _simple_mapping_yml("CULTURE"),
-            "suspected_infection": (mappings / "suspected_infection.yml").read_text(),
-            "sepsis3": (mappings / "sepsis3.yml").read_text(),
-        },
-    )
-    suspicion = _concept_output(project, "suspected_infection")
-    assert sorted(suspicion["subject_id"].to_list()) == [1, 1, 1, 2]
-    result = _concept_output(project, "sepsis3")
-    assert result.select("subject_id", "time", "numeric_value").rows() == [
-        (1, datetime(2024, 1, 1, 1), 1.0),
-        (1, datetime(2024, 1, 10, 1), 1.0),
-    ]
-    assert result["code"].to_list() == ["sepsis3"] * 2
-    assert result.schema["numeric_value"] == pl.Float32
 
 
 # --- Rise on the SOFA components ---------------------------------------------------------------

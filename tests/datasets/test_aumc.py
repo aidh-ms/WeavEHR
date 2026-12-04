@@ -793,20 +793,26 @@ def test_cns_sofa_scores_gcs_answers_and_intubation(tmp_path: Path) -> None:
 
 
 def test_suspected_infection_pairs_antibiotics_with_culture_orders(tmp_path: Path) -> None:
-    """Antibiotic administrations and culture orders become suspected infection.
+    """Sustained antibiotic administrations and culture orders become suspected infection.
 
-    Pairing follows docs/user_guide/concepts.md: a culture within 24 h after an antibiotic, or an
-    antibiotic within 72 h after a culture, dated at the earlier event. Subject 1 gets vancomycin and
-    a blood culture 10 h later. Subject 2's SDD surveillance culture order (one measurement row per
+    Pairing follows docs/user_guide/concepts.md, as YAIB-cohorts: a culture within 24 h after the
+    start of sustained antibiotic treatment (no gap over 24 h in the 72 h after the start), or such
+    a start within 72 h after a culture, dated at the earlier event. Each administration here runs
+    for 48 h unless stated. Subject 1 gets vancomycin and a blood culture 10 h later. Subject 2's SDD surveillance culture order (one measurement row per
     culture concept) is screening, taken by protocol, so cefotaxime 2 h later forms no suspected
     infection.
     Subject 5's sputum culture at 1 h does pair with the same cefotaxime, dated at the culture.
     Subject 3's vancomycin follows its culture by 80 h. Subject 4's tobramycin eye ointment is no
-    antibiotic.
+    antibiotic. Subject 6's single vancomycin dose of 1 h is no sustained treatment.
     """
 
-    def drug(subject: int, hours: float, concept_id: int) -> dict[str, Any]:
-        return {"subject_id": subject, "time": at(hours), "code": code("DRUG_START", concept_id)}
+    def drug(subject: int, hours: float, concept_id: int, duration: float = 48) -> dict[str, Any]:
+        return {
+            "subject_id": subject,
+            "time": at(hours),
+            "code": code("DRUG_START", concept_id),
+            "drug_end": at(hours + duration),
+        }
 
     def culture(subject: int, hours: float, concept_id: int, source: str = "Bloedkweken afnemen") -> dict[str, Any]:
         return {"subject_id": subject, "time": at(hours), "code": code("MEASUREMENT", concept_id, source)}
@@ -823,6 +829,7 @@ def test_suspected_infection_pairs_antibiotics_with_culture_orders(tmp_path: Pat
                 drug(3, 80, 43295826),
                 drug(4, 0, 40088729),
                 drug(5, 2, 44125812),
+                drug(6, 0, 43295826, duration=1),
             ],
             "measurement/MEASUREMENT": [
                 culture(1, 10, 4107893),
@@ -831,6 +838,7 @@ def test_suspected_infection_pairs_antibiotics_with_culture_orders(tmp_path: Pat
                 culture(4, 1, 4107893),
                 culture(5, 0, 4015189, "SDD-kweken afnemen"),
                 culture(5, 1, 4015189, "Sputumkweek afnemen"),
+                culture(6, 10, 4107893),
             ],
         },
     )
@@ -838,8 +846,8 @@ def test_suspected_infection_pairs_antibiotics_with_culture_orders(tmp_path: Pat
     assert_rows(
         outputs["antibiotics"],
         [
-            {"subject_id": subject, "time": at(hours), "numeric_value": 1}
-            for subject, hours in [(1, 0), (2, 2), (3, 80), (5, 2)]
+            {"subject_id": subject, "time": at(hours), "code": "antibiotics//administration", "numeric_value": 1}
+            for subject, hours in [(1, 0), (2, 2), (3, 80), (5, 2), (6, 0)]
         ],
         context="antibiotics",
     )
@@ -854,6 +862,7 @@ def test_suspected_infection_pairs_antibiotics_with_culture_orders(tmp_path: Pat
                 (4, "diagnostic"),
                 (5, "screening"),
                 (5, "diagnostic"),
+                (6, "diagnostic"),
             ]
         ],
         context="body_fluid_sampling",
@@ -1109,8 +1118,8 @@ def test_sofa_sums_the_aumcdb_components(tmp_path: Path) -> None:
 def test_sepsis3_needs_a_sofa_rise_of_two_around_a_suspected_infection(tmp_path: Path) -> None:
     """Suspected infection and the SOFA total from AUMCdb inputs give Sepsis-3.
 
-    Both subjects get vancomycin at 0 h and a blood culture 2 h later: a suspected infection at
-    0 h (docs/user_guide/concepts.md). Platelets of 200 x 10^3/uL score 0 points 10 h before. At
+    Both subjects get vancomycin from 0 h to 48 h and a blood culture 2 h later: a suspected
+    infection at 0 h (docs/user_guide/concepts.md). Platelets of 200 x 10^3/uL score 0 points 10 h before. At
     5 h, subject 1's platelets of 40 score 3, a rise of 3 within the -48/+24 h window: Sepsis-3
     at 5 h (Singer et al. 2016, a rise of at least 2). Subject 2's platelets of 120 score 1, a rise
     of 1: no Sepsis-3.
@@ -1126,7 +1135,9 @@ def test_sepsis3_needs_a_sofa_rise_of_two_around_a_suspected_infection(tmp_path:
         version=VERSION,
         concepts=[*SOFA, "antibiotics", "body_fluid_sampling", "suspected_infection", "sepsis3"],
         sources={
-            "drug_exposure/DRUG_START": [row(subject, 0, code("DRUG_START", 43295826)) for subject in (1, 2)],
+            "drug_exposure/DRUG_START": [
+                {**row(subject, 0, code("DRUG_START", 43295826)), "drug_end": at(48)} for subject in (1, 2)
+            ],
             "measurement/MEASUREMENT": [
                 *[row(subject, 2, code("MEASUREMENT", 4107893, "Bloedkweken afnemen")) for subject in (1, 2)],
                 *[row(subject, -10, platelets, 200.0) for subject in (1, 2)],
@@ -1142,54 +1153,6 @@ def test_sepsis3_needs_a_sofa_rise_of_two_around_a_suspected_infection(tmp_path:
         context="suspected_infection",
     )
     assert_rows(outputs["sepsis3"], [{"subject_id": 1, "time": at(5)}], context="sepsis3")
-
-
-SEPSIS3_ON_TOTAL: Final = (
-    "type: complex\n"
-    "concept_transformer: weavehr.steps.concept.transformer.sepsis.Sepsis3Transformer\n"
-    "concepts:\n"
-    "  - suspected_infection.1.0.0\n"
-    "  - sofa.1.0.0\n"
-    "kwargs:\n  rise: total\n"
-)
-"""A sepsis3 mapping with the rise measured on the SOFA total, as in ricu."""
-
-
-def test_sepsis3_ignores_a_blood_gas_scored_after_the_blood_pressure(tmp_path: Path) -> None:
-    """The shipped rise, on the SOFA components, ignores components as they arrive; the rise on the total does not.
-
-    Both subjects get vancomycin at 0 h and a blood culture 1 h later: a suspected infection at 0 h.
-    Subject 1, ventilated, has a MAP of 65 mmHg at 0 h (cardiovascular 1) and its first blood gas
-    at 1 h (PaO2/FiO2 160 on a ventilator: respiratory 3). The total goes 1 -> 4, although
-    nothing changed in the patient. Subject 2's platelets fall from 200 to 40 x 10^3/uL at 5 h
-    (coagulation 0 -> 3), a real rise of 3 (Vincent et al. 1996).
-    """
-
-    def row(subject: int, hours: float, item: str, value: float | None = None) -> dict[str, Any]:
-        return {"subject_id": subject, "time": at(hours), "code": item, "numeric_value": value}
-
-    platelets, mean_pressure = code("MEASUREMENT", 3007461), code("MEASUREMENT", 21490852)
-    sources = {
-        "procedure_occurrence/PROCEDURE": [beademen(1, -1, None)],
-        "drug_exposure/DRUG_START": [row(subject, 0, code("DRUG_START", 43295826)) for subject in (1, 2)],
-        "measurement/MEASUREMENT": [
-            *[row(subject, 1, code("MEASUREMENT", 4107893, "Bloedkweken afnemen")) for subject in (1, 2)],
-            *[row(subject, 0, mean_pressure, 65.0) for subject in (1, 2)],
-            *blood_gas(1),
-            row(2, 0, platelets, 200.0),
-            row(2, 5, platelets, 40.0),
-        ],
-    }
-    concepts = [*SOFA, "antibiotics", "body_fluid_sampling", "suspected_infection", "sepsis3"]
-
-    def onsets(overrides: dict[str, str]) -> list[tuple[int, datetime]]:
-        outputs = run_concepts(
-            tmp_path, dataset=DATASET, version=VERSION, concepts=concepts, sources=sources, mapping_overrides=overrides
-        )
-        return outputs["sepsis3"].select("subject_id", "time").sort("subject_id").rows()
-
-    assert onsets({}) == [(2, at(5))]
-    assert onsets({"sepsis3": SEPSIS3_ON_TOTAL}) == [(1, at(1)), (2, at(5))]
 
 
 def test_aki_assumes_75_kg_where_an_admission_has_no_weight(tmp_path: Path) -> None:

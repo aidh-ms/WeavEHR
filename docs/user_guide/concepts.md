@@ -588,14 +588,29 @@ validation and assessment on representative data.
 ### Suspected infection and Sepsis-3
 
 `suspected_infection` is the shared output concept. Each dataset's
-`suspected_infection.yml` selects its evidence rule: antibiotic/culture pairing
-for MIMIC-IV and AUMCdb, or sustained antibiotic treatment for eICU and HiRID.
+`suspected_infection.yml` selects its evidence rule, as YAIB-cohorts does
+([sepsis.R at 74ac699](https://github.com/rvandewater/YAIB-cohorts/blob/74ac699f5d4117613f9c48bdc4e0852099c42e19/R/sepsis.R)):
+sustained antibiotic treatment paired with body-fluid sampling for MIMIC-IV and
+AUMCdb (`si_mode = "and"`), or sustained antibiotic treatment alone for eICU and
+HiRID (`si_mode = "abx"`).
 
 `AntibioticsWithCultureTransformer` pairs antibiotic treatment with body-fluid sampling:
 sampling follows antibiotics within 24 hours, or antibiotics follow sampling
 within 72 hours. The earlier event dates the suspicion. Both boundaries are
-inclusive; neither positive culture results nor a sustained antibiotic course
-are required.
+inclusive; positive culture results are not required. With
+`kwargs.antibiotic_window`, only the starts of sustained treatment pair, as
+`SustainedAntibioticsTransformer` dates them (below, with `kwargs.max_gap` and
+the optional `death` events); without it every antibiotic pairs, as in ricu's
+`susp_inf`. The MIMIC-IV and AUMCdb mappings set `antibiotic_window: 72h` and
+`max_gap: 24h`, YAIB's `abx_cont`.
+
+`antibiotics` tells an `order` (a prescription, from its start) from an
+`administration` (an infusion or a charted administration).
+`kwargs.antibiotic_levels` keeps only the antibiotics with one of the listed
+levels; by default every antibiotic counts. The MIMIC-IV mapping sets
+`antibiotic_levels: [administration]`: as YAIB's `abx_duration`, its treatment
+is the antibiotic infusions (`inputevents`, with their end), not the
+prescriptions, which also reach back before the ICU stay.
 
 `body_fluid_sampling` can tell cultures taken on suspicion of infection
 (`diagnostic`) from cultures taken by protocol (`screening`, e.g. surveillance
@@ -625,7 +640,7 @@ Pairing, window lengths and the cumulative-minimum baseline follow
 
 `kwargs.rise` sets what the rise is measured on:
 
-- `total` (the transformer's default): the `sofa` total, as in ricu. A component without a score
+- `total` (the default, and the shipped mappings'): the `sofa` total, as in ricu. A component without a score
   in its 24-hour SOFA window counts 0 in the total, so the total also rises
   when a component is scored for the first time, or scored again after its
   score expired. Cardiovascular SOFA 0 at minute 5 and respiratory SOFA 2 at
@@ -658,10 +673,10 @@ kwargs:
   rise: components
 ```
 
-The shipped mappings (MIMIC-IV, eICU-CRD, AUMCdb and the demos that inherit
-them) use `components`, which departs from ricu; a mapping with `sofa` and
-`rise: total` reproduces ricu's rule. Use one setting for every dataset that
-is compared. On MIMIC-IV demo 2.2, `components` finds Sepsis-3 in 49 of the
+The shipped mappings (MIMIC-IV, eICU-CRD, HiRID, AUMCdb and the demos that
+inherit them) list `sofa` and use `total`, as ricu and the Sepsis-3 definition
+("an acute change in total SOFA score"). Use one setting for every dataset that
+is compared. On MIMIC-IV demo 2.2, `components` found Sepsis-3 in 49 of the
 73 patients with a suspected infection, `total` in 56; the onsets it drops
 come from components scored for the first time.
 
@@ -672,15 +687,17 @@ plus ertapenem, imipenem and daptomycin. Its prescription exclusions follow
 mimic-code: `BASE` records, eye/ear and topical routes, and drug names containing
 `cream`, `gel`, `ophth oint` or `desensitization` are excluded. Prescriptions
 without a recorded route or drug type do not qualify. Drug-name exclusions inspect
-the original prescription code. Prescription markers use the prescribed treatment
-start; infusion markers use the infusion start. MIMIC-IV 3.1 and demo 2.2 inherit
-these mappings.
+the original prescription code. Prescription markers (`order`) use the prescribed treatment
+start and end the coverage at the prescribed stop; infusion markers
+(`administration`) use the infusion start and end at the infusion end. MIMIC-IV 3.1
+and demo 2.2 inherit these mappings.
 
 The AUMCdb antibiotic mapping selects ricu's aumc antibiotic items by their OMOP
 drug concepts, adds the antibacterials of the MIMIC-IV list that ricu lacks for
 AUMCdb (meropenem, imipenem, ceftazidime, clarithromycin, chloramphenicol,
 nitrofurantoin) and, like the MIMIC-IV mapping, excludes eye and skin products.
-Markers use the administration start. Body-fluid sampling is ricu's culture
+Markers (`administration`) use the administration start and end the coverage at
+the administration end. Body-fluid sampling is ricu's culture
 orders, dated at their registration. As in ricu, SDD surveillance cultures and the
 intravenous cefotaxime of the SDD regimen count; see the AUMCdb README.
 
@@ -692,8 +709,8 @@ extraction and are used directly. Medication rows with missing starts are
 excluded from antibiotic output; the original orders remain in extraction.
 Both emit `numeric_value: 1`, including zero-rate infusion
 observations as in the reference. Neither retains `stay_id`. Both mappings supply a
-common `coverage_end` extension: the prescribed stop for medication, or one minute
-after an infusion observation. Infusion rates are not used to infer longer
+common `coverage_end` extension: the prescribed stop for medication (`order`), or
+one minute after an infusion observation (`administration`). Infusion rates are not used to infer longer
 coverage. eICU demo 2.0 inherits these mappings.
 
 For eICU, `suspected_infection` selects `SustainedAntibioticsTransformer`, following
@@ -726,7 +743,8 @@ intentionally extends YAIB's ICU-death exception to deaths after ICU discharge.
 Death applies across the subject's hospital admission. Missing death events leave the full horizon.
 Live discharge does not shorten it. No culture pairing is required
 by this transformer. Every qualifying start feeds the existing `sepsis3` SOFA-rise rule;
-YAIB's additional cohort and prediction-label rules are not applied. eICU demo
+YAIB's additional cohort and prediction-label rules are not applied.
+The MIMIC-IV mapping reads `MEDS_DEATH` from `patients`, the AUMCdb mapping from `death`. eICU demo
 inherits both mappings. Calculations retain continuous timestamps rather than
 reproducing ricu's time-grid rounding.
 

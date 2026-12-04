@@ -727,7 +727,7 @@ def test_sepsis_chain_uses_sustained_antibiotics_and_death(tmp_path: Path) -> No
         tmp_path,
         dataset=DATASET,
         version=VERSION,
-        concepts=["antibiotics", "suspected_infection", "sepsis3", *SOFA_COMPONENTS],
+        concepts=["antibiotics", "suspected_infection", "sepsis3", *SOFA_COMPONENTS, "sofa"],
         mapping_overrides=sofa_component_stubs(),
         sources={
             "pharma/PHARMA": [
