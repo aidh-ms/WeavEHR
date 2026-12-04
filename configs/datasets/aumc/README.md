@@ -167,8 +167,10 @@ MIMIC-IV) and `sofa_cns` scores it.
 
 #### Suspected infection
 
-`suspected_infection` pairs `antibiotics` with `body_fluid_sampling`
-(`AntibioticsWithCultureTransformer`, as for MIMIC-IV and in ricu).
+`suspected_infection` pairs the start of sustained `antibiotics` treatment
+(no gap over 24 h in the 72 h after a start, shortened by death: YAIB-cohorts'
+`abx_cont`) with `body_fluid_sampling` (`AntibioticsWithCultureTransformer`, as
+for MIMIC-IV and in YAIB-cohorts).
 
 - `antibiotics`: `drug_exposure` starts of ricu's aumc `abx` items, by the
   drug concept IDs AMSTEL assigned. ricu's list has 68 numbers, but 34 of them
@@ -178,7 +180,8 @@ MIMIC-IV) and `sofa_cns` scores it.
   (meropenem, imipenem, ceftazidime, clarithromycin, chloramphenicol,
   nitrofurantoin) and drops the eye and skin products ricu keeps (tobramycin
   and dexamethasone/gentamicin eye ointment, ofloxacin eye drops, silver
-  sulfadiazine cream).
+  sulfadiazine cream). Each start is an `administration` covered until its
+  `drug_exposure` end.
 - `body_fluid_sampling`: ricu's aumc `samp` items are culture orders
   (`procedureorderitems`), which AMSTEL writes to `measurement` without a value
   under culture concepts (blood, sputum, urine, throat, ...), dated at the
@@ -199,7 +202,7 @@ pair them. ricu does, so paired with the regimen's cefotaxime they date a
 suspected infection at every SDD start and twice a week after; on AUMCdb
 1.5.0, 23,435 suspected infections in 4,446 patients rested on SDD cultures
 alone, and leaving them out lowers the patients with Sepsis-3 from 31% to 24%
-of all patients. The cefotaxime still counts as an antibiotic: it cannot be told
+of all patients (measured before suspicion required sustained treatment). The cefotaxime still counts as an antibiotic: it cannot be told
 apart from treatment, and with a clinical culture it forms a suspected
 infection as any antibiotic does. The SDD decontamination products are no
 antibiotics here, as in ricu. Throat, nose, rectal and perineal cultures

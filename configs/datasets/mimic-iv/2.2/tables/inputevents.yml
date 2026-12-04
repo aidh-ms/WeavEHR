@@ -102,6 +102,7 @@ events:
         - col(label)
       extension:
         available_time: max(storetime, starttime, output=available_time)
+        infusion_end: col(endtime)
         ordercategoryname: col(ordercategoryname)
         secondaryordercategoryname: col(secondaryordercategoryname)
         ordercomponenttypedescription: col(ordercomponenttypedescription)

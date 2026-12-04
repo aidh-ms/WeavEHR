@@ -75,6 +75,7 @@ events:
         - col(drug_source_value)
       numeric_value: col(quantity)
       extension:
+        drug_end: col(drug_end)
         drug_type_concept_id: col(drug_type_concept_id)
         route_concept_id: col(route_concept_id)
         route_source_value: col(route_source_value)

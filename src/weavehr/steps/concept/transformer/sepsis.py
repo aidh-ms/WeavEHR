@@ -11,9 +11,9 @@ patient or episode is left to downstream processing. The rise is measured on
 the SOFA total by default, as in ricu, or on its components, which keeps a
 component scored for the first time, or again after a gap, from raising it.
 
-The alternative sustained-antibiotic transformer follows YAIB-cohorts' treatment
-continuity rule across each subject, extending its death exception to any
-recorded death.
+The sustained-antibiotic rule follows YAIB-cohorts' treatment continuity rule
+across each subject, extending its death exception to any recorded death. It
+dates suspicion on its own, or restricts the antibiotics paired with sampling.
 
 These are retrospective event labels, not real-time alarms: dating an event
 earlier than the antibiotic/culture pair's confirmation uses later evidence.
@@ -71,6 +71,58 @@ def _markers(frame: pl.LazyFrame, *metadata: str | pl.Expr) -> pl.LazyFrame:
     )
 
 
+def _check_levels(name: str, levels: object) -> None:
+    """Raise ValueError unless ``levels`` is ``None`` or a non-empty list of level names."""
+    if levels is not None and (
+        isinstance(levels, str)
+        or not isinstance(levels, list)
+        or not levels
+        or not all(isinstance(level, str) and level for level in levels)
+    ):
+        raise ValueError(f"{name} must be a non-empty list of level names")
+
+
+def _with_levels(frame: pl.LazyFrame, levels: list[str] | None) -> pl.LazyFrame:
+    """Rows whose concept code carries one of ``levels`` (``<name>//<level>``); every row without ``levels``."""
+    if levels is None:
+        return frame
+    code = pl.col("code").cast(pl.String)
+    return frame.filter(pl.any_horizontal([code.str.ends_with(f"//{level}") for level in levels]))
+
+
+def _sustained_starts(antibiotics: pl.LazyFrame, deaths: pl.LazyFrame, window: str, max_gap: str) -> pl.LazyFrame:
+    """Antibiotic starts (``subject_id``, ``time``) of sustained treatment, YAIB-cohorts' ``abx_cont``.
+
+    A start qualifies when, over the following ``window``, no gap between the latest ``coverage_end`` so far and the
+    next start (or the window end) exceeds ``max_gap``. A missing end invalidates every window containing it. The
+    first of the ``deaths`` shortens the window and excludes later antibiotics.
+    """
+    missing = {"coverage_end"} - set(antibiotics.collect_schema().names())
+    if missing:
+        raise ValueError(f"Sustained antibiotics require mapping extension columns: {sorted(missing)}")
+    end = pl.col("coverage_end").str.to_datetime(time_unit="us").alias("end")
+    starts = (
+        _markers(antibiotics, end)
+        .group_by("subject_id", "time")
+        .agg(pl.when(pl.col("end").is_null().any()).then(None).otherwise(pl.col("end").max()).alias("end"))
+    )
+    first_death = _markers(deaths).group_by("subject_id").agg(death_time=pl.col("time").min())
+
+    # YAIB's gap: the next start (the window end for the last row) minus the latest end so far.
+    horizon = pl.min_horizontal(pl.col("time").dt.offset_by(window), "death_time").first()
+    next_start = pl.col("time").shift(-1).fill_null(horizon)
+    covered_until = pl.col("end").dt.offset_by(max_gap).cum_max()
+    return (
+        starts.join(first_death, on="subject_id", how="left")
+        .filter(pl.col("death_time").is_null() | (pl.col("time") <= pl.col("death_time")))
+        .sort("subject_id", "time")
+        .rolling("time", group_by="subject_id", period=window, offset="0h", closed="both")
+        .agg((next_start <= covered_until).fill_null(False).all().alias("continuous"))
+        .filter("continuous")
+        .select("subject_id", "time")
+    )
+
+
 class AntibioticsWithCultureTransformer(BaseConceptTransformer):
     """Pair antibiotics and body-fluid sampling, dating each earlier event.
 
@@ -78,13 +130,19 @@ class AntibioticsWithCultureTransformer(BaseConceptTransformer):
     Every earlier event is matched to its next partner, as in ricu's forward
     rolling joins, including simultaneous events and both time boundaries.
     A partner need not be unique across pairs; duplicate onset times collapse.
-    Neither positive cultures nor a sustained antibiotic course are required.
-    Missing either input produces no suspected-infection events.
+    Positive cultures are not required. Missing either input produces no
+    suspected-infection events.
 
     ``sampling_levels`` keeps only the cultures whose ``body_fluid_sampling``
     code carries one of these levels, e.g. ``[diagnostic]`` to leave out
-    screening cultures taken by protocol. By default every culture counts, as
-    in ricu.
+    screening cultures taken by protocol. ``antibiotic_levels`` likewise keeps
+    only the ``antibiotics`` with one of these levels, e.g. ``[administration]``.
+    By default every culture and antibiotic counts, as in ricu.
+
+    With ``antibiotic_window``, only the starts of sustained antibiotic
+    treatment pair, as YAIB-cohorts pairs its ``abx_cont`` with sampling
+    (``si_mode = "and"``): see :class:`SustainedAntibioticsTransformer`, whose
+    ``max_gap`` (default 24h) and optional ``death`` events apply alike.
     """
 
     strict_dependencies = False
@@ -96,15 +154,23 @@ class AntibioticsWithCultureTransformer(BaseConceptTransformer):
         step: "ConceptStep",
         *,
         sampling_levels: list[str] | None = None,
+        antibiotic_levels: list[str] | None = None,
+        antibiotic_window: str | None = None,
+        max_gap: str | None = None,
     ) -> None:
         super().__init__(concept, complex_config, step)
-        if sampling_levels is not None and (
-            isinstance(sampling_levels, str)
-            or not sampling_levels
-            or not all(isinstance(level, str) and level for level in sampling_levels)
-        ):
-            raise ValueError("sampling_levels must be a non-empty list of level names")
-        self._sampling_levels = list(sampling_levels) if sampling_levels is not None else None
+        _check_levels("sampling_levels", sampling_levels)
+        _check_levels("antibiotic_levels", antibiotic_levels)
+        if antibiotic_window is None and max_gap is not None:
+            raise ValueError("max_gap applies only with antibiotic_window")
+        if antibiotic_window is not None:
+            _check_duration("antibiotic_window", antibiotic_window, positive=True)
+        max_gap = max_gap or "24h"
+        _check_duration("max_gap", max_gap, positive=False)
+        self._sampling_levels = sampling_levels
+        self._antibiotic_levels = antibiotic_levels
+        self._antibiotic_window = antibiotic_window
+        self._max_gap = max_gap
 
     def transform(self, dependencies: dict[str, pl.LazyFrame]) -> pl.LazyFrame:
         required = {"antibiotics", "body_fluid_sampling"}
@@ -112,13 +178,14 @@ class AntibioticsWithCultureTransformer(BaseConceptTransformer):
             logger.warning("Suspected infection requires %s; producing no events.", sorted(missing))
             return _empty_events()
 
-        antibiotics = _markers(dependencies["antibiotics"]).unique().sort("subject_id", "time")
-        sampling = dependencies["body_fluid_sampling"]
-        if self._sampling_levels is not None:
-            code = pl.col("code").cast(pl.String)
-            sampling = sampling.filter(
-                pl.any_horizontal([code.str.ends_with(f"//{level}") for level in self._sampling_levels])
-            )
+        antibiotics = _with_levels(dependencies["antibiotics"], self._antibiotic_levels)
+        if self._antibiotic_window is None:
+            antibiotics = _markers(antibiotics).unique()
+        else:
+            death = dependencies.get("death", _empty_events())
+            antibiotics = _sustained_starts(antibiotics, death, self._antibiotic_window, self._max_gap)
+        antibiotics = antibiotics.sort("subject_id", "time")
+        sampling = _with_levels(dependencies["body_fluid_sampling"], self._sampling_levels)
         sampling = _markers(sampling).unique().sort("subject_id", "time")
 
         def pair(earlier: pl.LazyFrame, later: pl.LazyFrame, window: str) -> pl.LazyFrame:
@@ -181,33 +248,9 @@ class SustainedAntibioticsTransformer(BaseConceptTransformer):
             logger.warning("Suspected infection requires antibiotics; producing no events.")
             return _empty_events()
 
-        missing = {"coverage_end"} - set(dependencies["antibiotics"].collect_schema().names())
-        if missing:
-            raise ValueError(f"Sustained antibiotics require mapping extension columns: {sorted(missing)}")
-        end = pl.col("coverage_end").str.to_datetime(time_unit="us").alias("end")
-        antibiotics = (
-            _markers(dependencies["antibiotics"], end)
-            .group_by("subject_id", "time")
-            .agg(pl.when(pl.col("end").is_null().any()).then(None).otherwise(pl.col("end").max()).alias("end"))
-        )
-        deaths = (
-            _markers(dependencies.get("death", _empty_events()))
-            .group_by("subject_id")
-            .agg(death_time=pl.col("time").min())
-        )
-
-        # YAIB's gap: the next start (the window end for the last row) minus the latest end so far.
-        horizon = pl.min_horizontal(pl.col("time").dt.offset_by(self._antibiotic_window), "death_time").first()
-        next_start = pl.col("time").shift(-1).fill_null(horizon)
-        covered_until = pl.col("end").dt.offset_by(self._max_gap).cum_max()
+        death = dependencies.get("death", _empty_events())
         return (
-            antibiotics.join(deaths, on="subject_id", how="left")
-            .filter(pl.col("death_time").is_null() | (pl.col("time") <= pl.col("death_time")))
-            .sort("subject_id", "time")
-            .rolling("time", group_by="subject_id", period=self._antibiotic_window, offset="0h", closed="both")
-            .agg((next_start <= covered_until).fill_null(False).all().alias("continuous"))
-            .filter("continuous")
-            .select("subject_id", "time")
+            _sustained_starts(dependencies["antibiotics"], death, self._antibiotic_window, self._max_gap)
             .with_columns(numeric_value=pl.lit(1, dtype=pl.Float32))
             .sort("subject_id", "time")
         )

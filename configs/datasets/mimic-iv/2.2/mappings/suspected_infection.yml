@@ -1,5 +1,18 @@
+# As YAIB-cohorts (si_mode = "and"): the start of sustained antibiotic treatment (no gap over 24h in
+# the 72h after a start, shortened by death) paired with body-fluid sampling. As YAIB's abx_duration,
+# the treatment is the antibiotic infusions (inputevents), not the prescriptions (see
+# docs/user_guide/concepts.md).
 type: complex
 concept_transformer: weavehr.steps.concept.transformer.sepsis.AntibioticsWithCultureTransformer
 concepts:
   - antibiotics.1.0.0
   - body_fluid_sampling.1.0.0
+events:
+  death:
+    table: patients
+    event: MEDS_DEATH
+    code: ^MEDS_DEATH$
+kwargs:
+  antibiotic_levels: [administration]
+  antibiotic_window: 72h
+  max_gap: 24h
