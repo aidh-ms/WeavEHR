@@ -256,7 +256,9 @@ class TestExtractionStep:
         project = run_extraction(tmp_path, extraction_config)
         output = project.dataset_path("extraction", "testdb", "1.0") / "data" / "vitals" / "CHART.parquet"
         first_mtime = output.stat().st_mtime_ns
-        shutil.rmtree(project.workspace_dir_path("extraction", "testdb", "1.0"))
+        workspace = project.workspace_dir_path("extraction", "testdb", "1.0")
+        workspace.mkdir(parents=True, exist_ok=True)  # Simulate a workspace left by an older run.
+        shutil.rmtree(workspace)
 
         load_extracation_config(tmp_path / "config" / "testdb" / "1.0" / "tables")
         ExtractionStep.load(project, extraction_config).run()
