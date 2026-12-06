@@ -49,6 +49,23 @@ join:
       - first_distinct(patientid, order_by=[monitoring_end], descending=True)
     both_on:
       - patientid
+  # End of the ICU stay: each patient's last observation of any variable, as ricu (id_win_helper.hirid_env).
+  - name: observations_end
+    path: raw_stage/observation_tables/parquet/*.parquet
+    columns:
+      - name: patientid
+        type: int64
+      - name: datetime
+        type: datetime
+        params:
+          format: "%Y-%m-%d %H:%M:%S"
+          strict: false
+    callbacks:
+      - col(datetime, output=stay_end)
+    filters:
+      - first_distinct(patientid, order_by=[stay_end], descending=True)
+    both_on:
+      - patientid
 
 post_join_callbacks:
   # Harmonise sex to Male/Female (mirrors ricu's apply_map(M->Male, F->Female)).
@@ -62,6 +79,8 @@ post_join_callbacks:
 event_defaults:
   subject_id: col(patientid)
   time: col(admissiontime)
+  extension:
+    stay_id: col(patientid)  # one ICU stay per patient
 
 events:
   - name: SEX
@@ -82,6 +101,16 @@ events:
         - const(admission)
       extension:
         available_time: col(admissiontime)
+
+  - name: ICU_DISCHARGE
+    columns:
+      code:
+        - const(discharge)
+      time: col(stay_end)
+      extension:
+        available_time: col(stay_end)
+    filters:
+      - drop_na(time)
 
   - name: MEDS_BIRTH
     columns:

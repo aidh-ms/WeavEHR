@@ -109,6 +109,13 @@ For the admission identified by `hadm_id`, `1` means the patient died in hospita
 discharge time. For the patient's recorded death time,
 [read `MEDS_DEATH` directly from extraction](export.md#read-birth-and-death-from-extraction).
 
+Every dataset with ICU stays emits `ICU_ADMISSION` and `ICU_DISCHARGE`, and both carry the stay's `stay_id`. The
+earliest admission and the latest discharge with the same `stay_id` are the stay. ICU stays can therefore be read
+the same way from any such dataset, e.g. with
+`scan_events(project, dataset=dataset, events=["ICU_ADMISSION", "ICU_DISCHARGE"], extension_columns="stay_id")`.
+Where a source records no discharge, the table config derives one (HiRID: the last observation). A new dataset with
+ICU stays should follow this convention; `tests/test_shipped_configs.py` checks it for the bundled releases.
+
 Every column an expression references must exist at that point: declared under `columns` (of the table or a joined table) or created earlier by a callback's `output=`. An unknown name, such as a typo like `col(enter_timestamp)` for a column created as `entered_timestamp`, fails the extraction with an error that suggests close matches. It never turns silently into a text value (see [column references and literals](expressions.md#column-references-and-literals)).
 
 `event_defaults` at the table level provides defaults for all events of the table; individual events override them (an explicit empty list overrides a default, too). One table can emit several events — for example, the bundled `inputevents.yml` produces `INFUSION_START`, `INFUSION_END`, and `SUBJECT_WEIGHT_AT_INFUSION` events from a single read.
@@ -149,17 +156,15 @@ post_join_callbacks:
 Within the extraction step's output dataset, files are organised by provenance:
 
 ```
-datasets/extraction/data/<dataset>/<version>/<table>/<EVENT>.parquet
+datasets/<dataset>/<version>/extraction/data/<table>/<EVENT>.parquet
 ```
-
-If the same event file already exists (e.g. when several table configs write to the same event), new rows are appended.
 
 ## Adding a new dataset
 
 > For a new *version* of an already-supported dataset, or a *variant* like a demo subset, don't copy the configs — declare the differences against a reference version with `extends.yml`. See [dataset versions and variants](versioning.md).
 
 1. Create `configs/datasets/<your-dataset>/<version>/tables/` and add one YAML per source table, as above.
-2. Reference the directory from your extraction step's `config_files` and add the dataset's name and data path under `config.data`.
+2. Load the [configuration root](pipeline.md#loading-configurations) and add the dataset name, version and raw data path to `config.data`.
 3. Run the extraction step and inspect `metadata/codes.parquet` to verify the extracted codes.
 4. Optionally, add [concept mappings](concepts.md) so the shared concept dictionary covers your dataset.
 

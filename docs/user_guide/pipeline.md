@@ -4,13 +4,14 @@ WeavEHR organises all processing as a sequence of **steps** that run inside a **
 
 ## The project
 
-`WeavEHRProject` manages an output directory with three areas:
+`WeavEHRProject` stores extraction and concept results by source release. A project can hold several releases of the same dataset:
 
 ```
 <project>/
-├── configs/      # snapshot of every configuration used by any step
-├── workspace/    # intermediate files, one subdirectory per step
-└── datasets/     # final MEDS datasets, one per step
+├── datasets/<dataset>/<version>/<step>/             # completed release outputs and their config snapshots
+├── workspace/datasets/<dataset>/<version>/<step>/   # release working files
+├── workspace/exports/<sharding step>/               # export working files
+└── exports/<sharding step>/                         # selected releases combined into MEDS shards
 ```
 
 ```python
@@ -21,9 +22,9 @@ with WeavEHRProject(Path("output/project")) as project:
     ...
 ```
 
-Passing `overwrite=True` removes and recreates the whole project directory; the default is to reuse what is there.
-
-The `configs/` snapshot is what makes runs reproducible: every step writes the merged set of configurations it actually used (after resolving `includes`/`excludes`) back into the project, so the exact extraction logic is preserved alongside the data.
+Opening an existing project reuses its data by default. Passing `overwrite=True` to
+`WeavEHRProject` removes and recreates the entire directory, including its locks.
+Use this option only when all jobs using the project have stopped.
 
 ## Steps
 
@@ -47,38 +48,90 @@ Extraction and optional harmonisation produce the inputs to the export phase.
 
 See the [export guide](export.md) for both options. An interactive query reads the completed project directly.
 
-Steps executed with `run()` follow the same lifecycle:
+### Adding, retrying and rebuilding releases
 
-1. **Load configurations** — each entry in the step's `config_files` list is read recursively from disk into the step's configuration registry, honouring `includes`/`excludes` and `overwrite`. The merged registry is saved to `<project>/configs/`.
-2. **Set up directories** — a workspace directory (`workspace/<step name>`) and a MEDS dataset (`datasets/<step name>`) are created.
-3. **Extract** — the step's core logic writes Parquet files into its workspace.
-4. **Collect** — the workspace's Parquet files are moved into `datasets/<step name>/data/`, so the data is not stored twice, and MEDS metadata is generated: `metadata/dataset.json` (dataset metadata plus ETL/MEDS version info) and `metadata/codes.parquet` (the vocabulary of all distinct codes in the output).
+Dataset names in step YAMLs and selectors are case-insensitive and use lowercase on disk.
+Use the release's version spelling in paths and selectors. Extraction processes each release in `config.data`. Concepts
+process each release in `config.mapping_configs`, using its completed extraction. Both steps write data, a config
+snapshot (`configs/`), MEDS metadata and a `.complete` marker under that release's step
+directory. The concept definitions remain shared in the configuration registry. `configs/step.yml` records the step configuration for that output.
 
-### Skipping and overwriting
+For example, after processing MIMIC-IV 3.1 and eICU, add MIMIC-IV 2.2 to both YAMLs and
+rerun the pipeline. With the default `overwrite: false`, only 2.2 runs. If it fails,
+rerunning clears its partial output and retries it. A completed release keeps its data
+and the snapshot that describes it.
 
-A step that finishes successfully writes a marker file, `datasets/<step>/.complete`. If that marker exists and the step config has `overwrite: false` (the default), the step is skipped entirely. Deleting a step's workspace, which is empty after a successful run, does not change that; deleting its dataset does make it run again. The persistence step is the exception: its output stays in its workspace, so it runs again if the workspace is gone. Otherwise, including after an interrupted run, the step empties its own workspace and dataset directories and runs from scratch, so partial output is never reused or appended to. A skipped step also leaves the config snapshot in `configs/` untouched, so it keeps describing the data on disk. Set `overwrite: true` in the step YAML to force re-computation. This makes pipeline scripts safely re-runnable.
+To rebuild one release, set `overwrite: true` on its entry in `config.data` or
+`config.mapping_configs`. Keep the full release list in the YAML. Each entry inherits
+the step's `overwrite` setting unless it sets its own `true` or `false`.
 
-A run that is not skipped removes the step's marker before it changes anything else. An interrupted run therefore never looks complete, wherever the interruption happens: right after the config snapshot, while the old output is deleted, during extraction, or while results are collected.
+```yaml
+config:
+  data:
+    - {name: mimic-iv, version: "3.1", path: /data/mimic/3.1}
+    - {name: mimic-iv, version: "2.2", path: /data/mimic/2.2, overwrite: true}
+```
+
+A change to an output's step settings, such as its extension columns, triggers a rebuild
+on the next run. Changes to raw files or to registered table and concept definitions
+still require `overwrite: true`.
+Re-extracting a release invalidates its dependent concept output. Run the concept step
+again before reading those concepts. For a pooled output, rerun the sharding step
+after rebuilding its inputs.
+
+Persistence also tracks completion per release. Its selected raw columns stay in
+`workspace/datasets/<dataset>/<version>/persistence/`. A sharding export writes its config snapshot,
+completion marker, data and vocabulary together under `exports/<step>/`.
+
+### Running jobs on a cluster
+
+Separate jobs can build different releases concurrently. Work on the same release waits,
+as does an export using a release being rebuilt. Jobs log lock contention at `INFO`.
+The default maximum wait for a lock is one hour. Set `lock_timeout` in seconds when
+opening the project, for example `WeavEHRProject(path, lock_timeout=7200)`.
+
+On Lustre, every client writing to the same project must mount the filesystem with
+cluster-wide `flock` support. The `localflock` setting coordinates jobs on one node
+only, and `noflock` disables these locks. Confirm the mount settings with your cluster
+administrator before scheduling writers across nodes. [Lustre Operations Manual, “Client Mount Options”](https://doc.lustre.org/lustre_manual.pdf)
+
+### Existing projects and direct Parquet readers
+
+Projects created with the old `datasets/<step>/` layout used a single completion marker
+and vocabulary for all releases. Rerun extraction and concepts from the original inputs
+to produce release-scoped outputs. In Python, pass `dataset="mimic-iv/3.1"` (or the target
+release) to [`scan_events()`](export.md). Step `run()` methods now return `None`. Direct
+Parquet readers can open the completed step for their release:
+
+```python
+step = project.completed_dataset("extraction", "mimic-iv", "3.1")
+vocabulary = step.metadata_path / "codes.parquet"
+event = step.data_path / "patients" / "MEDS_DEATH.parquet"
+concepts = project.completed_dataset("concept", "mimic-iv", "3.1")
+heart_rate = concepts.data_path / "heart_rate" / "1.0.0.parquet"
+```
+
+Adapters that discover data via the old directory tree also need updating. For example,
+the [YAIB-cohorts reader](https://github.com/TobiasVeronaLaser/YAIB-cohorts/blob/661be802df7a4a2c21899bf28749403cc7f68e8e/Python/src/weavehr.py#L55)
+globbed all versions of a dataset for each ICU event or concept. Pass the cohort's release
+to `scan_events()` when loading those streams. The [Clin-JEPA adapter](https://github.com/rockenschaub-lab/Clin-JEPA/blob/8d863a4fcd0eae649250b48c5593d095630ae6a1/clin_jepa/data/helpers/weavehr.py#L39)
+checked a project-wide marker before building file paths. Use `completed_dataset()` for each
+required step and select a release in adapter tests and demo comparisons as well.
 
 ### Common step configuration
 
-All step YAML files share this structure:
+All step YAML files share this structure. Release outputs default `dataset_name` and
+`dataset_version` to the source name and version. Values set in `dataset.metadata`
+take precedence in the MEDS metadata. Paths and release selectors still identify the source.
 
 ```yaml
 name: Extraction          # step name; lowercased, it names the output directories
 version: 1.0.0
 overwrite: false          # true: re-run even if a completed run exists
 
-config_files:             # configurations to load into the step's registry
-  - path: /path/to/configs/
-    overwrite: false      # replace configs already registered under the same identifier
-    includes: []          # optional: only load these config identifiers
-    excludes: []          # optional: skip these config identifiers
-
 dataset:                  # optional metadata written to the output dataset.json
   metadata:
-    dataset_name: my_dataset
-    dataset_version: "1.0"
+    site: my-site
 
 config:                   # step-specific settings, see the respective guide
   ...
@@ -98,14 +151,14 @@ For dataset-bound configs the name, dataset, and version are inferred from the f
 
 ## Loading configurations
 
-Importing `weavehr` does not load any configuration. The dataset and concept configurations bundled in `configs/` are loaded into the global registries (`dataset_config_registry`, `concept_config_registry`) when the first step is created, once per process. To load custom configurations as well, call `auto_load_configs` once at startup, before creating a step:
+Importing `weavehr` does not load any configuration. The dataset and concept configurations bundled in `configs/` are loaded into the global registries (`dataset_config_registry`, `concept_config_registry`) when the first step is created, once per process. To load custom configurations as well, call `load_configs` once at startup, before creating a step:
 
 ```python
 from pathlib import Path
 
-from weavehr import auto_load_configs
+from weavehr import load_configs
 
-auto_load_configs(
+load_configs(
     load_bundled=True,  # also load the bundled configs (default)
     custom_config_path=Path("my_configs"),  # or a list of paths; same layout as configs/
     dataset_filter=["my-icu", "mimic-iv"],  # optional: only load these datasets' tables and mappings
@@ -116,14 +169,14 @@ auto_load_configs(
 - A dataset version directory in a custom root (`my_configs/datasets/mimic-iv/3.1/`) replaces the same version of the bundled configs entirely. To change only some files, add an `extends.yml` that references the same dataset and version (`dataset: mimic-iv`, `version: "3.1"`): the base is then taken from the next root that has it, and the custom directory only needs the files it changes ([versioning](versioning.md) describes how files merge). This works with `load_bundled=False` too.
 - Mappings in a custom root attach to concepts of any root, e.g. a `my_configs/datasets/my-icu/1.0/mappings/heart_rate.yml` adds `my-icu` to the bundled `heart_rate` concept.
 - `dataset_filter` lists dataset names; every other dataset is skipped in all roots. All concepts are still loaded.
-- Configurations are loaded once per process: later `auto_load_configs` calls log a warning, ignore their arguments and return `True`, and steps no longer load the bundled configs. `load_bundled=False` without a `custom_config_path` raises a `ValueError`.
+- Configurations are loaded once per process: later `load_configs` calls log a warning, ignore their arguments and return `True`, and steps no longer load the bundled configs. `load_bundled=False` without a `custom_config_path` raises a `ValueError`.
 - The sharding step's subject-group check finds `extends.yml` chains in the custom roots loaded here, so they need not be repeated in its `config_roots`.
 
-Set the environment variable `WEAVEHR_AUTO_LOAD_CONFIGS=0` (also `false`, `no`, `off`) to disable loading on step creation entirely, e.g. in tests or when you register every config yourself. An explicit `auto_load_configs()` call ignores it.
+Set the environment variable `WEAVEHR_AUTO_LOAD_CONFIGS=0` (also `false`, `no`, `off`) to disable loading on step creation entirely, e.g. in tests or when you register every config yourself. An explicit `load_configs()` call ignores it.
 
 ## The MEDS output
 
-Each step's `datasets/<step name>/` directory is a self-contained [MEDS](https://github.com/Medical-Event-Data-Standard/meds) dataset:
+Each completed extraction or concept output in `datasets/<dataset>/<version>/<step>/`, and each sharding output in `exports/<step>/`, is a self-contained [MEDS](https://github.com/Medical-Event-Data-Standard/meds) dataset:
 
 - `data/**/*.parquet` — event streams with the columns `subject_id` (int64), `time` (datetime, microseconds), `code` (string), `numeric_value` (float32), `text_value` (string), plus any configured extension columns (e.g. `hadm_id`, `stay_id`, `available_time`).
 - `metadata/dataset.json` — dataset metadata, validated against the MEDS schema, including the WeavEHR ETL version and creation timestamp.
@@ -142,8 +195,8 @@ set_log_level("DEBUG")  # change verbosity later
 
 For each dataset, `INFO` reports how many tables were selected for extraction, how many source
 files were selected for persistence, and how many concepts are mapped or unmapped. Mapping counts describe configuration
-coverage. Individual unmapped concept names appear at `DEBUG`. Missing source files
-and extraction selections matching zero tables produce warnings.
+coverage. Individual unmapped concept names appear at `DEBUG`. A missing source file produces a warning.
+A release or table filter that selects no table configurations raises an error.
 
 Each completed step reports its elapsed time and output directory. A reused step reports
 its existing output. Set `overwrite: true` in the step configuration to rerun it.

@@ -37,7 +37,7 @@ event_defaults:
     stay_id: col(ICUSTAY_ID)
     row_id: col(ROW_ID)
 events:
-- name: icu_admission
+- name: ICU_ADMISSION
   columns:
     time: col(INTIME)
     code:
@@ -47,7 +47,7 @@ events:
       dbsource: col(DBSOURCE)
   filters:
   - drop_na(time)
-- name: icu_discharge
+- name: ICU_DISCHARGE
   columns:
     time: col(OUTTIME)
     code:

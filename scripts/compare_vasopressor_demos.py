@@ -92,7 +92,13 @@ def run_checkout(root: Path, out: Path, data: dict[str, str]) -> None:
 
 def output(run: Path, concept: str, dataset: str) -> pl.DataFrame | None:
     """A concept's output for one dataset version, whatever the concept's version."""
-    files = sorted((run / "project/datasets/concept/data" / concept).glob(f"*/{dataset}.parquet"))
+    datasets = run / "project/datasets"
+    release = datasets / dataset / "concept"
+    if release.is_dir():
+        files = sorted((release / "data" / concept).glob("*.parquet"))
+    else:
+        # Baseline checkouts predating per-release output use the step-first layout.
+        files = sorted((datasets / "concept/data" / concept).glob(f"*/{dataset}.parquet"))
     return pl.read_parquet(files[-1]) if files else None
 
 

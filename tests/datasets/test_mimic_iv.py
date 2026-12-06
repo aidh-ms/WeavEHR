@@ -1169,8 +1169,8 @@ def test_an_open_icu_stay_has_an_admission_but_no_discharge_or_length_of_stay(tm
         ],
     )
 
-    assert_rows(stays["icu_admission"], [{"stay_id": 10, "time": at(10)}, {"stay_id": 20, "time": at(10)}])
-    assert_rows(stays["icu_discharge"], [{"stay_id": 10, "time": at(58)}])
+    assert_rows(stays["ICU_ADMISSION"], [{"stay_id": 10, "time": at(10)}, {"stay_id": 20, "time": at(10)}])
+    assert_rows(stays["ICU_DISCHARGE"], [{"stay_id": 10, "time": at(58)}])
     assert_rows(stays["icu_length_of_stay"], [{"stay_id": 10, "time": at(58), "numeric_value": 2.0}])
 
 
@@ -1208,7 +1208,7 @@ def test_every_icu_stay_event_carries_the_first_and_last_care_unit_of_the_stay(t
         ],
     )
 
-    for event in ("icu_admission", "icu_discharge", "icu_length_of_stay"):
+    for event in ("ICU_ADMISSION", "ICU_DISCHARGE", "icu_length_of_stay"):
         assert_rows(
             stays[event],
             [

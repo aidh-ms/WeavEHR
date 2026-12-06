@@ -157,19 +157,30 @@ with WeavEHRProject(project_path) as project:
     concept_step.run()
 ```
 
-**4. Use the results.** The project directory now contains one MEDS dataset per step:
+The `weavehr` command does steps 1–3 in one go, for one or more releases with all their concepts:
+
+```bash
+weavehr build output/project mimic-iv/3.1=/path/to/physionet.org/files/mimiciv/3.1 eicu-crd/2.0=/path/to/eicu-crd/2.0
+```
+
+Each release is given as `<name>/<version>=<raw files>`. The command names the steps Extraction and Concept as
+above, skips completed releases unless given `--overwrite`, and takes
+`--config-root` for your own [configuration root](docs/user_guide/pipeline.md#loading-configurations).
+
+**4. Use the results.** Each step writes one MEDS dataset per source release. For example, the project contains:
 
 ```
-output/project/
-├── configs/        # snapshot of every config used (reproducibility)
-├── workspace/      # intermediate per-step files
-└── datasets/
-    ├── extraction/
-    │   ├── data/mimic-iv/3.1/<table>/<EVENT>.parquet
-    │   └── metadata/{dataset.json, codes.parquet}
-    └── concept/
-        ├── data/<concept>/<concept version>/<dataset>/<dataset version>.parquet
-        └── metadata/{dataset.json, codes.parquet}
+datasets/mimic-iv/3.1/
+├── extraction/
+│   ├── data/<table>/<EVENT>.parquet
+│   ├── configs/
+│   ├── metadata/{dataset.json, codes.parquet}
+│   └── .complete
+└── concept/
+    ├── data/<concept>/<concept version>.parquet
+    ├── configs/
+    ├── metadata/{dataset.json, codes.parquet}
+    └── .complete
 ```
 
 For an interactive export, use `project.available_inputs()` to discover concept and event selectors,

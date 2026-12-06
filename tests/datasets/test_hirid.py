@@ -395,6 +395,34 @@ def test_birth_is_admission_minus_age_years_once_per_subject(tmp_path: Path) -> 
     assert_rows(births, [{"subject_id": 1, "time": datetime(2130, 1, 1, 8), "code": "MEDS_BIRTH"}])
 
 
+def test_icu_stay_ends_at_the_last_observation_of_any_variable(tmp_path: Path) -> None:
+    """HiRID records no ICU discharge; ricu ends a stay at the patient's last observation of any variable
+    (``id_win_helper.hirid_env``). The ICU stay events carry the patient as ``stay_id`` (one stay per patient), while
+    ``MEDS_DEATH`` stays at the last heart rate or invasive mean arterial pressure observation."""
+    observations = [
+        {"patientid": 1, "datetime": at(1), "variableid": 200},
+        {"patientid": 1, "datetime": at(5), "variableid": 110},
+        {"patientid": 1, "datetime": at(7.5), "variableid": 24000524},  # a value charted after the last vital sign
+        {"patientid": 2, "datetime": at(2), "variableid": 200},
+    ]
+    events = extract_native(
+        tmp_path,
+        dataset=DATASET,
+        version=VERSION,
+        table="general",
+        rows=[{**general(1), "discharge_status": "dead"}, general(2), general(3)],
+        joins={"raw_stage/observation_tables/parquet/*.parquet": observations},
+    )
+
+    assert_rows(events["ICU_ADMISSION"], [{"subject_id": s, "stay_id": s, "time": ADMISSION} for s in (1, 2, 3)])
+    # patient 3 has no observation, so no end
+    assert_rows(
+        events["ICU_DISCHARGE"],
+        [{"subject_id": 1, "stay_id": 1, "time": at(7.5)}, {"subject_id": 2, "stay_id": 2, "time": at(2)}],
+    )
+    assert_rows(events["MEDS_DEATH"], [{"subject_id": 1, "time": at(5)}])
+
+
 # --- Concept pipeline ------------------------------------------------------------------------------
 
 

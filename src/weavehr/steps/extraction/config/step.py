@@ -8,10 +8,10 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from weavehr.steps.base.config import BaseStepConfig
+from weavehr.steps.base.config import BaseStepConfig, DatasetRelease
 
 
-class DatasetConfig(BaseModel):
+class DatasetConfig(DatasetRelease):
     """Configuration for a source dataset.
 
     Specifies the name and file path for a source ICU dataset.
@@ -25,8 +25,6 @@ class DatasetConfig(BaseModel):
         excludes: Optional list of sections to exclude from the dataset config file.
     """
 
-    name: str = Field(..., description="Name of the dataset.")
-    version: str = Field(..., description="Version of the dataset.")
     path: Path = Field(..., description="Path to the dataset.")
     includes: list[str] | None = Field(default=None, description="List of sections to include from the config file.")
     excludes: list[str] | None = Field(default=None, description="List of sections to exclude from the config file.")

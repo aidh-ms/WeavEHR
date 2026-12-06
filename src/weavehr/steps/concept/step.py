@@ -6,10 +6,10 @@ code patterns, and outputs MEDS-compliant Parquet files.
 """
 
 import gc
-import shutil
-from functools import cached_property
+from collections import defaultdict
 from graphlib import TopologicalSorter
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Callable
 from uuid import uuid4
 
@@ -17,7 +17,7 @@ import polars as pl
 
 from weavehr.callbacks.interpreter import parse_expr
 from weavehr.logging import get_logger
-from weavehr.steps.base.step import ConfigurableBaseStep
+from weavehr.steps.base.step import ReleaseStep
 from weavehr.steps.concept.config.concept import (
     ComplexDatasetConceptConfig,
     ConceptConfig,
@@ -27,20 +27,22 @@ from weavehr.steps.concept.config.concept import (
 )
 from weavehr.steps.concept.config.derived import BaseConceptTable
 from weavehr.steps.concept.config.simple import MappingConfig, MappingPatternConfig
-from weavehr.steps.concept.config.step import ConceptStepConfig
+from weavehr.steps.concept.config.step import ConceptStepConfig, DatasetConfig
 from weavehr.steps.concept.registry import concept_config_registry
 from weavehr.storage.project import WeavEHRProject
 
 logger = get_logger(__name__)
 
 
-class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
+class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
     """Concept step for extracting MEDS concept events from ICU data.
 
     Reads extracted MEDS data specified in ConceptConfig objects, applies
     mappings based on code patterns, and writes MEDS-compliant Parquet files
     to the workspace directory.
     """
+
+    release_field = "mapping_configs"
 
     @classmethod
     def load(cls, project: WeavEHRProject, config_path: Path) -> "ConceptStep":
@@ -55,6 +57,21 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
         """
         config = ConceptStepConfig.load(config_path)
         return cls(project, config, concept_config_registry)
+
+    @property
+    def input_markers(self) -> list[Path]:
+        return [
+            self._project.completion_marker(
+                self._config.config.extraction_step, self.release.name, self.release.version
+            )
+        ]
+
+    def setup_config(self) -> None:
+        self._project.require_writable()
+        for concept in self._registry.values():
+            mappings = concept.get_dataset_concepts(self.release.name, self.release.version)
+            if mappings:
+                concept.model_copy(update={"dataset_concepts": mappings}).save(self.configs_path)
 
     def apply_concept_limits(
         self,
@@ -71,26 +88,16 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
         )
 
     def extract(self) -> None:
-        datasets = {
-            (dataset_config.name, dataset_config.version): dataset_config
-            for dataset_config in self._config.config.mapping_configs
-        }
+        dataset, version = self.release.name, self.release.version
+        logger.info("Processing concepts for dataset %s (version %s)", dataset, version)
+        extraction = self._project.completed_dataset(self._config.config.extraction_step, dataset, version)
+        codes = pl.read_parquet(extraction.metadata_path / "codes.parquet", columns=["code"], glob=False)
+        depend_concepts = {}
+        unmapped_count = 0
 
-        for (dataset, version), dataset_config in datasets.items():
-            logger.info("Processing concepts for dataset %s (version %s)", dataset, version)
-            depend_concepts = dict()
-            unmapped_count = 0
-
-            assert self._workspace_dir is not None
-            routed_cache_dir = Path(self._workspace_dir.path).parent / "_concept_routed_sources"
-            if routed_cache_dir.exists():
-                shutil.rmtree(routed_cache_dir)
-
-            routed_sources = self._prepare_routed_sources(
-                dataset,
-                version,
-                routed_cache_dir,
-            )
+        assert self._workspace_dir is not None
+        with TemporaryDirectory(prefix="_concept_routed_sources-", dir=self._workspace_dir.path) as cache_dir:
+            routed_sources = self._prepare_routed_sources(dataset, version, Path(cache_dir), codes)
 
             def extract_mapped(concept: ConceptConfig, mappings: list[DatasetConceptConfigUnion]) -> None:
                 try:
@@ -98,7 +105,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                         concept,
                         mappings,
                         routed_sources=routed_sources,
-                        dataset_extension_columns=dataset_config.extension_columns,
+                        dataset_extension_columns=self.release.extension_columns,
                     )
                 except Exception as exc:
                     exc.add_note(f"While harmonising {concept.name}/{concept.version} for {dataset}/{version}")
@@ -141,9 +148,6 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                     dataset,
                 )
                 extract_mapped(concept, dataset_concepts)
-
-            if routed_cache_dir.exists():
-                shutil.rmtree(routed_cache_dir)
 
             logger.info(
                 "Concept mappings for %s/%s: %d mapped, %d unmapped",
@@ -198,7 +202,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             extract_mapping(dataset_concepts[0])
             return
 
-        output_file = self.concept_output_file(concept, dataset_concepts[0].dataset, dataset_concepts[0].version)
+        output_file = self.concept_output_file(concept)
         # Simple mappings stage their own parts in `<version>.tmp`.
         parts_dir = output_file.with_suffix(".parts")
 
@@ -214,52 +218,23 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
         if not parts:
             return
 
-        pl.concat([pl.scan_parquet(part) for part in parts], how="diagonal").sink_parquet(output_file)
+        pl.concat([pl.scan_parquet(part, glob=False) for part in parts], how="diagonal").sink_parquet(output_file)
 
         for part in parts:
             part.unlink()
         parts_dir.rmdir()
 
-    def concept_output_dir(self, concept: ConceptConfig) -> Path:
-        """Return the workspace directory a concept's per-dataset parquet files are written to.
+    def concept_output_file(self, concept: ConceptConfig) -> Path:
+        """Return the workspace path for a concept's output for the current dataset release.
+
         Args:
-            concept: The concept configuration to resolve the output directory for
+            concept: The concept configuration to resolve the output file for.
+
         Returns:
-            Path of the form ``<workspace>/<step>/<concept name>/<version>``
+            The path ``<concept name>/<concept version>.parquet`` under the release's step workspace.
         """
         assert self._workspace_dir is not None
-        return Path(self._workspace_dir.path, *concept.identifier_tuple[1:])
-
-    def concept_output_file(self, concept: ConceptConfig, dataset: str, version: str) -> Path:
-        """Return the parquet file a concept's output for one dataset version is written to.
-        Args:
-            concept: The concept configuration to resolve the output file for
-            dataset: Name of the source dataset
-            version: Version of the source dataset
-        Returns:
-            Path of the form ``<workspace>/<step>/<concept name>/<concept version>/<dataset>/<dataset version>.parquet``
-        """
-        return self.concept_output_dir(concept) / dataset / f"{version}.parquet"
-
-    @property
-    def extraction_dataset(self):
-        extraction_dataset = self._project.datasets.get(self._config.config.extraction_step.lower())
-        if not extraction_dataset:
-            logger.warning("skipping concept step: extraction dataset not found")
-            return
-        return self._project.datasets.get(self._config.config.extraction_step.lower())
-
-    @cached_property
-    def codes_df(self) -> pl.DataFrame:
-        extraction_dataset = self.extraction_dataset
-        if not extraction_dataset:
-            logger.warning("skipping concept step: extraction dataset not found")
-            return pl.DataFrame()
-        codes_path = extraction_dataset.metadata_path / "codes.parquet"
-        if not codes_path.exists():
-            logger.warning("skipping concept step: extraction codes.parquet not found")
-            return pl.DataFrame()
-        return pl.read_parquet(codes_path)
+        return self._workspace_dir.path / concept.name / f"{concept.version}.parquet"
 
     @staticmethod
     def _code_matches(event_name: str, regex: str) -> pl.Expr:
@@ -293,16 +268,17 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             lf = lf.filter(pl.col(col_name).str.contains(regex))
         return lf
 
-    def event_paths(self, dataset: str, version: str, table: str, event: str | None) -> list[Path]:
+    def _source_data(self, release: tuple[str, str]) -> Path:
+        return self._project.dataset_path(self._config.config.extraction_step, *release) / "data"
+
+    def event_paths(self, table: str, event: str | None, *, release: tuple[str, str] | None = None) -> list[Path]:
         """Return the extracted event files that a pattern's ``table`` and ``event`` select.
 
+        Uses the specified release, or the current release when omitted.
         Without ``event``, every event file extracted for the table is selected.
         A named event's path is returned even if it was not extracted.
         """
-        extraction_dataset = self.extraction_dataset
-        if extraction_dataset is None:
-            return []
-        table_path = extraction_dataset.data_path / dataset / version / table
+        table_path = self._source_data(release or self._scope) / table
         if event is None:
             return sorted(table_path.glob("*.parquet"))
         return [table_path / f"{event}.parquet"]
@@ -350,35 +326,22 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             :meth:`build_event_input_frame`), or ``None`` when none of these files
             was extracted. Matching no rows gives an empty frame, not ``None``.
         """
-        paths = [path for path in self.event_paths(dataset, version, pattern.table, pattern.event) if path.exists()]
+        dataset = dataset.lower()
+        paths = self.event_paths(pattern.table, pattern.event, release=(dataset, version))
+        paths = [path for path in paths if path.exists()]
         if not paths:
             return None
         logger.debug("Reading events matching %r from %s", pattern.code, paths)
         return pl.concat(
             [
                 self.build_event_input_frame(
-                    pl.scan_parquet(path), pattern, dataset=dataset, version=version, event_name=path.stem
+                    pl.scan_parquet(path, glob=False), pattern, dataset=dataset, version=version, event_name=path.stem
                 )
                 for path in paths
             ],
             # Events of one table may type the same extension column differently.
             how="diagonal_relaxed",
         )
-
-    def _matching_codes_for_patterns(
-        self,
-        event_name: str,
-        patterns: list[str],
-    ) -> list[str]:
-        expr = None
-        for pattern in patterns:
-            current = self._code_matches(event_name, pattern)
-            expr = current if expr is None else expr | current
-
-        if expr is None:
-            return []
-
-        return self.codes_df.lazy().filter(expr).select("code").collect().get_column("code").to_list()
 
     @staticmethod
     def _simple_mappings(concept: ConceptConfig, dataset: str, version: str) -> list[MappingConfig]:
@@ -390,84 +353,40 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             for mapping in dataset_concept.mappings
         ]
 
-    def _build_code_concept_routes(
-        self,
-        dataset: str,
-        version: str,
-        data_path: Path,
-    ) -> pl.DataFrame:
-        event_name = data_path.stem
-        rows: list[dict[str, str]] = []
-
-        for concept in self._registry.values():
-            for mapping in self._simple_mappings(concept, dataset, version):
-                if mapping.pattern.extensions or mapping.filters:
-                    continue
-
-                mapping_paths = self.event_paths(dataset, version, mapping.pattern.table, mapping.pattern.event)
-
-                if data_path not in mapping_paths:
-                    continue
-
-                for code in self._matching_codes_for_patterns(
-                    event_name,
-                    [mapping.pattern.code],
-                ):
-                    rows.append(
-                        {
-                            "source_code": code,
-                            "concept_identifier": concept.identifier,
-                        }
-                    )
-
-        if not rows:
-            return pl.DataFrame(
-                schema={
-                    "source_code": pl.String,
-                    "concept_identifier": pl.String,
-                }
-            )
-
-        return pl.DataFrame(rows).unique()
-
     def _prepare_routed_sources(
         self,
         dataset: str,
         version: str,
         cache_dir: Path,
+        codes: pl.DataFrame,
     ) -> dict[tuple[Path, str], list[Path]]:
-        extraction_dataset = self.extraction_dataset
-        if extraction_dataset is None:
-            return {}
-
-        source_paths: set[Path] = set()
-
+        # Gather routing rules by source file once for this release. Apply its vocabulary
+        # one file at a time so only that file's routing table needs to be materialised.
+        rules_by_path: dict[Path, list[tuple[str, str]]] = defaultdict(list)
         for concept in self._registry.values():
             for mapping in self._simple_mappings(concept, dataset, version):
                 if mapping.pattern.extensions or mapping.filters:
                     continue
-
-                data_paths = self.event_paths(dataset, version, mapping.pattern.table, mapping.pattern.event)
-
-                source_paths.update(data_path for data_path in data_paths if data_path.exists())
+                for path in self.event_paths(mapping.pattern.table, mapping.pattern.event):
+                    if path.is_file():
+                        rules_by_path[path].append((concept.identifier, mapping.pattern.code))
 
         routed_sources: dict[tuple[Path, str], list[Path]] = {}
-
-        for data_path in sorted(source_paths):
-            routes = self._build_code_concept_routes(
-                dataset,
-                version,
-                data_path,
-            )
-
-            if routes.is_empty():
+        for data_path, rules in rules_by_path.items():
+            if len(rules) < 2:
                 continue
-
-            # Routing only pays off when multiple concepts share a source.
+            routes = pl.concat(
+                [
+                    codes.filter(self._code_matches(data_path.stem, pattern)).select(
+                        source_code="code", concept_identifier=pl.lit(identifier)
+                    )
+                    for identifier, pattern in rules
+                ]
+            ).unique()
             if routes["concept_identifier"].n_unique() < 2:
                 continue
 
-            relative_path = data_path.relative_to(extraction_dataset.data_path)
+            relative_path = data_path.relative_to(self._source_data((dataset, version)))
             output_dir = cache_dir / relative_path.parent / data_path.stem
 
             logger.debug(
@@ -480,7 +399,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             output_dir.mkdir(parents=True, exist_ok=True)
 
             (
-                pl.scan_parquet(data_path)
+                pl.scan_parquet(data_path, glob=False)
                 .join(
                     routes.lazy(),
                     left_on="code",
@@ -523,7 +442,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             dataset_concept.dataset,
         )
         assert self._workspace_dir is not None
-        output_file = self.concept_output_file(concept, dataset_concept.dataset, dataset_concept.version)
+        output_file = self.concept_output_file(concept)
         # Per-mapping parts are staged next to the final file, one directory per dataset version.
         output_dataset_path = output_file.with_suffix(".tmp")
         output_dataset_path.mkdir(parents=True, exist_ok=True)
@@ -534,21 +453,13 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
             table = mapping.pattern.table
             event = mapping.pattern.event
 
-            extraction_dataset = self.extraction_dataset
-            if not extraction_dataset:
-                logger.warning(
-                    "skipping concept %s: extraction dataset not found",
-                    concept.identifier,
-                )
-                return
-
-            data_paths = self.event_paths(dataset, version, table, event)
+            data_paths = self.event_paths(table, event)
 
             if not data_paths:
                 logger.warning(
                     "skipping mapping for concept %s: no event files found in %s",
                     concept.name,
-                    extraction_dataset.data_path / dataset / version / table,
+                    self._source_data((dataset, version)) / table,
                 )
                 continue
 
@@ -584,7 +495,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                             routed,
                         )
 
-                lf = self.match_pattern(pl.scan_parquet(source_path), mapping.pattern, event_name)
+                lf = self.match_pattern(pl.scan_parquet(source_path, glob=False), mapping.pattern, event_name)
 
                 lf = self.build_mapping_frame(
                     lf,
@@ -619,7 +530,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                 concept.identifier,
                 output_file,
             )
-            pl.concat([pl.scan_parquet(file) for file in files], how="diagonal").sink_parquet(output_file)
+            pl.concat([pl.scan_parquet(file, glob=False) for file in files], how="diagonal").sink_parquet(output_file)
 
         logger.debug(
             "Cleaning up temporary concept files for %s in %s",
@@ -803,13 +714,13 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
 
         return lf
 
-    def get_path_for_concept_table(self, table: BaseConceptTable, dataset: str, version: str) -> Path:
+    def get_path_for_concept_table(self, table: BaseConceptTable) -> Path:
         if table.concept is None:
             raise ValueError(f"table reads {table.source}, not a concept")
         concept = self._registry.get(table.concept)
         if concept is None:
             raise FileNotFoundError(f"concept not found in registry ({table.concept})")
-        return self.concept_output_file(concept, dataset, version)
+        return self.concept_output_file(concept)
 
     def extract_derived_concept(
         self,
@@ -829,7 +740,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                     raise FileNotFoundError(f"{table.source}: no event file was extracted")
                 return events
 
-            file_path = self.get_path_for_concept_table(table, dataset_concept.dataset, dataset_concept.version)
+            file_path = self.get_path_for_concept_table(table)
             if not file_path.exists():
                 raise FileNotFoundError(f"file not found ({file_path})")
             logger.debug(
@@ -837,7 +748,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
                 table.concept,
                 file_path,
             )
-            return pl.scan_parquet(file_path, low_memory=True)
+            return pl.scan_parquet(file_path, glob=False, low_memory=True)
 
         try:
             lf = self.build_derived_frame(concept, dataset_concept, _scan)
@@ -849,7 +760,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
 
         lf = self.apply_concept_limits(concept, lf)
 
-        output_file = self.concept_output_file(concept, dataset_concept.dataset, dataset_concept.version)
+        output_file = self.concept_output_file(concept)
         output_file.parent.mkdir(parents=True, exist_ok=True)
 
         logger.debug(
@@ -873,7 +784,7 @@ class ConceptStep(ConfigurableBaseStep[ConceptStepConfig, ConceptConfig]):
         dotted path is instantiated with the concept, the per-dataset mapping
         config, and the mapping's ``kwargs``, then called with this step. It is
         expected to write its per-dataset parquet output to
-        ``self.concept_output_file(concept, dataset, version)`` so ``collect()`` picks it up.
+        ``self.concept_output_file(concept)`` so ``collect()`` picks it up.
         Args:
             concept: The concept configuration the transformer runs for
             dataset_concept: The dataset-specific complex mapping configuration

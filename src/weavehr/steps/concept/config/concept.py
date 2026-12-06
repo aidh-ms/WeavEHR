@@ -248,6 +248,7 @@ class ConceptConfig(ConceptReference):
         Returns:
             The dataset's mappings in file order; empty if the dataset version has none
         """
+        dataset_name = dataset_name.lower()
         return [dc for dc in self.dataset_concepts if dc.dataset == dataset_name and dc.version == version]
 
     @model_validator(mode="after")

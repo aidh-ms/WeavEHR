@@ -1,6 +1,6 @@
 # Sharding configuration
 
-The sharding step rewrites the long-format events of an earlier step into subject-oriented Parquet shards: every subject's events end up in exactly one file, `datasets/<step>/data/shard_<idx:05d>.parquet`, sorted by subject and time. The output stays long-format (one row per event).
+The sharding step rewrites the long-format events of an earlier step into subject-oriented Parquet shards: every subject's events end up in exactly one file, `exports/<step>/data/shard_<idx:05d>.parquet`, sorted by subject and time. The output stays long-format (one row per event).
 
 ```python
 from weavehr import ShardingStep
@@ -11,17 +11,14 @@ ShardingStep.load(project, Path("config/sharding.yml")).run()
 
 ## Input
 
-A sharding step reads the output of **exactly one** earlier step:
+Select one input step and the source releases to export. Each input must be complete for its release.
 
-| Key | Reads | Layout below `datasets/<step>/data/` |
+| YAML key | Reads | Files below `datasets/<dataset>/<version>/<step>/data/` |
 | --- | --- | --- |
-| `concept_step` | harmonised concept events | `<concept>/<concept version>/<dataset>/<dataset version>.parquet` |
-| `extraction_step` | dataset-level extraction events | `<dataset>/<version>/<table>/<event>.parquet` |
+| `concept_step` | Harmonised concepts | `<concept>/<concept version>.parquet` |
+| `extraction_step` | Native extraction events | `<table>/<event>.parquet` |
 
-Setting neither or both is an error when the config is loaded.
-
-- **Extraction input** must come from a completed run: the step fails if `datasets/<extraction step>/.complete` is missing, if the output contains an unfinished `*.tmp.parquet` file, or if a file does not follow the layout above. The dataset of a row is the first path part (`<dataset>`), not the table directory.
-- **Concept input** behaves as before: if the concept step's dataset does not exist, the step logs a warning and writes no shards.
+For example, to combine two MIMIC modules:
 
 ```yaml
 name: Sharding
@@ -35,11 +32,15 @@ config:
 
 ## Selecting input files
 
-All lists are optional; an empty list includes everything.
+An empty `datasets` list includes every source with a completed input. On a first run, each source must have one completed version, or you must select its version explicitly. For example, with `mimic-iv/3.1` and `eicu-crd/2.0` available, the default exports both.
+
+The export records those exact releases in `configs/step.yml`. If MIMIC-IV 2.2 is added later, an empty list or the bare name `mimic-iv` continues to use 3.1, including when rebuilding with `overwrite: true`. To switch versions, set `datasets: [mimic-iv/2.2, eicu-crd/2.0]`. An empty list also picks up newly added sources. If a new source already has multiple versions, the error lists the available releases so you can choose. A previously selected but now missing release must be restored or replaced explicitly.
+
+An empty event, concept or subject filter includes all matching rows. Changing the selection or filters rebuilds the export on the next run.
 
 | Key | Applies to | Entries |
 | --- | --- | --- |
-| `datasets` | both inputs | dataset name (`mimic-iv`) or `name/version` (`mimic-iv/2.2`) |
+| `datasets` | both inputs | `name/version` (`mimic-iv/2.2`) or a dataset name whose version can be resolved as above |
 | `concepts` | concept input only | concept name (`heart_rate`), versioned identifier (`heart_rate.1.0.0` or `weavehr.config.concept.heart_rate.1.0.0`), or relative concept path |
 | `events` | extraction input only | `<dataset>/<table>` (every event of the table) or `<dataset>/<table>/<event>` |
 | `exclude_events` | extraction input only | same form as `events`; applied after `events` |
@@ -51,19 +52,22 @@ With a bare name or relative concept path, sharding includes all matching concep
 A dot in the concept name requires an explicit version, e.g. `score.v2.1.0.0` for version `1.0.0` of `score.v2`.
 Dots in a parent directory are allowed in an unversioned path such as `custom.v2/heart_rate`.
 
-`events` and `exclude_events` entries name the dataset and the table because event names are not unique: the same name can occur in several tables of one dataset and in several datasets. They contain no version (choose versions with `datasets`) and no wildcards, and they are **case-sensitive** (they are compared with the event file names). Every entry must match at least one file left by the `datasets` filter; an entry that matches nothing fails and lists the names that do exist, because a mistyped exclusion would otherwise silently keep an event and a mistyped inclusion would silently drop one.
+`events` and `exclude_events` entries name the dataset and the table because event names are not unique: the same name can occur in several tables of one dataset and in several datasets. They contain no version (choose versions with `datasets`) and no wildcards, and their table and event names are **case-sensitive** (they are compared with the event file names). Every entry must match at least one file left by the `datasets` filter; an entry that matches nothing fails and lists the names that do exist, because a mistyped exclusion would otherwise silently keep an event and a mistyped inclusion would silently drop one.
 
 ```yaml
 config:
   extraction_step: Extraction
+  datasets: [mimic-iv/2.2, mimic-iv-ed/2.2]
   exclude_events:
     - mimic-iv/admissions/LANGUAGE   # one event of one table
     - mimic-iv-ed/medrecon           # every event of a table
 ```
 
-A `datasets` entry that matches no input file is logged as a warning. Using `concepts` with extraction input, or `events`/`exclude_events` with concept input, is an error when the config is loaded.
+Using `concepts` with extraction input, or `events`/`exclude_events` with concept input, is an error when the config is loaded.
 
 `subjects` filters by subject ID in every subject namespace (see below): in a subject group, an ID selects that subject in every member.
+
+The pooled vocabulary in `exports/<step>/metadata/codes.parquet` contains the codes written to the selected shards.
 
 ## Output columns and order
 
@@ -76,7 +80,7 @@ Every shard has these columns, in this order:
 
 Subjects are identified by `(subject_namespace, subject_id)`. Subject keys are sorted by namespace and subject ID and split into consecutive chunks of `subjects_per_shard`. Rows within a shard are sorted by `subject_namespace`, `subject_id`, `time`, `dataset`, `code`, with nulls first (a subject's events without time come before its timed events), and then by the remaining columns in output order, `numeric_value`, `text_value` and the extension columns in configured order, with nulls last. Rows that are still equal are equal on every column, so the same input always gives the same rows in the same order, whatever the order of the input files and rows. Each shard file is written in row groups of 100,000 rows (only its last row group is smaller), so the same input with the same Polars version gives byte-identical shard files.
 
-Without subject groups `subject_namespace` equals `dataset` on every row, so equal subject IDs from different datasets stay different subjects, and shard contents and order are those of keying by `(dataset, subject_id)`. Two versions of one dataset share one namespace, so selecting both pools their events per subject.
+Without subject groups `subject_namespace` equals `dataset` on every row, so equal subject IDs from different datasets stay different subjects, and shard contents and order are those of keying by `(dataset, subject_id)`. To intentionally export two releases of one source, set `allow_multiple_versions: true` and list both explicitly, for example `datasets: [mimic-iv/2.2, mimic-iv/3.1]`. For those rows, `dataset` and `subject_namespace` both carry the full release name so matching IDs from different versions keep separate subject keys. A source selected this way cannot belong to a subject group.
 
 ## Extension columns
 
@@ -125,7 +129,6 @@ Rules that need only the configuration are checked when the config is loaded; th
 | Members are dataset names without version | load | `subject group 'mimic': 'mimic-iv/2.2' is not a dataset name; choose versions with 'datasets'` |
 | A group has only the listed keys `name` and `datasets` | load | (pydantic: extra inputs are not permitted) |
 | Every member is in the selected input | run | `subject group 'mimic' lists 'mimic-iv-ed', which is not in the selected input (selected: [...])` |
-| Every member has exactly one selected version | run | `dataset 'mimic-iv' in subject group 'mimic' has versions ['2.2', '3.1'] selected; select one with 'mimic-iv/<version>' in datasets` |
 | A group name differs from every selected dataset outside the group | run | `subject group name 'x' equals the selected dataset 'x', which is not in the group` |
 | No two members share a configuration base through `extends.yml` | run | `subject group 'g': 'mimic-iv' (2.2) and 'mimic-iv-demo' (2.2) share the configuration base 'mimic-iv' through extends.yml (chains: [...], [...]); members of a subject group must not share a configuration base` |
 | Every member's `extends.yml` chain can be resolved | run | `subject group 'g': cannot resolve the extends chain of 'x' version '1.0': no directory datasets/x/1.0 in config roots [...]; add the root of your dataset configs to 'config_roots'` |
@@ -134,7 +137,7 @@ The configuration-base rule follows each member's [`extends.yml` chain](versioni
 
 ### Config roots
 
-Loaded configurations do not record which version they extend, so the chain is resolved from configuration directories on disk. The step searches the directories in `config_roots` (each with the `datasets/<dataset>/<version>/` layout of the bundled `configs/` directory, the same directory `auto_load_configs(custom_config_path=...)` takes), then the custom directories `auto_load_configs` loaded from, and then the bundled configurations. So `config_roots` is only needed for configurations not loaded through `auto_load_configs`:
+Loaded configurations do not record which version they extend, so the chain is resolved from configuration directories on disk. The step searches the directories in `config_roots` (each with the `datasets/<dataset>/<version>/` layout of the bundled `configs/` directory, the same directory `load_configs(custom_config_path=...)` takes), then the custom directories `load_configs` loaded from, and then the bundled configurations. So `config_roots` is only needed for configurations not loaded through `load_configs`:
 
 ```yaml
 config:

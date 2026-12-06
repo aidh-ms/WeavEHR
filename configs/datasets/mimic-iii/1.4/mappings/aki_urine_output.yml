@@ -3,3 +3,7 @@ concept_transformer: weavehr.steps.concept.transformer.aki.AkiUrineOutputTransfo
 concepts:
 - urine_output.1.0.0
 - patient_weight.1.0.0
+kwargs:
+  # an assumed weight where none is recorded (yet), as ricu-extensions' kdigo_urine:
+  # staging urine at 75 kg loses less than not staging it at all
+  default_weight_kg: 75

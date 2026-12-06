@@ -39,7 +39,7 @@ def subject_namespaces(groups: Sequence[SubjectGroupConfig]) -> dict[str, str]:
 
 def validate_subject_groups(
     groups: Sequence[SubjectGroupConfig],
-    selected_versions: Mapping[str, set[str]],
+    selected_versions: Mapping[str, str],
     config_roots: Sequence[Path],
 ) -> None:
     """Check the subject groups against the selected input.
@@ -51,7 +51,7 @@ def validate_subject_groups(
 
     Args:
         groups: The configured subject groups
-        selected_versions: Versions of every dataset that has at least one selected
+        selected_versions: Selected release of every dataset that has at least one selected
             input file, by dataset name
         config_roots: Configuration directories searched before the bundled
             configurations for the members' ``extends.yml`` chains
@@ -77,11 +77,6 @@ def validate_subject_groups(
                     f"subject group '{group.name}' lists '{dataset}', which is not in the selected input "
                     f"(selected: {sorted(selected_versions)})"
                 )
-            if len(versions := selected_versions[dataset]) > 1:
-                raise ValueError(
-                    f"dataset '{dataset}' in subject group '{group.name}' has versions {sorted(versions)} "
-                    f"selected; select one with '{dataset}/<version>' in datasets"
-                )
 
         for dataset in selected_versions:
             if dataset == group.name and dataset not in group.datasets:
@@ -95,7 +90,7 @@ def validate_subject_groups(
 
 def _check_distinct_bases(
     group: SubjectGroupConfig,
-    selected_versions: Mapping[str, set[str]],
+    selected_versions: Mapping[str, str],
     roots: Sequence[Path],
 ) -> None:
     """Reject a group in which two members inherit from the same configuration base.
@@ -105,7 +100,7 @@ def _check_distinct_bases(
     """
     member_of_base: dict[str, tuple[str, str, list[str]]] = {}
     for dataset in group.datasets:
-        (version,) = selected_versions[dataset]
+        version = selected_versions[dataset]
         base, chain = _resolve_base(group.name, dataset, version, roots)
         if base in member_of_base:
             other_dataset, other_version, other_chain = member_of_base[base]

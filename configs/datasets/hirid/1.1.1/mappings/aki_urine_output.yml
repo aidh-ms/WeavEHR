@@ -4,6 +4,10 @@ concepts:
   - urine_output.1.0.0
   - patient_weight.1.0.0
 kwargs:
-  # Each estimated interval volume is counted at its chart time. Break all
-  # windows at gaps longer than the shortest (6 h) AKI assessment window.
+  # an assumed weight where none is recorded (yet), as ricu-extensions' kdigo_urine:
+  # staging urine at 75 kg loses less than not staging it at all
+  default_weight_kg: 75
+  # Each estimated interval volume is spread over its interval (the time since
+  # the previous reading). Break all windows at gaps longer than the shortest
+  # (6 h) AKI assessment window.
   urine_output_gap: 6h

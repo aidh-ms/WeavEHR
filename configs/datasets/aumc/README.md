@@ -7,9 +7,43 @@ OMOP CDM 5.4 by the [AMSTEL ETL](https://github.com/AmsterdamUMC/AMSTEL).
 ## Versions
 
 - `1.5.0/` — **extends `omop` 5.4** (see `1.5.0/extends.yml`). AUMCdb is read
-  through its OMOP CDM 5.4 export, so all table configs are inherited unchanged
-  from [`omop` 5.4](../omop/); this directory adds only the
-  AUMCdb-specific concept `mappings/`.
+  through its OMOP CDM 5.4 export, so the table configs are inherited from
+  [`omop` 5.4](../omop/). This directory adds the AUMCdb-specific concept
+  `mappings/`, the paths of the partitioned tables and the timing of
+  `MEDS_DEATH` (see [Death](#death)).
+
+## ICU stays
+
+Every AUMCdb admission is one OMOP `visit_occurrence` (32037, Intensive Care).
+Its start and end are therefore emitted as `ICU_ADMISSION` and `ICU_DISCHARGE`
+(`1.5.0/tables/visit_occurrence.yml`), the ICU stay events of every ICU dataset,
+instead of OMOP's `VISIT_START` and `VISIT_END`, with the admission
+(`visit_occurrence_id`) as `stay_id`.
+
+## Death
+
+`MEDS_DEATH` comes from AMSTEL's `death` table (`1.5.0/tables/death.yml`), but
+not with AMSTEL's time:
+
+- AMSTEL (`inst/sql/insert_death.sql`) fills `death_datetime` from AUMCdb's
+  `dateofdeath`, falling back to the ICU discharge. `dateofdeath` mostly holds
+  only the day of death. AMSTEL adds AUMCdb's time offsets to a synthetic
+  admission date, so such a value becomes the start of the day of death at an
+  arbitrary time of day, not 00:00, and cannot be recognised by its time.
+- On the full AUMCdb 1.5.0 export (2026-11-29), of 2,281 ICU stays with
+  discharge destination "Overleden" and a death record, the recorded death lay
+  at the ICU discharge for 51, 0–1 h before it for 25, 1–6 h before for 252,
+  6–24 h before for 1,672, more than 24 h before for 271 and after it for 10.
+- A death in the ICU (destination "Overleden") is therefore timed at the ICU
+  discharge (`ICU_DISCHARGE`), as ricu-extensions' `aumc_death_icu` does, unless
+  the recorded death is more than 24 h later. Any other death is put at the end
+  of its recorded day (`death_datetime` + 23:59:59), like a bare `death_date`
+  in [`omop`](../omop/), so a death later on the day of an ICU discharge falls
+  after it. A value that holds a real time of death is then up to a day late.
+- AMSTEL writes a death record only from a patient's first admission
+  (`admissioncount = 1`), so a patient who died in the ICU on a later admission
+  without a `dateofdeath` has none. The "Overleden" visits are full-joined, so
+  such a death still gets `MEDS_DEATH`.
 
 ## Concept mappings
 
@@ -42,7 +76,7 @@ for that clinical concept.
 Currently mapped (`simple`, from the OMOP `measurement` table): the
 laboratory panels (blood gas, chemistry, haematology), vital signs, the core
 respiratory numerics (SpO2, respiratory rate, FiO2) and urine output. Sex,
-age, the ventilation windows, GCS, suspected infection, the vasopressor rates,
+age, height, the ventilation windows, GCS, suspected infection, the vasopressor rates,
 SOFA, AKI and Sepsis-3 are described below.
 
 The measurements from mimic-code that AUMCdb records are mapped too: further
@@ -59,7 +93,7 @@ modes) and `device_exposure` (oxygen devices, tubes and tracheostomies). On
 AUMCdb 1.5.0 they select the listed items as intended. Whether a heat-moisture
 exchanger (Kunstneus) always means a tracheostomy is still open.
 
-#### Sex and age
+#### Sex, age and height
 
 AUMCdb records sex, an age group and an admission-year group per admission,
 but no dates. AMSTEL's `person` row takes sex and birth year from the
@@ -75,9 +109,15 @@ patient's first admission (`insert_person.sql`):
   midpoint, with no month or day, and each admission (`visit_occurrence`)
   starts on 1 January of its year midpoint plus its time since the patient's
   first admission.
+- `patient_height`: the admission height, which AMSTEL writes to `measurement`
+  like the admission weight (`insert_stem_table_from_admissions.sql`): one row
+  per admission at its start, with source value `height`, in cm. The value is
+  AMSTEL's midpoint of the height group (159- = 155, 160-169 = 165, ..., 190+ =
+  195); ricu uses 150 and 200 cm for the open-ended groups. Other body height
+  items are not read.
 
 The age is therefore a `derived` mapping: it joins `MEDS_BIRTH` to each
-admission's `VISIT_START` and counts the years completed in between
+admission's `ICU_ADMISSION` and counts the years completed in between
 (`completed_years`), capped at 90. The first admission gets its group's
 midpoint and a later admission the midpoint plus the years since the first.
 These are midpoints, not exact ages. ricu reads each admission's own age
@@ -226,9 +266,9 @@ and set to null before respiratory SOFA pairs them with PaO2. In AUMCdb 1.5.0,
 #### Acute kidney injury
 
 `aki` combines `aki_creatinine` and `aki_urine_output`. The urine criterion
-uses the admission weight-group midpoint in kg and the deduplicated urine
-volumes in mL. Serum creatinine can supply a stage when weight or urine
-coverage is missing.
+uses the admission weight-group midpoint in kg, or 75 kg where an admission has
+no weight (as ricu-extensions), and the deduplicated urine volumes in mL. Serum
+creatinine can supply a stage when urine coverage is missing.
 
 #### Sepsis-3
 
@@ -320,8 +360,7 @@ Not yet mapped / not cleanly mappable from OMOP:
   current mapping yields no values. AMSTEL maps "+3 erg geagiteerd" and
   "+2 geagiteerd" to one answer concept, so the score has to come from the
   label (ricu reads its first two characters); pending.
-- Height (an AMSTEL `measurement`, like the admission weight), admission
-  type, other drug *presence* and microbiology results
+- Admission type, other drug *presence* and microbiology results
   (`drug_exposure`/`specimen`): pending.
 - **troponin_I**, **erythrocyte_distribution_width**, **totcal_CO2**: no
   approved AMSTEL target in AUMCdb.

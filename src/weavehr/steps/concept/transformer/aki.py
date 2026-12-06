@@ -133,6 +133,12 @@ class AkiUrineOutputTransformer(AkiComponent):
     the charting stream is still running, so a gap in documentation cannot be
     read as oliguria, while a genuinely empty window is anuria.
 
+    Each charted volume is spread over the interval since the previous urine
+    record before a window is summed (``SegmentedRollingSum(allocate=True)``),
+    so a volume collected partly before a window counts only in part. Counted
+    in full at its chart time it would overstate output, and so hide oliguria,
+    wherever charting intervals do not divide the window.
+
     Thresholds are on the *mean* rate over each window, which is the standard
     operationalisation; the guideline's "for N hours" strictly means
     continuously below, and a window averaging under the threshold need not
@@ -160,7 +166,7 @@ class AkiUrineOutputTransformer(AkiComponent):
     def build_inputs(self) -> dict[str, Aggregation]:
         gap = self._kwargs.get("urine_output_gap")
         inputs: dict[str, Aggregation] = {
-            f"urine_output_{window}": SegmentedRollingSum(window, gap=gap or window).of("urine_output")
+            f"urine_output_{window}": SegmentedRollingSum(window, gap=gap or window, allocate=True).of("urine_output")
             for window in self.durations
         }
         inputs["weight"] = Locf().of(self.weight_concept)

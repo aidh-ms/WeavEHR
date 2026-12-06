@@ -12,17 +12,14 @@ Create `config/extraction.yml` in your working directory. It tells WeavEHR which
 name: Extraction
 version: 1.0.0
 
-config_files:
-  - path: /path/to/WeavEHR/configs/datasets/mimic-iv/3.1/tables/
-
 config:
   data:
     - name: mimic-iv
+      version: "3.1"
       path: /path/to/physionet.org/files/mimiciv/3.1
 ```
 
-- `config_files` points at directories of table configurations (here: the bundled MIMIC-IV ones). You can list several directories to process multiple datasets in one run, and restrict which configs are loaded with `includes:` / `excludes:` lists of config identifiers.
-- `config.data` maps each dataset name to the local root of its raw files. The name must match the `dataset` referenced by the table configs (the bundled ones use `mimic-iv`, `mimic-iv-ed`, `eicu-crd`, `nwicu`).
+Each `config.data` entry selects a dataset version and its raw input directory. WeavEHR loads its bundled table definitions automatically.
 
 ## 2. Configure the concept step
 
@@ -32,19 +29,14 @@ Create `config/concept.yml`:
 name: Concept
 version: 1.0.0
 
-config_files:
-  - path: /path/to/WeavEHR/configs/concepts
-
 config:
   extraction_step: Extraction
-  dataset_configs:
+  mapping_configs:
     - name: mimic-iv
-      path: /path/to/WeavEHR/configs/datasets/mimic-iv/3.1/mappings/
+      version: "3.1"
 ```
 
-- `config_files` points at the dataset-agnostic concept dictionary.
-- `extraction_step` names the extraction step whose output should be used as input.
-- `dataset_configs` points at the per-dataset concept mappings.
+`extraction_step` names the input step. Each entry in `mapping_configs` selects the release to harmonise using its registered mappings.
 
 ## 3. Run the pipeline
 
@@ -64,7 +56,17 @@ with WeavEHRProject(project_path) as project:
     concept_step.run()
 ```
 
-By default a step is **skipped** if an earlier run of it completed, so re-running the script is cheap; an interrupted step runs again from scratch. Set `overwrite: true` in a step's YAML to force re-computation.
+The `weavehr` command does steps 1–3 in one go, for one or more releases with all their concepts:
+
+```bash
+weavehr build output/project mimic-iv/3.1=/path/to/physionet.org/files/mimiciv/3.1 eicu-crd/2.0=/path/to/eicu-crd/2.0
+```
+
+Each release is given as `<name>/<version>=<raw files>`. The command names the steps Extraction and Concept as
+above, skips completed releases unless given `--overwrite`, and takes
+`--config-root` for your own [configuration root](../user_guide/pipeline.md#loading-configurations).
+
+Extraction and concepts skip completed releases by default. Adding a release processes just that release. To rebuild one, select it in the step YAML and set `overwrite: true`.
 
 To see what is happening during a run, enable logging:
 
@@ -76,29 +78,14 @@ configure_logging(level="INFO")  # or "DEBUG"
 
 ## 4. Explore the output
 
-The project directory now contains one MEDS dataset per step:
+For MIMIC-IV 3.1, the results are in `datasets/mimic-iv/3.1/extraction/` and `datasets/mimic-iv/3.1/concept/`. Each directory contains its Parquet data, metadata and saved configuration.
 
-```
-output/project/
-├── configs/        # snapshot of every config used in this project
-├── workspace/      # intermediate per-step files
-└── datasets/
-    ├── extraction/
-    │   ├── data/mimic-iv/3.1/<table>/<EVENT>.parquet
-    │   └── metadata/{dataset.json, codes.parquet}
-    └── concept/
-        ├── data/<concept>/<concept version>/<dataset>/<dataset version>.parquet
-        └── metadata/{dataset.json, codes.parquet}
-```
-
-All data files share the MEDS event schema — `subject_id`, `time`, `code`, `numeric_value`, `text_value` — plus any extension columns the configs define (e.g. `hadm_id`, `stay_id`). Read them with any Parquet-capable tool:
+All data files share the MEDS event schema — `subject_id`, `time`, `code`, `numeric_value`, `text_value` — plus any extension columns the configs define (e.g. `hadm_id`, `stay_id`). Query one release with `scan_events()`:
 
 ```python
-import polars as pl
+from weavehr import scan_events
 
-heart_rate = pl.scan_parquet(
-    project_path / "datasets" / "concept" / "data" / "heart_rate" / "1.0.0" / "mimic-iv.parquet"
-).collect()
+heart_rate = scan_events(project_path, "heart_rate.1.0.0", dataset="mimic-iv/3.1").collect()
 ```
 
 `metadata/codes.parquet` lists every distinct code in a dataset — useful for discovering what was extracted and for building concept mappings of your own.

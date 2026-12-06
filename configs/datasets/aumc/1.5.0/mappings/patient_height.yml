@@ -1,0 +1,21 @@
+# AUMCdb (OMOP CDM 5.4 via AMSTEL) -- the admission height. AMSTEL writes
+# admissions.heightgroup to measurement, one row per admission at its start,
+# with measurement_source_value "height" and unit "cm":
+#   3023540 = Body height Measured   (heightsource Gemeten)
+#   3035463 = Body height Estimated  (Geschat)
+#   3019171 = Body height Stated     (Anamnestisch)
+#   3036277 = Body height            (no source)
+# The value is AMSTEL's midpoint of the height group (159- = 155 ... 190+ = 195
+# cm; ricu uses 150 and 200 cm for the open groups). Other body height items are
+# not read.
+type: simple
+mappings:
+  - pattern:
+      table: measurement
+      event: MEASUREMENT
+      code: ^(3019171|3023540|3035463|3036277)//height//cm$
+    columns:
+      numeric_value: col(numeric_value)
+      text_value: col(text_value)
+    filters:
+      - drop_na(numeric_value)

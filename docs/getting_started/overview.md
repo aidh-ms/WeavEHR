@@ -23,7 +23,7 @@ See the [user guide](../user_guide/pipeline.md) for a detailed walk through the 
 
 | Property | How WeavEHR achieves it |
 | --- | --- |
-| Reproducibility | Versioned configs with deterministic identifiers; merged config snapshot stored in each project |
+| Reproducibility | Versioned configs with deterministic identifiers; config snapshot stored with each release output |
 | Privacy | Fully offline operation; no data ever leaves your machine |
 | Performance | Polars lazy/streaming execution; full MIMIC-IV is processable on a 16–32 GB laptop |
 | Extensibility | New datasets are pure YAML; custom transformation callbacks and complex concepts plug in via Python |

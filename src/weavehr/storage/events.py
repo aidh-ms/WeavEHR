@@ -20,7 +20,7 @@ def split_dataset(selector: str) -> tuple[str, str]:
     name, separator, version = selector.partition("/")
     if not name or (separator and not version) or "/" in version:
         raise ValueError("Expected dataset or dataset/version")
-    return name, version
+    return name.lower(), version
 
 
 class InputFile(BaseModel, frozen=True):
@@ -63,7 +63,10 @@ class InputFile(BaseModel, frozen=True):
         """Match a dataset/table, dataset/table/event, or dataset-scoped event name."""
         if self.event is None:
             return False
-        return selector in (self.event, f"{self.dataset}/{self.table}", self.selector)
+        dataset, separator, rest = selector.partition("/")
+        if not separator:
+            return selector == self.event
+        return dataset.lower() == self.dataset and rest in (self.table, f"{self.table}/{self.event}")
 
 
 def is_concept_identifier(selector: str) -> bool:
@@ -83,66 +86,41 @@ def matching_concept_files(files: Sequence[InputFile], selector: str) -> list[In
     ]
 
 
-def concept_input_files(concept_data_path: Path) -> list[InputFile]:
+def concept_input_files(data_path: Path, dataset: str, version: str) -> list[InputFile]:
     """List concept Parquet files with their dataset, version and concept path.
 
-    Concept files are laid out as
-    ``<concept path>/<concept version>/<dataset>/<dataset version>.parquet``;
-    files with fewer path parts are skipped with a warning.
+    Within a release's data directory, files are laid out as
+    ``<concept path>/<concept version>.parquet``. A Parquet file directly in
+    the data directory has no concept path and is skipped with a warning.
     """
-    input_files: list[InputFile] = []
-    for file_path in sorted(concept_data_path.rglob("*.parquet")):
-        relative_parts = file_path.relative_to(concept_data_path).parts
-
-        if len(relative_parts) < 4:
-            logger.warning(
-                "Skipping concept file with unexpected path structure: %s",
-                file_path,
-            )
+    files = []
+    for path in sorted(data_path.rglob("*.parquet")):
+        concept = path.parent.relative_to(data_path)
+        if not concept.parts:
+            logger.warning("Skipping concept file with unexpected path structure: %s", path)
             continue
-
-        input_files.append(
-            InputFile(
-                path=file_path,
-                dataset=relative_parts[-2],
-                version=file_path.stem,
-                concept=Path(*relative_parts[:-3]),
-                concept_version=relative_parts[-3],
-            )
-        )
-    return input_files
+        files.append(InputFile(path=path, dataset=dataset, version=version, concept=concept, concept_version=path.stem))
+    return files
 
 
-def extraction_input_files(step_name: str, extraction_data_path: Path) -> list[InputFile]:
+def extraction_input_files(data_path: Path, dataset: str, version: str) -> list[InputFile]:
     """List extraction Parquet files with their dataset, version, table and event.
 
-    Extraction files are laid out as ``<dataset>/<version>/<table>/<event>.parquet``,
-    so the dataset is the first path part, not the file's parent directory (the table).
+    The caller supplies the dataset and version. The table and event come from
+    the path ``<table>/<event>.parquet`` within the release's data directory.
 
     Raises:
-        ValueError: If a file is an unfinished extraction file or does not follow
-            the layout, i.e. the named step is not a completed extraction step
+        ValueError: If a Parquet file does not follow this layout.
     """
-    input_files: list[InputFile] = []
-    for file_path in sorted(extraction_data_path.rglob("*.parquet")):
-        relative_path = file_path.relative_to(extraction_data_path)
-        # The extraction appends through `<event>.tmp.parquet` and renames it before it
-        # completes, so such a file means the output is not what a completed run leaves.
-        if file_path.name.endswith(".tmp.parquet"):
+    files = []
+    for path in sorted(data_path.rglob("*.parquet")):
+        relative = path.relative_to(data_path)
+        if len(relative.parts) != 2:
             raise ValueError(
-                f"Input '{step_name}' contains an unfinished extraction file {relative_path}; "
-                "re-run the extraction step"
+                f"{data_path} is not an extraction output: unexpected file {relative} (expected <table>/<event>.parquet)"
             )
-        if len(relative_path.parts) != 4:
-            raise ValueError(
-                f"Input '{step_name}' is not an extraction output: unexpected file {relative_path} "
-                "(expected <dataset>/<version>/<table>/<event>.parquet)"
-            )
-        dataset, version, table, _ = relative_path.parts
-        input_files.append(
-            InputFile(path=file_path, dataset=dataset, version=version, table=table, event=file_path.stem)
-        )
-    return input_files
+        files.append(InputFile(path=path, dataset=dataset, version=version, table=relative.parts[0], event=path.stem))
+    return files
 
 
 def input_schema(path: Path) -> pl.Schema:
