@@ -5,8 +5,9 @@
 # code (see ventilation_start):
 #   1, 2           -> 1: invasive ventilation, the correction applies
 #   any other code -> 0: clears the correction
-# A code without a value is dropped. The flag holds for the gcs lookback (6h) after the
-# latest charted code; ricu holds each code until the next one (4h if that is over 12h later).
+# A code without a value is dropped. The flag holds until the next code, or 12h if none
+# follows (gcs_unable_window in gcs), as ventilation does in sofa_respiratory. ricu holds
+# each code until the next one if that is at most 12h later, and otherwise for 4h.
 type: simple
 mappings:
   - pattern:

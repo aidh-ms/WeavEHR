@@ -205,7 +205,9 @@ Not yet mapped / not cleanly mappable as `simple`:
   until the next one if that is at most 12h later and otherwise for 4h, so the
   last code of a run is held longer here.
 - **GCS**: HiRID records no total, so `gcs` sums the current components; invasive
-  ventilation (`gcs_unable`, ricu's `ett_gcs`) sets it to 15.
+  ventilation (`gcs_unable`, ricu's `ett_gcs`) sets it to 15. The correction holds
+  until the next airway code, or 12h if none follows, as ventilation does in
+  respiratory SOFA.
 - **Renal SOFA** scores creatinine and urine output. Urine comes from the hourly
   rate (10020000), not from ricu's increments of the 30005110 counter, so renal
   SOFA, and with it Sepsis-3, can differ from YAIB (see

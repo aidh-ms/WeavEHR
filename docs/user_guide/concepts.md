@@ -340,8 +340,9 @@ window.
 `gcs_unable` is a separate boolean concept indicating when to apply the total
 correction to 15. Each dataset defines its own source events or flags through
 one or more mappings and includes `gcs_unable.1.0.0` in its `gcs` dependencies.
-The latest non-null flag uses the same lookback (`kwargs.window`, six hours by
-default, inclusive): **1 applies the correction; 0 clears it**. A current 1
+The latest non-null flag holds for `kwargs.gcs_unable_window`, by default the
+components' lookback (`kwargs.window`, six hours, inclusive): **1 applies the
+correction; 0 clears it**. A current 1
 overrides both the component sum and recorded totals. If conflicting flags
 share a timestamp, 1 wins. Null flags do not clear or refresh the correction.
 GCS component measurements do not change the flag; each dataset must supply
@@ -374,8 +375,9 @@ default correction in ricu and
 Leaving the recorded verbal value unchanged follows
 [ricu's MIMIC-IV verbal mapping](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/inst/extdata/config/concept-dict.json#L6603);
 the correction is applied only to the computed GCS total.
-Carrying the latest correction flag for six hours is WeavEHR's timing rule,
-rather than either reference's exact propagation. In particular,
+Carrying the latest correction flag for six hours (HiRID: 12 hours, see
+[Respiratory SOFA ventilation state](#respiratory-sofa-ventilation-state)) is WeavEHR's timing rule, rather than
+either reference's exact propagation. In particular,
 [ricu's MIMIC ETT mapping](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/inst/extdata/config/concept-dict.json#L2696)
 uses one-minute windows expanded onto its time grid.
 
@@ -531,7 +533,9 @@ until the next one if that is at most 12 hours later and otherwise for four
 hours, so the two agree between codes charted up to 12 hours apart, but the last
 code of a run is held for up to 12 hours rather than four. The same codes supply
 HiRID's `gcs_unable` (ricu's `ett_gcs`): 1 for invasive ventilation, 0 for any
-other code.
+other code. Its `gcs` mapping sets `gcs_unable_window: 12h`, so the correction
+holds as long as ventilation does here, and a sedated GCS is not scored while
+respiratory SOFA counts the patient as invasively ventilated.
 
 ### Cardiovascular SOFA
 
