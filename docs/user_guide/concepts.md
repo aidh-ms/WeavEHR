@@ -634,7 +634,13 @@ these copies by `subject_id` and `time` after assessing every window. Later
 distinct onsets are retained. Selecting a first onset per patient or episode
 belongs downstream; the transformer no longer takes an `infection_window`
 selector. This deliberately differs from ricu's default selection of only its
-first infection window.
+first infection window, as YAIB-cohorts uses it. That default matches the design
+of the Sepsis-3 validation, which took the first episode of suspected infection
+per encounter
+([Seymour et al., JAMA 2016](https://pmc.ncbi.nlm.nih.gov/articles/PMC5433435)).
+Restricted to the first window, a patient whose first suspected infection leads
+to no SOFA rise has no Sepsis-3 event, even if a later infection leads to
+sepsis; here, every suspected infection can.
 Pairing, window lengths and the cumulative-minimum baseline follow
 [ricu at c0efac7](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/R/callback-sep3.R).
 
