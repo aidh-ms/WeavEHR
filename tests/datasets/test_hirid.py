@@ -501,7 +501,7 @@ def test_urine_output_uses_current_rate_over_the_preceding_interval(tmp_path: Pa
                 "time": ADMISSION + timedelta(hours=hour),
                 "code": "urine_output//mL",
                 "numeric_value": amount,
-                "out_of_range": (subject, hour) == (1, 30),
+                "out_of_range": None,
                 "dataset": "hirid",
                 "table": "observations",
             }
@@ -514,7 +514,7 @@ def test_urine_output_uses_current_rate_over_the_preceding_interval(tmp_path: Pa
                 (1, 4.5, 15),
                 (1, 12, 150),
                 (1, 18, 12),
-                (1, 30, None),  # 1,000 mL/h for 12 h exceeds the global volume limit.
+                (1, 30, 12000),  # 1,000 mL/h collected over 12 h.
                 (1, 50, 600),
                 (1, 51, None),
                 (1, 52, 10),

@@ -101,8 +101,8 @@ checks and source-specific exclusions remain independent of this setting.
 The shipped definitions use the inclusive bounds from the
 [ricu concept dictionary](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/inst/extdata/config/concept-dict.json)
 in each concept’s harmonised unit. A lower bound alone leaves the upper end open.
-For example, creatinine uses 0–15 mg/dL and urine output uses 0–2,000 mL per event.
-The urine bound applies before downstream calculations sum multiple events.
+For example, creatinine uses 0–15 mg/dL. Urine output has no global bounds
+because a single event can represent the volume collected over several hours.
 These bounds reproduce ricu’s filtering choices. A flagged value can be a
 correctly recorded extreme. To assess those values under different study
 criteria, regenerate the concept step with `apply_limits: false`.
