@@ -1272,7 +1272,7 @@ def test_suspected_infection_pairs_sustained_antibiotic_infusions_with_cultures(
         tmp_path,
         dataset=DATASET,
         version=VERSION,
-        concepts=["antibiotics", "body_fluid_sampling", "suspected_infection", *SOFA_COMPONENTS, "sofa", "sepsis3"],
+        concepts=["antibiotics", "body_fluid_sampling", "suspected_infection", *SOFA_COMPONENTS, "sepsis3"],
         mapping_overrides=sofa_component_stubs(),
         sources={
             "prescriptions/MEDICATION_ORDER": [

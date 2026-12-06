@@ -19,7 +19,6 @@ from weavehr.steps.concept.transformer.sepsis import (
     AntibioticsWithCultureTransformer,
     SustainedAntibioticsTransformer,
 )
-from weavehr.steps.concept.transformer.sofa import SofaTransformer
 
 T0 = datetime(2024, 1, 10)
 
@@ -360,6 +359,7 @@ def test_max_gap_without_an_antibiotic_window_fails_at_construction() -> None:
         (SustainedAntibioticsTransformer, {"point_sources": "infusiondrug"}),
         (AntibioticsWithCultureTransformer, {"max_gaps": "1h"}),
         (Sepsis3Transformer, {"sofa_increse": 3}),
+        (Sepsis3Transformer, {"rise": "total"}),
     ],
 )
 def test_unrecognised_infection_parameters_fail_at_construction(
@@ -371,8 +371,11 @@ def test_unrecognised_infection_parameters_fail_at_construction(
 
 
 def classify(sofa: pl.LazyFrame, infection: pl.LazyFrame | None = None, **kwargs: Any) -> pl.LazyFrame:
+    """Onsets for a SOFA trajectory carried by one component, each score its own worst (a 1 microsecond SOFA window),
+    so the rule sees the scores as given."""
+    kwargs.setdefault("sofa_window", "1us")
     return make(Sepsis3Transformer, **kwargs).transform(
-        {"sofa": sofa, "suspected_infection": infection if infection is not None else events((1, 0, 1))}
+        {"sofa_coagulation": sofa, "suspected_infection": infection if infection is not None else events((1, 0, 1))}
     )
 
 
@@ -454,23 +457,29 @@ def test_invalid_increase_threshold_fails_loudly(threshold: float) -> None:
         make(Sepsis3Transformer, sofa_increase=threshold)
 
 
-@pytest.mark.parametrize("missing", ["sofa", "suspected_infection"])
+@pytest.mark.parametrize("missing", ["sofa_coagulation", "suspected_infection"])
 def test_missing_sepsis_input_returns_typed_empty_events(missing: str) -> None:
-    inputs = {"sofa": events((1, 0, 0), (1, 1, 2)), "suspected_infection": events((1, 0, 1))}
+    inputs = {"sofa_coagulation": events((1, 0, 0), (1, 1, 2)), "suspected_infection": events((1, 0, 1))}
     del inputs[missing]
     result = make(Sepsis3Transformer).transform(inputs).collect()
     assert result.is_empty()
     assert result.schema == {"subject_id": pl.Int64, "time": pl.Datetime("us"), "numeric_value": pl.Float32}
 
 
-@pytest.mark.parametrize("empty", ["sofa", "suspected_infection"])
+@pytest.mark.parametrize("empty", ["sofa_coagulation", "suspected_infection"])
 def test_empty_sepsis_input_produces_no_onsets(tmp_path: Path, empty: str) -> None:
-    inputs = {"sofa": events((1, 0, 0), (1, 1, 2)), "suspected_infection": events((1, 0, 1))}
+    inputs = {"sofa_coagulation": events((1, 0, 0), (1, 1, 2)), "suspected_infection": events((1, 0, 1))}
     inputs[empty] = scanned(events(), tmp_path / f"{empty}.parquet")
     assert onsets(make(Sepsis3Transformer).transform(inputs)) == []
 
 
-# --- Rise on the SOFA components ---------------------------------------------------------------
+def test_the_sofa_total_is_no_input() -> None:
+    inputs = {"sofa": events((1, 0, 0), (1, 1, 2)), "suspected_infection": events((1, 0, 1))}
+    with pytest.raises(ValueError, match="SOFA components"):
+        make(Sepsis3Transformer).transform(inputs)
+
+
+# --- Observation period ------------------------------------------------------------------------
 
 
 def scored(**components: tuple[tuple[int, float, float], ...]) -> dict[str, pl.LazyFrame]:
@@ -478,116 +487,92 @@ def scored(**components: tuple[tuple[int, float, float], ...]) -> dict[str, pl.L
     return {name: events(*rows) for name, rows in components.items()}
 
 
-def sofa_total(components: dict[str, pl.LazyFrame]) -> pl.LazyFrame:
-    concept = ConceptConfig(name="sofa", version="1.0.0")
-    config = ComplexDatasetConceptConfig(name="sofa", version="1.0", dataset="synthetic", concept_transformer="unused")
-    return SofaTransformer(concept, config, cast(ConceptStep, None)).transform(components)
-
-
-def rises(
+def observed(
     components: dict[str, pl.LazyFrame], infection: pl.LazyFrame | None = None, **kwargs: Any
-) -> dict[str, list[tuple[int, datetime, float]]]:
-    """Onsets with the rise measured on the SOFA total of ``components`` and on the components themselves."""
+) -> list[tuple[int, datetime, float]]:
+    """Onsets of ``components`` (24 h SOFA window) around ``infection`` (default: at 0 h)."""
     infection = infection if infection is not None else events((1, 0, 1))
-    total = make(Sepsis3Transformer).transform({"sofa": sofa_total(components), "suspected_infection": infection})
-    by_component = make(Sepsis3Transformer, rise="components", **kwargs).transform(
-        {**components, "suspected_infection": infection}
-    )
-    return {"total": onsets(total), "components": onsets(by_component)}
+    return onsets(make(Sepsis3Transformer, **kwargs).transform({**components, "suspected_infection": infection}))
 
 
-def test_a_component_scored_after_the_others_raises_only_the_total() -> None:
-    """Cardiovascular SOFA 0 at minute 5 and respiratory SOFA 2 at minute 10: the total goes 0 -> 2.
-
-    On the components, respiratory SOFA takes its first score in the window at minute 5 too, so
-    nothing changes. A component first scored late at a high value raises nothing either.
-    """
-    components = scored(sofa_cardiovascular=((1, 5 / 60, 0),), sofa_respiratory=((1, 10 / 60, 2),))
-    assert rises(components) == {"total": [(1, at(10 / 60), 1.0)], "components": []}
-
-
-def test_a_component_scored_again_after_its_score_expired_raises_only_the_total() -> None:
-    """Liver SOFA 2 at -40 h drops out of its 24 h window, so the total falls to 0, and returns at +10 h."""
+def test_organs_first_recorded_one_after_another_raise_nothing_within_the_observation_period() -> None:
+    """Cardiovascular SOFA 1 at minute 2, CNS 1 at minute 15, respiratory 2 at minute 40: their first scores are the
+    baseline. Counting each unscored organ 0 from the start (0h), the sum goes 1 -> 2 -> 4."""
     components = scored(
-        sofa_liver=((1, -40, 2), (1, 10, 2)),
-        sofa_cardiovascular=((1, -40, 0), (1, -10, 0), (1, 0, 0)),
+        sofa_cardiovascular=((1, 2 / 60, 1),), sofa_cns=((1, 15 / 60, 1),), sofa_respiratory=((1, 40 / 60, 2),)
     )
-    assert rises(components) == {"total": [(1, at(10), 1.0)], "components": []}
+    assert observed(components) == []
+    assert observed(components, observation_period="0h") == [(1, at(40 / 60), 1.0)]
 
 
-def test_a_component_score_that_expires_does_not_hide_a_rise_in_another() -> None:
-    """Liver SOFA 2 at -40 h has expired when coagulation SOFA goes 0 -> 3 at +10 h.
-
-    The total goes 2 -> 3, a rise of 1. On the components, liver SOFA keeps its last score.
-    """
-    components = scored(sofa_liver=((1, -40, 2),), sofa_coagulation=((1, -40, 0), (1, 10, 3)))
-    assert rises(components) == {"total": [], "components": [(1, at(10), 1.0)]}
-
-
-def test_a_scored_component_that_worsens_raises_both() -> None:
-    components = scored(sofa_coagulation=((1, -1, 0), (1, 5, 3)), sofa_cardiovascular=((1, -1, 0), (1, 5, 0)))
-    assert rises(components) == {"total": [(1, at(5), 1.0)], "components": [(1, at(5), 1.0)]}
+def test_a_component_first_scored_after_the_observation_period_counts_from_zero() -> None:
+    """Coagulation SOFA is first scored at 3 h, 2: after 1 h of observation it rises from 0 (sum 1 -> 3); with an
+    observation period of 6 h it is baseline."""
+    components = scored(sofa_cardiovascular=((1, 0, 1),), sofa_coagulation=((1, 3, 2),))
+    assert observed(components) == [(1, at(3), 1.0)]
+    assert observed(components, observation_period="6h") == []
 
 
-def test_component_scores_are_filled_within_their_infection_window_only() -> None:
-    """Liver SOFA 0 at -1 h belongs to the window of the infection at 0 h, not to the one at 200 h.
-
-    In the later window liver SOFA is first scored at 170 h, at 3, so it is 3 at 160 h too.
-    """
-    components = scored(
-        sofa_liver=((1, -1, 0), (1, 170, 3)),
-        sofa_cardiovascular=((1, -1, 0), (1, 160, 0), (1, 170, 0)),
-    )
-    result = rises(components, events((1, 0, 1), (1, 200, 1)))
-    assert result == {"total": [(1, at(170), 1.0)], "components": []}
+def test_a_change_in_a_scored_component_counts_within_the_observation_period() -> None:
+    components = scored(sofa_cardiovascular=((1, 2 / 60, 0),), sofa_respiratory=((1, 20 / 60, 1), (1, 50 / 60, 3)))
+    assert observed(components) == [(1, at(50 / 60), 1.0)]
 
 
-def test_component_scores_are_filled_per_subject() -> None:
-    """Subject 2's respiratory SOFA is first scored at 1 h; subject 1's score at 0 h is not its own."""
-    components = scored(sofa_respiratory=((1, 0, 0), (2, 1, 2)), sofa_cardiovascular=((2, 0, 0),))
-    result = rises(components, events((1, 0, 1), (2, 0, 1)))
-    assert result == {"total": [(2, at(1), 1.0)], "components": []}
+def test_observation_starts_at_the_first_score_of_any_component() -> None:
+    """A coagulation score 5 h before the ICU starts the observation, so cardiovascular SOFA 1 and CNS 2 scored in the
+    ICU count from 0 (sum 1 -> 2 -> 4), but are baseline within an observation period of 24 h."""
+    components = scored(sofa_coagulation=((1, -5, 1),), sofa_cardiovascular=((1, 0.1, 1),), sofa_cns=((1, 0.2, 2),))
+    assert observed(components) == [(1, at(0.2), 1.0)]
+    assert observed(components, observation_period="24h") == []
 
 
-def test_terms_select_the_components_and_an_absent_one_counts_zero() -> None:
-    """Only respiratory SOFA rises; ``terms`` leaves it out and names liver SOFA, which has no input."""
-    components = scored(sofa_coagulation=((1, -1, 0), (1, 5, 0)), sofa_respiratory=((1, -1, 0), (1, 5, 3)))
-    inputs = {**components, "suspected_infection": events((1, 0, 1))}
-    selected = make(Sepsis3Transformer, rise="components", terms=["sofa_coagulation", "sofa_liver"])
-    assert onsets(selected.transform(inputs)) == []
-    assert onsets(make(Sepsis3Transformer, rise="components").transform(inputs)) == [(1, at(5), 1.0)]
+@pytest.mark.parametrize(
+    ("gap", "kwargs", "restarts"), [(72, {}, True), (71, {}, False), (71, {"observation_gap": "24h"}, True)]
+)
+def test_observation_starts_again_after_the_observation_gap(gap: float, kwargs: dict[str, Any], restarts: bool) -> None:
+    """Cardiovascular SOFA 1 returns after ``gap`` hours without scores, and CNS 3 is first scored 0.3 h later. After a
+    gap of at least ``observation_gap`` (72 h), observation starts again and CNS 3 is baseline; otherwise it rises
+    from 0 (sum 1 -> 4)."""
+    back = 10 + gap
+    components = scored(sofa_cardiovascular=((1, 0, 1), (1, 10, 1), (1, back, 1)), sofa_cns=((1, back + 0.3, 3),))
+    expected = [] if restarts else [(1, at(back + 0.3), 1.0)]
+    assert observed(components, events((1, back, 1)), **kwargs) == expected
+
+
+def test_a_score_that_expires_counts_zero_again() -> None:
+    """Liver SOFA 2 at -40 h drops out of its 24 h window, so the sum falls to 0, and returns at +10 h."""
+    components = scored(sofa_liver=((1, -40, 2), (1, 10, 2)), sofa_cardiovascular=((1, -40, 0), (1, -10, 0), (1, 0, 0)))
+    assert observed(components) == [(1, at(10), 1.0)]
+
+
+def test_first_scores_are_filled_per_subject() -> None:
+    """Subject 2's respiratory SOFA is first scored at 0.5 h, within its observation period; subject 1's score at 0 h
+    is not its own."""
+    components = scored(sofa_respiratory=((1, 0, 0), (2, 0.5, 2)), sofa_cardiovascular=((2, 0, 0),))
+    infection = events((1, 0, 1), (2, 0, 1))
+    assert observed(components, infection) == []
+    assert observed(components, infection, observation_period="0h") == [(2, at(0.5), 1.0)]
 
 
 def test_sofa_window_sets_how_long_a_component_score_stays_the_worst() -> None:
     """Coagulation SOFA 3 at -20 h, 0 at -5 h and 3 at +2 h: the worst within 24 h never drops."""
     components = scored(sofa_coagulation=((1, -20, 3), (1, -5, 0), (1, 2, 3)))
-    assert rises(components)["components"] == []
-    assert rises(components, sofa_window="1h")["components"] == [(1, at(2), 1.0)]
-
-
-@pytest.mark.parametrize("missing", ["suspected_infection", "components"])
-def test_component_rise_without_its_inputs_returns_typed_empty_events(missing: str) -> None:
-    inputs: dict[str, pl.LazyFrame] = {"suspected_infection": events((1, 0, 1))}
-    if missing == "suspected_infection":
-        inputs = scored(sofa_coagulation=((1, -1, 0), (1, 5, 3)))
-    result = make(Sepsis3Transformer, rise="components").transform(inputs).collect()
-    assert result.is_empty()
-    assert result.schema == {"subject_id": pl.Int64, "time": pl.Datetime("us"), "numeric_value": pl.Float32}
+    assert observed(components) == []
+    assert observed(components, sofa_window="1h") == [(1, at(2), 1.0)]
 
 
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
-        ({"rise": "component"}, "rise"),
-        ({"rise": None}, "rise"),
-        ({"terms": ["sofa_liver"]}, "terms"),
-        ({"sofa_window": "24h"}, "sofa_window"),
-        ({"rise": "components", "terms": "sofa_liver"}, "terms"),
-        ({"rise": "components", "terms": []}, "terms"),
-        ({"rise": "components", "sofa_window": "0h"}, "sofa_window"),
-        ({"rise": "components", "sofa_window": "24 h"}, "sofa_window"),
+        ({"observation_period": "-1h"}, "observation_period"),
+        ({"observation_period": 24}, "observation_period"),
+        ({"observation_period": "24 h"}, "observation_period"),
+        ({"observation_gap": "0h"}, "observation_gap"),
+        ({"observation_gap": "-1h"}, "observation_gap"),
+        ({"sofa_window": "0h"}, "sofa_window"),
+        ({"sofa_window": "24 h"}, "sofa_window"),
     ],
 )
-def test_invalid_rise_options_fail_at_construction(kwargs: dict[str, Any], message: str) -> None:
+def test_invalid_durations_fail_at_construction(kwargs: dict[str, Any], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         make(Sepsis3Transformer, **kwargs)

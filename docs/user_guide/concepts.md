@@ -638,25 +638,35 @@ first infection window.
 Pairing, window lengths and the cumulative-minimum baseline follow
 [ricu at c0efac7](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/R/callback-sep3.R).
 
-`kwargs.rise` sets what the rise is measured on:
+The mapping lists the SOFA components, not the `sofa` total. Each takes its
+worst score in `[t - kwargs.sofa_window, t]` (default 24 hours) at the times the
+total is evaluated, as `SofaTransformer` sums them, and the rise is measured on
+their sum.
 
-- `total` (the default, and the shipped mappings'): the `sofa` total, as in ricu. A component without a score
-  in its 24-hour SOFA window counts 0 in the total, so the total also rises
-  when a component is scored for the first time, or scored again after its
-  score expired. Cardiovascular SOFA 0 at minute 5 and respiratory SOFA 2 at
-  minute 10 are a rise of 2. ricu adds the components per hour, so it counts
-  the same rise when the two scores fall in different hours.
-- `components`: the SOFA components. The mapping lists them instead of `sofa`
-  (by default every dependency but `suspected_infection` and `sofa` is a
-  component; `kwargs.terms` names them instead). Each takes its worst score in
-  `[t - kwargs.sofa_window, t]` (default 24 hours) at the times the total is
-  evaluated. Within each infection window, a component takes its first score
-  in the window at the times before it and keeps its last score where it has
-  none in its SOFA window; a component never scored in the window counts 0.
-  The rise is measured on their sum, so only a change in a scored component
-  raises it, and an expired score cannot hide a rise in another component. A
-  component first scored late in the window at a high value raises nothing,
-  even where the measurement was ordered because the patient got worse.
+A component without a score in its SOFA window counts 0, as in the SOFA total,
+but only once the patient has been observed long enough to have it recorded.
+Observation starts at the patient's first SOFA score, also before the ICU, and
+`kwargs.observation_period` (default 1 hour) sets how long it must have lasted:
+
+- A component first scored within the observation period takes that score at
+  the times before it, so the order in which organs are first recorded raises
+  nothing.
+- A component first scored after it counts 0 until then, so its first abnormal
+  score is a rise. So is a score that returns after expiring from its SOFA
+  window.
+- A change in a scored component counts at any time.
+
+Observation starts again at the first score after `kwargs.observation_gap`
+(default 72 hours) without any; an ICU admission alone does not start it.
+
+For example, cardiovascular SOFA 1 at minute 2, CNS SOFA 1 at minute 15 and
+respiratory SOFA 2 at minute 40 of a patient's first scores raise nothing, and a
+first coagulation SOFA 2 at hour 7 is a rise of 2. Counting every unscored
+component 0 from the start (`observation_period: 0h`, as the SOFA total does)
+would date an onset at minute 40, from the order of charting alone. ricu
+evaluates the total on an hourly grid from the ICU admission, so the first hour
+of a stay is its baseline; the observation period has no hour boundaries and
+counts time observed before the ICU.
 
 ```yaml
 type: complex
@@ -670,15 +680,13 @@ concepts:
   - sofa_cns.1.0.0
   - sofa_renal.1.0.0
 kwargs:
-  rise: components
+  observation_period: 1h  # the default
+  observation_gap: 72h  # the default
 ```
 
 The shipped mappings (MIMIC-IV, eICU-CRD, HiRID, AUMCdb and the demos that
-inherit them) list `sofa` and use `total`, as ricu and the Sepsis-3 definition
-("an acute change in total SOFA score"). Use one setting for every dataset that
-is compared. On MIMIC-IV demo 2.2, `components` found Sepsis-3 in 49 of the
-73 patients with a suspected infection, `total` in 56; the onsets it drops
-come from components scored for the first time.
+inherit them) use the defaults. Use one setting for every dataset that is
+compared.
 
 The MIMIC-IV antibiotic mapping extends ricu's prescription regex with
 ceftriaxone, meropenem and linezolid, which also appear in
