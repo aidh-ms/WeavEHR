@@ -1,6 +1,8 @@
 name: hospital_length_of_stay
 version: 1.0.0
 unit: days
+limits:
+  min: 0
 extension_columns:
   dataset: col("dataset")
   table: col("table")

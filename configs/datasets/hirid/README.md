@@ -95,7 +95,9 @@ or a rate outside 0–1,000 mL/h gives an unknown (null) amount for its interval
 the next interval still starts at that reading. The first reading has no known
 interval, and readings that share a timestamp leave their interval and the next
 one unknown, so these amounts are null too. The range comes from the HiRID
-benchmark and applies to the source rate before conversion.
+benchmark and applies to the source rate before conversion. With global concept
+limits enabled, a converted interval volume above 2,000 mL is flagged and set
+to null. The 24-hour sum can still exceed 2,000 mL.
 
 In a HiRID 1.1.1 audit, 501,065 of 501,108 rate timestamps coincided to the minute
 with the 30005110 fluid-balance counter. Across interval-length groups from 1 to

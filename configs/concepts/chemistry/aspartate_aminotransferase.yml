@@ -1,6 +1,8 @@
 name: aspartate_aminotransferase
 version: 1.0.0
 unit: IU/L
+limits:
+  min: 0
 extension_columns:
   dataset: col("dataset")
   table: col("table")
