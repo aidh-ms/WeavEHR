@@ -275,9 +275,10 @@ creatinine can supply a stage when urine coverage is missing.
 
 #### Sepsis-3
 
-`sepsis3` pairs `suspected_infection` with the SOFA total as for MIMIC-IV and
-in ricu: a SOFA rise of at least 2 points over the lowest score so far in the
-window from 48 hours before to 24 hours after a suspected infection.
+`sepsis3` pairs `suspected_infection` with the SOFA components as for every
+dataset: a rise of their sum of at least 2 points over the lowest so far in the
+window from 48 hours before to 24 hours after a suspected infection (see the
+Sepsis-3 section of the user guide).
 
 AUMCdb has many Sepsis-3 onsets at the start of the ICU stay, also in ricu: YAIB
 (van de Water et al., ICLR 2024, Fig. 7 and Table 14) finds an onset before the
@@ -287,8 +288,8 @@ AUMCdb admissions are surgical. Prediction tasks exclude such onsets.
 In AUMCdb blood pressure arrives every minute, well before blood gases,
 ventilation and laboratory values, so the first totals of a stay often hold the
 cardiovascular score alone and the total rises as the other components arrive.
-`rise: components` would not count a component's first score as a rise (see the
-Sepsis-3 section of the user guide).
+A component first scored within the observation period (1 hour from the first
+score) is part of the baseline, so these first scores raise nothing.
 
 ### Validation against ricu
 

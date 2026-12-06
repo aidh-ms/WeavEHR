@@ -8,8 +8,9 @@ relative to the running minimum *inside that window*. An elevated initial
 SOFA alone does not qualify. Every infection window is assessed independently
 and contributes its first qualifying onset. Selecting a first event per
 patient or episode is left to downstream processing. The rise is measured on
-the SOFA total by default, as in ricu, or on its components, which keeps a
-component scored for the first time, or again after a gap, from raising it.
+the sum of the SOFA components; a component not yet scored counts 0 only once
+the subject has been observed for an observation period (default 1h), so the
+order in which organs are first recorded raises nothing.
 
 The sustained-antibiotic rule follows YAIB-cohorts' treatment continuity rule
 across each subject, extending its death exception to any recorded death. It
@@ -256,38 +257,31 @@ class SustainedAntibioticsTransformer(BaseConceptTransformer):
         )
 
 
-RISES = ("total", "components")
-"""What the Sepsis-3 rise is measured on; see :class:`Sepsis3Transformer`."""
-
-
 class Sepsis3Transformer(BaseConceptTransformer):
     """First qualifying SOFA rise in every suspected-infection window.
 
-    ``sofa_increase`` defaults to 2.
-    The baseline is always the cumulative minimum of observed scores within
-    each inclusive -48/+24h window; it is never implicitly zero. Overlapping
-    windows reporting the same subject and onset time produce one event;
-    later distinct onsets are retained. Selecting a first onset per patient
-    or episode is left downstream. No event is emitted for a noncase or for
-    missing/unusable SOFA observations.
+    The dependencies are ``suspected_infection`` and the SOFA components. Each
+    component takes its worst score in ``[t - sofa_window, t]`` (default 24h) at
+    the times the total is evaluated, as
+    :class:`~weavehr.steps.concept.transformer.sofa.SofaTransformer` sums them.
+    An onset is the first time in an inclusive -48/+24h window around a
+    suspected infection at which their sum exceeds its running minimum in that
+    window by ``sofa_increase`` (default 2).
 
-    ``rise`` sets what the scores are:
+    Observation starts at a subject's first component score, and again at the
+    first score after ``observation_gap`` (default 72h) without any. A component
+    without a score in its SOFA window counts 0, as in the SOFA total, once the
+    observation has lasted ``observation_period`` (default 1h): an organ that
+    could have been recorded and was not is taken as normal, so its first score
+    can be a rise. A component first scored within the observation period takes
+    that score at the times before it, so the order in which organs are first
+    recorded raises nothing. A score that expires counts 0 again.
+    ``observation_period: 0h`` counts every unscored component 0, as the SOFA
+    total does.
 
-    - ``total`` (default, as ricu): the ``sofa`` total at its timestamps. A
-      component without a score in its SOFA window counts 0 in the total, so
-      the total also rises when a component is scored for the first time, or
-      scored again after dropping out of its window.
-    - ``components``: the SOFA components, by default every dependency but
-      ``suspected_infection`` and ``sofa`` (or the names in ``terms``). Each
-      takes its worst score in ``[t - sofa_window, t]`` (default 24h) at the
-      times the total is evaluated, as
-      :class:`~weavehr.steps.concept.transformer.sofa.SofaTransformer` sums
-      them. Within each infection window a component then takes its first
-      score in the window at the times before it, and keeps its last score
-      where it has none in its SOFA window; a component never scored in the
-      infection window counts 0. The score is their sum, so only a change in a
-      scored component can raise it. A component first scored late in the
-      window at a high value raises nothing.
+    Overlapping windows reporting the same subject and onset time produce one
+    event; later distinct onsets are retained. Selecting a first onset per
+    patient or episode is left downstream.
     """
 
     strict_dependencies = False
@@ -299,59 +293,64 @@ class Sepsis3Transformer(BaseConceptTransformer):
         step: "ConceptStep",
         *,
         sofa_increase: float = 2,
-        rise: str = "total",
-        terms: list[str] | None = None,
-        sofa_window: str | None = None,
+        observation_period: str = "1h",
+        observation_gap: str = "72h",
+        sofa_window: str = "24h",
     ) -> None:
         super().__init__(concept, complex_config, step)
         if not math.isfinite(sofa_increase) or sofa_increase <= 0:
             raise ValueError("sofa_increase must be finite and positive")
-        if rise not in RISES:
-            raise ValueError(f"rise must be one of {', '.join(RISES)}, not {rise!r}")
-        if rise != "components" and (terms is not None or sofa_window is not None):
-            raise ValueError("terms and sofa_window apply only to rise: components")
-        if terms is not None and (
-            isinstance(terms, str) or not terms or not all(isinstance(term, str) for term in terms)
-        ):
-            raise ValueError("terms must be a non-empty list of concept names")
-        if sofa_window is not None:
-            _check_duration("sofa_window", sofa_window, positive=True)
+        _check_duration("observation_period", observation_period, positive=False)
+        _check_duration("observation_gap", observation_gap, positive=True)
+        _check_duration("sofa_window", sofa_window, positive=True)
         self._sofa_increase = sofa_increase
-        self._rise = rise
-        self._terms = list(terms) if terms is not None else None
-        self._sofa_window = sofa_window or "24h"
+        self._observation_period = observation_period
+        self._observation_gap = observation_gap
+        self._sofa_window = sofa_window
 
     def transform(self, dependencies: dict[str, pl.LazyFrame]) -> pl.LazyFrame:
         if "suspected_infection" not in dependencies:
             logger.warning("Sepsis-3 requires suspected_infection; producing no events.")
             return _empty_events()
-        windows = self._windows(dependencies["suspected_infection"])
-
-        if self._rise == "total":
-            if "sofa" not in dependencies:
-                logger.warning("Sepsis-3 requires sofa; producing no events.")
-                return _empty_events()
-            return self._first_rises(self._in_windows(self._totals(dependencies["sofa"]), windows))
-
-        components = self._terms or [name for name in dependencies if name not in {"suspected_infection", "sofa"}]
-        if not any(name in dependencies for name in components):
-            logger.warning(
-                "Sepsis-3 with rise: components requires a SOFA component (%s); producing no events.",
-                ", ".join(components) or "none declared",
-            )
+        if "sofa" in dependencies:
+            raise ValueError("Sepsis3Transformer reads the SOFA components: list them instead of the sofa total")
+        components = [name for name in dependencies if name != "suspected_infection"]
+        if not components:
+            logger.warning("Sepsis-3 requires the SOFA components; producing no events.")
             return _empty_events()
         scores = SofaTransformer(
             self._concept, self._complex_config, self._step, window=self._sofa_window, terms=components
         ).component_scores(dependencies)
-        window = ["subject_id", "infection_time"]
-        rows = (
-            self._in_windows(scores, windows)
-            .with_columns(
-                [pl.col(name).forward_fill().backward_fill().over(window).fill_null(0) for name in components]
+        windows = self._windows(dependencies["suspected_infection"])
+        return self._first_rises(self._in_windows(self._observed(scores, components), windows))
+
+    def _observed(self, scores: pl.LazyFrame, components: list[str]) -> pl.LazyFrame:
+        """``scores`` with the components filled as the observation period sets, and their sum as ``sofa``."""
+        previous = pl.col("time").shift(1).over("subject_id")
+        observation = ["subject_id", "observation"]
+        until = pl.col("time").min().over(observation).dt.offset_by(self._observation_period)
+        filled = []
+        for name in components:
+            first = pl.col("time").filter(pl.col(name).is_not_null()).min().over(observation)
+            filled.append(
+                pl.when(pl.col(name).is_not_null())
+                .then(pl.col(name))
+                .when((pl.col("time") < first) & (first < until))
+                .then(pl.col(name).drop_nulls().first().over(observation))
+                .otherwise(0)
+                .alias(name)
             )
+        return (
+            scores.filter(pl.any_horizontal([pl.col(name).is_not_null() for name in components]))
+            .sort("subject_id", "time")
+            .with_columns(
+                observation=(previous.is_null() | (pl.col("time") >= previous.dt.offset_by(self._observation_gap)))
+                .cum_sum()
+                .over("subject_id")
+            )
+            .with_columns(filled)
             .with_columns(pl.sum_horizontal(components).alias("sofa"))
         )
-        return self._first_rises(rows)
 
     @staticmethod
     def _windows(infection: pl.LazyFrame) -> pl.LazyFrame:
@@ -367,20 +366,6 @@ class Sepsis3Transformer(BaseConceptTransformer):
             # exact timestamp predicates below retain continuous-time semantics.
             .with_columns(window_day=pl.date_ranges(pl.col("window_start").dt.date(), pl.col("window_end").dt.date()))
             .explode("window_day")
-        )
-
-    @staticmethod
-    def _totals(sofa: pl.LazyFrame) -> pl.LazyFrame:
-        return (
-            sofa.select(
-                pl.col("subject_id").cast(pl.Int64),
-                pl.col("time").cast(pl.Datetime("us")),
-                pl.col("numeric_value").cast(pl.Float32).alias("sofa"),
-            )
-            .drop_nulls()
-            .filter(pl.col("sofa").is_finite())
-            .group_by("subject_id", "time")
-            .agg(pl.col("sofa").max())
         )
 
     @staticmethod

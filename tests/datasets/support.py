@@ -613,8 +613,8 @@ def sofa_component_stubs(table: str = "assessments", event: str = "SOFA") -> dic
     """Mapping overrides standing in for the expensive shipped SOFA chain under the sepsis3 mapping.
 
     ``sofa_coagulation`` takes its scores straight from synthetic ``<table>/<event>`` rows with the
-    code ``SOFA``; the other components read nothing. The SOFA total then equals these scores, so a
-    test can set the score trajectory directly.
+    code ``SOFA``; the other components read nothing. With one component the Sepsis-3 rise follows
+    these scores, so a test can set the score trajectory directly.
     """
 
     def stub(code: str) -> str:
