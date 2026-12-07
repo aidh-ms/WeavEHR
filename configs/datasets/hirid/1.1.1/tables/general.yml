@@ -29,8 +29,7 @@ columns:
 
 join:
   # End of monitoring: each patient's last heart rate or invasive MAP observation.
-  - name: observations
-    path: raw_stage/observation_tables/parquet/*.parquet
+  - path: raw_stage/observation_tables/parquet/*.parquet
     columns:
       - name: patientid
         type: int64
@@ -50,8 +49,7 @@ join:
     both_on:
       - patientid
   # End of the ICU stay: each patient's last observation of any variable, as ricu (id_win_helper.hirid_env).
-  - name: observations_end
-    path: raw_stage/observation_tables/parquet/*.parquet
+  - path: raw_stage/observation_tables/parquet/*.parquet
     columns:
       - name: patientid
         type: int64

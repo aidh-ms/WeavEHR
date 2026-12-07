@@ -28,8 +28,7 @@ columns:
     type: string
 
 join:
-  - name: d_items
-    path: icu/d_items.csv.gz
+  - path: icu/d_items.csv.gz
     columns:
       # db fields - times
       # db fields - values

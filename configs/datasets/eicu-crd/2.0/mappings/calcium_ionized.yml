@@ -1,3 +1,23 @@
+# eICU labels every ionized calcium row mg/dL (labmeasurenamesystem, part of the code),
+# but hospitals report it on different scales, and the reported unit
+# (labmeasurenameinterface) does not tell them apart (issue #144). On eICU-CRD 2.0,
+# 106 of 143 hospitals (121,202 of 148,933 rows) report mg/dL-sized values (median about
+# 4.5) and 32 hospitals (25,465 rows) mmol/L-sized values (about 1.15); some report both,
+# one hospital with 881 of its 5,437 rows below 2. 76,706 mg/dL-sized values are reported
+# in mmol/L.
+# A value is therefore read on the scale it can belong to: 2 mg/dL is 0.5 mmol/L, the
+# lower bound of ricu's cai, so a value of 2 or more is converted from mg/dL
+# (1 mmol/L = 4.008 mg/dL, Ca 40.078 g/mol, as in the calcium mapping) and a smaller one
+# is kept as mmol/L. Only extreme values are misread: 2 mmol/L or more at a hospital
+# reporting mmol/L, and below 2 mg/dL at one reporting mg/dL. Deciding the scale per
+# hospital would differ on 1,285 rows (0.9%), mostly the mmol/L rows of hospitals
+# reporting both scales, which it would misread.
+# Five hospitals (2,266 rows) report values of about 0.1-0.3, on neither scale (0.11-0.12
+# would fit mmol/dL; 0.26-0.27 fits no common unit). They are kept unconverted and lie
+# below calcium_ionized's lower bound of 0.5 mmol/L, so the concept limits null and flag
+# them.
+# ricu 0.6.3 converts no eICU ionized calcium; its 0.5-2 mmol/L bounds drop the
+# mg/dL-sized rows.
 type: simple
 mappings:
   - pattern:
@@ -5,5 +25,5 @@ mappings:
       event: LAB
       code: ^(ionized\ calcium)(//.*)?$
     columns:
-      numeric_value: col(numeric_value)
+      numeric_value: replace(numeric_value >= 2, numeric_value / 4.008, numeric_value)
       text_value: col(text_value)
