@@ -54,8 +54,7 @@ columns:
     type: float32
 
 join:
-  - name: d_items
-    path: data/nw_icu/d_items.csv.gz
+  - path: data/nw_icu/d_items.csv.gz
     columns:
       - name: itemid
         type: int64

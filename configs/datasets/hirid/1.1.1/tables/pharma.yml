@@ -41,8 +41,7 @@ columns:
     type: str
 
 join:
-  - name: hirid_variable_reference
-    path: reference_data/hirid_variable_reference.csv
+  - path: reference_data/hirid_variable_reference.csv
     columns:
       - name: Source Table
         type: str

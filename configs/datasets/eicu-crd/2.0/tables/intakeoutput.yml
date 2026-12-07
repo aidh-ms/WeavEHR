@@ -34,8 +34,7 @@ post_join_callbacks:
   - add_offset(admission_timestamp, intakeoutputentryoffset, output=entered_timestamp)
 
 join:
-  - name: patient
-    path: patient.csv.gz
+  - path: patient.csv.gz
     columns:
       - name: patienthealthsystemstayid
         type: int64

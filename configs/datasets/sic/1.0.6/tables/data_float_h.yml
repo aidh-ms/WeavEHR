@@ -25,8 +25,7 @@ columns:
 
 join:
   # (A) this case -> PatientID and this case's OffsetAfterFirstAdmission.
-  - name: cases
-    path: cases.csv.gz
+  - path: cases.csv.gz
     columns:
       - name: CaseID
         type: int64
@@ -37,8 +36,7 @@ join:
     both_on:
       - CaseID
   # (B) the patient's anchor case -> first_admission_year and anchor_offset (one row per patient).
-  - name: cases
-    path: cases.csv.gz
+  - path: cases.csv.gz
     columns:
       - name: PatientID
         type: int64
@@ -55,8 +53,7 @@ join:
     both_on:
       - PatientID
   # (C) human-readable signal name + unit.
-  - name: d_references
-    path: d_references.csv.gz
+  - path: d_references.csv.gz
     columns:
       - name: ReferenceGlobalID
         type: int64

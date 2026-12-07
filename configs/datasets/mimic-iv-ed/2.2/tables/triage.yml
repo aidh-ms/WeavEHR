@@ -40,8 +40,7 @@ columns:
 join:
   # Triage has no time of its own. The documentation names the stay's intime as the
   # closest approximation, so it is joined from the ED release's edstays on stay_id.
-  - name: edstays
-    path: ed/edstays.csv.gz
+  - path: ed/edstays.csv.gz
     columns:
       # subject_id and extensions
       - name: stay_id
