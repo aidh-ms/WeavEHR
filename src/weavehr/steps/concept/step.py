@@ -90,16 +90,21 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
     def extract(self) -> None:
         dataset, version = self.release.name, self.release.version
         logger.info("Processing concepts for dataset %s (version %s)", dataset, version)
+        self._progress.detail = "Preparing shared sources"
         extraction = self._project.completed_dataset(self._config.config.extraction_step, dataset, version)
         codes = pl.read_parquet(extraction.metadata_path / "codes.parquet", columns=["code"], glob=False)
         depend_concepts = {}
-        unmapped_count = 0
+        mapped = {c.identifier: c.get_dataset_concepts(dataset, version) for c in self._registry.values()}
+        mapped_count = sum(bool(mappings) for mappings in mapped.values())
+        processed = 0
 
         assert self._workspace_dir is not None
         with TemporaryDirectory(prefix="_concept_routed_sources-", dir=self._workspace_dir.path) as cache_dir:
             routed_sources = self._prepare_routed_sources(dataset, version, Path(cache_dir), codes)
 
             def extract_mapped(concept: ConceptConfig, mappings: list[DatasetConceptConfigUnion]) -> None:
+                nonlocal processed
+                self._progress.item("concepts", processed, mapped_count, concept.name)
                 try:
                     self.extract_concept(
                         concept,
@@ -110,11 +115,11 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
                 except Exception as exc:
                     exc.add_note(f"While harmonising {concept.name}/{concept.version} for {dataset}/{version}")
                     raise
+                processed += 1
 
             for concept in self._registry.values():
-                dataset_concepts = concept.get_dataset_concepts(dataset, version)
+                dataset_concepts = mapped[concept.identifier]
                 if not dataset_concepts:
-                    unmapped_count += 1
                     logger.debug(
                         "skipping concept %s for dataset %s (version %s): no dataset-specific config found",
                         concept.name,
@@ -141,7 +146,7 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
                 if concept_id not in depend_concepts:
                     continue
 
-                dataset_concepts = concept.get_dataset_concepts(dataset, version)
+                dataset_concepts = mapped[concept_id]
                 logger.debug(
                     "Processing dependent concept %s for dataset %s",
                     concept_id,
@@ -153,8 +158,8 @@ class ConceptStep(ReleaseStep[ConceptStepConfig, ConceptConfig, DatasetConfig]):
                 "Concept mappings for %s/%s: %d mapped, %d unmapped",
                 dataset,
                 version,
-                len(self._registry) - unmapped_count,
-                unmapped_count,
+                mapped_count,
+                len(mapped) - mapped_count,
             )
 
     @staticmethod

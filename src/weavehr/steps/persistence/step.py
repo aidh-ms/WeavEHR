@@ -50,6 +50,7 @@ class PersistenceStep(ExtractionStep):
         """Persist the source columns selected by the extraction configuration."""
         assert self._workspace_dir is not None
 
+        self._progress.detail = "Selecting source files"
         dataset = self.release
         sources: dict[
             Path,
@@ -73,7 +74,9 @@ class PersistenceStep(ExtractionStep):
                 )
 
         logger.info("Persisting %s/%s (%d source files selected)", dataset.name, dataset.version, len(sources))
-        for source_file, (table_name, dtypes) in sources.items():
+        for source_file, (table_name, dtypes) in self._progress.track(
+            "sources", len(sources), sources.items(), lambda item: item[1][0]
+        ):
             try:
                 self._persist_table(
                     source_file=source_file,
