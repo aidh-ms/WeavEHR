@@ -59,7 +59,9 @@ directory. The concept definitions remain shared in the configuration registry. 
 For example, after processing MIMIC-IV 3.1 and eICU, add MIMIC-IV 2.2 to both YAMLs and
 rerun the pipeline. With the default `overwrite: false`, only 2.2 runs. If it fails,
 rerunning clears its partial output and retries it. A completed release keeps its data
-and the snapshot that describes it.
+and the snapshot that describes it. Successful extraction and concept runs remove empty
+workspace directories. Reusing an existing output also removes any empty workspace
+directories left by an earlier run, without rebuilding the output.
 
 To rebuild one release, set `overwrite: true` on its entry in `config.data` or
 `config.mapping_configs`. Keep the full release list in the YAML. Each entry inherits

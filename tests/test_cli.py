@@ -79,6 +79,28 @@ def test_build_extracts_releases_and_builds_their_concepts(tmp_path: Path) -> No
         heart_rate = scan_events(project, "heart_rate", dataset=f"{dataset}/1.0").collect().sort("time")
         assert heart_rate["numeric_value"].to_list() == values
 
+    workspace = project / "workspace"
+    assert not list(workspace.iterdir())
+
+    # Old scaffolding is cleaned on reuse without rebuilding completed outputs
+    # or touching other workspaces or non-empty directories.
+    old = workspace / "datasets" / "custom-ds" / "1.0"
+    (old / "extraction" / "vitals" / "empty").mkdir(parents=True)
+    (old / "concept" / "heart_rate" / "empty").mkdir(parents=True)
+    retained = old / "concept" / "scratch" / "keep.txt"
+    write(retained, "keep")
+    sibling = workspace / "datasets" / "unselected" / "1.0" / "extraction" / "empty"
+    sibling.mkdir(parents=True)
+    published = {path: path.stat().st_mtime_ns for path in (project / "datasets").rglob("*") if path.is_file()}
+
+    cli.build(project, releases, config_roots=[root])
+
+    assert not (old / "extraction").exists()
+    assert not (old / "concept" / "heart_rate").exists()
+    assert retained.read_text() == "keep"
+    assert sibling.is_dir()
+    assert {path: path.stat().st_mtime_ns for path in published} == published
+
     # A completed release keeps its output until it is overwritten.
     write(tmp_path / "other-ds" / "vitals.csv", "subject_id,charttime,heart_rate\n1,2024-01-01 08:00:00,70\n")
     for overwrite, values in ((False, [60]), (True, [70])):
