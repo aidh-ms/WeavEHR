@@ -52,8 +52,7 @@ columns:
     type: string
 
 join:
-  - name: poe
-    path: hosp/poe.csv.gz
+  - path: hosp/poe.csv.gz
     columns:
       - name: poe_id
         type: string

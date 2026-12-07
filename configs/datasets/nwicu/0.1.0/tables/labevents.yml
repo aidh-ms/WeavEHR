@@ -44,8 +44,7 @@ columns:
     type: string
 
 join:
-  - name: d_labitems
-    path: data/nw_hosp/d_labitems.csv.gz
+  - path: data/nw_hosp/d_labitems.csv.gz
     columns:
       - name: category
         type: string
