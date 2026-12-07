@@ -6,12 +6,17 @@
 #   3025085 = Axillary temperature
 #   3006322 = Oral temperature
 #   3025163 = Tympanic membrane temperature
+#   4189949 = Groin temperature (item 13059 "Temp Lies")
+# Left out, although YAIB-cohorts' ricu-extensions read them: peripheral and skin
+# temperatures (21493955 = Temperature of Extremity, items 8659 and 8662; 3039856 =
+# Temperature of Skin, item 13063), and the measurement temperature of the blood gas
+# analyser (item 11889 "Meettemp. (bloed)", unmapped in the OMOP export).
 type: simple
 mappings:
   - pattern:
       table: measurement
       event: MEASUREMENT
-      code: "^(21490586|21490588|3022060|21490870|3025085|3006322|3025163)(//.*)?$"
+      code: "^(21490586|21490588|3022060|21490870|3025085|3006322|3025163|4189949)(//.*)?$"
     columns:
       numeric_value: col(numeric_value)
       text_value: col(text_value)
