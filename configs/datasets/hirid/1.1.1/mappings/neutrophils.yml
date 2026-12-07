@@ -1,10 +1,29 @@
-# HiRID v1.1.1 -- observations variableid(s) 24000550 [ricu neut]
-type: simple
-mappings:
-  - pattern:
-      table: observations
-      event: OBSERVATION
-      code: "^(24000550)(//.*)?$"
+# HiRID v1.1.1 -- neutrophils in % of the white cells [ricu neut with YAIB's ricu-extensions,
+# blood_cell_ratio]: 100 * neutrophil count (24000550, neutrophils_absolute; a count, see
+# there) / white cell count (20000700, white_blood_cell_count) recorded at the same time.
+# ricu instead divides by the median white cell count of the same hour (add_concept on its
+# hourly grid).
+type: derived
+table:
+  concept: neutrophils_absolute.1.0.0
+  columns:
+    - subject_id
+    - time
+    - numeric_value
+    - dataset
+    - table
+join:
+  - concept: white_blood_cell_count.1.0.0
     columns:
-      numeric_value: col(numeric_value)
-      text_value: col(text_value)
+      - subject_id
+      - time
+      - numeric_value
+    both_on:
+      - subject_id
+      - time
+    how: inner
+event:
+  numeric_value: 100 * numeric_value / numeric_value_right
+filters:
+  - drop_na(numeric_value)
+  - drop_if(col(numeric_value_right) <= 0)
