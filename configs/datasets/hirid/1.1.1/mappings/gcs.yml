@@ -1,5 +1,8 @@
 # HiRID records no GCS total (ricu has no hirid tgcs), so the total is the sum of the
 # current components; invasive ventilation (gcs_unable, ricu's ett_gcs) sets it to 15.
+# The correction holds as long as sofa_respiratory holds ventilation: until the next
+# airway code, or 12h if none follows (gcs_unable_window, sofa_respiratory's
+# ventilation_window). The components keep the 6h lookback.
 type: complex
 concept_transformer: weavehr.steps.concept.transformer.gcs.GcsTransformer
 concepts:
@@ -7,3 +10,5 @@ concepts:
   - gcs_motor.1.0.0
   - gcs_verbal.1.0.0
   - gcs_unable.1.0.0
+kwargs:
+  gcs_unable_window: 12h

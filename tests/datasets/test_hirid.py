@@ -821,6 +821,47 @@ def test_invasive_ventilation_sets_the_gcs_to_15(tmp_path: Path) -> None:
     assert_rows(outputs["gcs"], [{"time": at(0), "numeric_value": 15}, {"time": at(1), "numeric_value": 3}])
 
 
+def test_the_gcs_correction_holds_as_long_as_respiratory_sofa_holds_ventilation(tmp_path: Path) -> None:
+    """An invasive airway code holds the GCS correction until the next code, or 12h if none follows, as respiratory
+    SOFA holds ventilation (PaO2 60 mmHg at FiO2 40%: 3 points while ventilated, 2 otherwise). A sedated GCS charted
+    8h after the code is corrected to 15, not scored 3; 13h after it, neither applies."""
+    components = [(10000300, "eye"), (10000200, "motor"), (10000100, "verbal")]
+    gases = [(20000200, "mmHg", 60.0), (2010, "%", 40.0)]
+
+    outputs = run_concepts(
+        tmp_path,
+        dataset=DATASET,
+        version=VERSION,
+        concepts=[
+            "gcs_eye",
+            "gcs_motor",
+            "gcs_verbal",
+            "gcs_unable",
+            "gcs",
+            "O2_partial_pressure",
+            "fraction_of_inspired_oxygen",
+            "ventilation_start",
+            "ventilation_end",
+            "sofa_respiratory",
+        ],
+        sources={
+            "observations/OBSERVATION": [
+                {"time": at(0), "code": AIRWAY_CODE_CODE, "numeric_value": 1.0},
+                *[
+                    {"time": at(hour), "code": observation_code(variableid, unit), "numeric_value": value}
+                    for hour in (8, 13)
+                    for variableid, unit, value in [*((v, u, 1.0) for v, u in components), *gases]
+                ],
+            ]
+        },
+    )
+
+    assert_rows(
+        outputs["sofa_respiratory"], [{"time": at(8), "numeric_value": 3}, {"time": at(13), "numeric_value": 2}]
+    )
+    assert_rows(outputs["gcs"], [{"time": at(8), "numeric_value": 15}, {"time": at(13), "numeric_value": 3}])
+
+
 def test_aki_from_intermittent_urine_rates_and_creatinine(tmp_path: Path) -> None:
     def observation(hour: int, variable: int, unit: str, value: float) -> dict[str, Any]:
         return {
