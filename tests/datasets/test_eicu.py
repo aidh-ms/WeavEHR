@@ -125,8 +125,33 @@ CALCIUM_CASES = [
 ]
 
 
+# Every ionized calcium row is labelled mg/dL, but hospitals report on two scales and the
+# reported unit does not tell them apart: a value of 2 or more can only be mg/dL (2 mg/dL is
+# 0.5 mmol/L, the lower plausibility bound), a smaller one only mmol/L.
+CALCIUM_IONIZED_CASES = [
+    Case(
+        concept="calcium_ionized",
+        table="lab",
+        event="LAB",
+        code="LAB//ionized calcium//mg/dL",
+        value=value,
+        extra={"labmeasurenameinterface": "mmol/L"},
+        expect=[{"numeric_value": expected}],
+        rel=1e-3,
+        note=note,
+    )
+    for value, expected, note in [
+        (4.5, 1.123, "calcium 40.078 g/mol: 4.5 mg/dL is 1.12 mmol/L, whatever unit the hospital reports"),
+        (2.2, 0.549, "a value just above 2 is in mg/dL: 2.2 mg/dL is 0.55 mmol/L"),
+        (1.99, 1.99, "a value below 2 is already in mmol/L and kept"),
+    ]
+]
+
+
 @pytest.mark.parametrize(
-    "case", [*ANTIBIOTICS_CASES, *CALCIUM_CASES], ids=lambda case: f"{case.concept} {case.table}: {case.note}"
+    "case",
+    [*ANTIBIOTICS_CASES, *CALCIUM_CASES, *CALCIUM_IONIZED_CASES],
+    ids=lambda case: f"{case.concept} {case.table}: {case.note}",
 )
 def test_mapping_case(case: Case) -> None:
     check_case(case, dataset=DATASET, version=VERSION)
