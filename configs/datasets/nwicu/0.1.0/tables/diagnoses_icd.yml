@@ -18,8 +18,7 @@ columns:
     type: int64
 
 join:
-  - name: d_icd_diagnoses
-    path: data/nw_hosp/d_icd_diagnoses.csv.gz
+  - path: data/nw_hosp/d_icd_diagnoses.csv.gz
     columns:
       - name: icd_code
         type: string
@@ -31,8 +30,7 @@ join:
       - icd_code
       - icd_version
 
-  - name: admissions
-    path: data/nw_hosp/admissions.csv.gz
+  - path: data/nw_hosp/admissions.csv.gz
     columns:
       - name: hadm_id
         type: int64

@@ -18,8 +18,7 @@ columns:
     type: string
 
 join:
-  - name: patient
-    path: patient.csv.gz
+  - path: patient.csv.gz
 
     columns:
       - name: patienthealthsystemstayid

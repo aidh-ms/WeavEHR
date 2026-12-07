@@ -125,8 +125,33 @@ CALCIUM_CASES = [
 ]
 
 
+# Every ionized calcium row is labelled mg/dL, but hospitals report on two scales and the
+# reported unit does not tell them apart: a value of 2 or more can only be mg/dL (2 mg/dL is
+# 0.5 mmol/L, the lower plausibility bound), a smaller one only mmol/L.
+CALCIUM_IONIZED_CASES = [
+    Case(
+        concept="calcium_ionized",
+        table="lab",
+        event="LAB",
+        code="LAB//ionized calcium//mg/dL",
+        value=value,
+        extra={"labmeasurenameinterface": "mmol/L"},
+        expect=[{"numeric_value": expected}],
+        rel=1e-3,
+        note=note,
+    )
+    for value, expected, note in [
+        (4.5, 1.123, "calcium 40.078 g/mol: 4.5 mg/dL is 1.12 mmol/L, whatever unit the hospital reports"),
+        (2.2, 0.549, "a value just above 2 is in mg/dL: 2.2 mg/dL is 0.55 mmol/L"),
+        (1.99, 1.99, "a value below 2 is already in mmol/L and kept"),
+    ]
+]
+
+
 @pytest.mark.parametrize(
-    "case", [*ANTIBIOTICS_CASES, *CALCIUM_CASES], ids=lambda case: f"{case.concept} {case.table}: {case.note}"
+    "case",
+    [*ANTIBIOTICS_CASES, *CALCIUM_CASES, *CALCIUM_IONIZED_CASES],
+    ids=lambda case: f"{case.concept} {case.table}: {case.note}",
 )
 def test_mapping_case(case: Case) -> None:
     check_case(case, dataset=DATASET, version=VERSION)
@@ -141,7 +166,7 @@ class Fio2Text(NamedTuple):
     lab_result: float | None
     """``labresult`` of a lab row: the release stores a lab's number next to its text."""
     expect: float | None
-    """FiO2 in percent."""
+    """Converted FiO2 in percent, before global limits."""
     note: str
 
 
@@ -150,11 +175,12 @@ FIO2_TEXTS = [
     Fio2Text("40", 40, 40, "a percentage is kept"),
     Fio2Text("0.4", 0.4, 40, "a fraction becomes a percentage"),
     Fio2Text("1", 1, 100, "1 is a fraction: 100%"),
+    Fio2Text("0.21", 0.21, 21, "the lower percentage bound is inclusive"),
     Fio2Text("0.2", 0.2, 20, "the lowest fraction converted"),
-    Fio2Text("0.19", 0.19, 0.19, "below the fraction interval: kept, not range-filtered"),
-    Fio2Text("1.1", 1.1, 1.1, "above the fraction interval: kept"),
-    Fio2Text("0", 0, 0, "zero is kept"),
-    Fio2Text("101", 101, 101, "no range filtering"),
+    Fio2Text("0.19", 0.19, 0.19, "below the fraction conversion interval"),
+    Fio2Text("1.1", 1.1, 1.1, "above the fraction conversion interval"),
+    Fio2Text("0", 0, 0, "zero is below the lower percentage bound"),
+    Fio2Text("101", 101, 101, "above the upper percentage bound"),
     Fio2Text("60%", None, 60, "percentage text is parsed"),
     Fio2Text("100%", None, 100, "percentage text is parsed"),
     Fio2Text(" 45 % ", None, 45, "whitespace around the percent sign is stripped"),
@@ -185,7 +211,10 @@ FIO2_SOURCES: Mapping[str, Callable[[Fio2Text], dict[str, Any]]] = {
 
 @pytest.mark.parametrize("case", FIO2_TEXTS, ids=lambda case: f"text={case.text!r}")
 @pytest.mark.parametrize("table", FIO2_SOURCES)
-def test_fio2_normalises_fractions_and_percentage_text(tmp_path: Path, table: str, case: Fio2Text) -> None:
+@pytest.mark.parametrize("apply_limits", [True, False])
+def test_fio2_normalises_fractions_and_percentage_text(
+    tmp_path: Path, table: str, case: Fio2Text, apply_limits: bool
+) -> None:
     """Both sources map to percent and keep the raw text; extraction parses the respiratory chart text."""
     ((event, extracted),) = extract_native(
         tmp_path, dataset=DATASET, version=VERSION, table=table, rows=[FIO2_SOURCES[table](case)], joins=PATIENT_JOIN
@@ -198,11 +227,19 @@ def test_fio2_normalises_fractions_and_percentage_text(tmp_path: Path, table: st
         table=table,
         event=event,
         rows=extracted.to_dicts(),
+        apply_limits=apply_limits,
     )
-
+    outside = case.expect is not None and not 21 <= case.expect <= 100
     assert_rows(
         result,
-        [{"code": "fraction_of_inspired_oxygen//%", "numeric_value": case.expect, "text_value": case.text}],
+        [
+            {
+                "code": "fraction_of_inspired_oxygen//%",
+                "numeric_value": None if apply_limits and outside else case.expect,
+                "out_of_range": outside if apply_limits else None,
+                "text_value": case.text,
+            }
+        ],
         context=f"{table}: {case.note}",
     )
 

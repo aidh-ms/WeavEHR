@@ -57,8 +57,7 @@ columns:
 
 
 join:
-  - name: d_items
-    path: icu/d_items.csv.gz
+  - path: icu/d_items.csv.gz
     columns:
       # subject_id and extensions
       # db fields - times
@@ -88,7 +87,6 @@ events:
   - name: PROCEDURE_START
     columns:
       time: col(starttime)
-      # TODO: implement the max callback
       code:
         - col(itemid)
         - col(label)

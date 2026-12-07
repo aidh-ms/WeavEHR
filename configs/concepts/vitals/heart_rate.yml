@@ -1,6 +1,9 @@
 name: heart_rate
 version: 1.0.0
 unit: bpm
+limits:
+  min: 0
+  max: 300
 extension_columns:
   dataset: col("dataset")
   table: col("table")

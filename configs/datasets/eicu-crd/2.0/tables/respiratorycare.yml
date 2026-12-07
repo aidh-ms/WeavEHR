@@ -33,8 +33,7 @@ post_join_callbacks:
 
 
 join:
-  - name: patient
-    path: patient.csv.gz
+  - path: patient.csv.gz
     columns:
       - name: patienthealthsystemstayid
         type: int64

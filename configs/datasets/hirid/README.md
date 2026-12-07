@@ -75,12 +75,14 @@ Currently mapped (`simple` unless noted): the laboratory panels (blood gas,
 chemistry, haematology) from `observations`, vital signs, GCS components
 (eye/motor/verbal) and RASS, height/weight, the demographics (`patient_sex`,
 `patient_age`) from `general`, antibiotics from `pharma`, and
-ventilation start/end and the GCS correction from the airway code. The
-HiRID-ICU-Benchmark variable reference lists lymphocytes only as a count
-("Lymphocytes [#/volume] in Blood", `lymphocytes_absolute`); `lymphocytes` (%)
-is `derived` from it as ricu's `blood_cell_ratio`: 100 × count / white-cell
-count recorded at the same time (ricu: the median white-cell count of the same
-hour).
+ventilation start/end and the GCS correction from the airway code. HiRID
+records lymphocytes (24000480) and neutrophils (24000550) only as counts
+(`lymphocytes_absolute`, `neutrophils_absolute`); `lymphocytes` and
+`neutrophils` (%) are `derived` from them as ricu's `blood_cell_ratio`: 100 ×
+count / white-cell count recorded at the same time (ricu: the median white-cell
+count of the same hour). ricu 0.6.3 applies `blood_cell_ratio` to lymphocytes
+only and maps 24000550 as a percentage; YAIB's ricu-extensions apply it to both
+(see `neutrophils_absolute.yml` for why 24000550 is a count).
 
 The Sepsis-3 chain is mapped (`complex`): `gcs`, the six SOFA components,
 `sofa`, `suspected_infection` and `sepsis3` (see [Sepsis-3](#sepsis-3)). Renal
@@ -95,7 +97,8 @@ or a rate outside 0–1,000 mL/h gives an unknown (null) amount for its interval
 the next interval still starts at that reading. The first reading has no known
 interval, and readings that share a timestamp leave their interval and the next
 one unknown, so these amounts are null too. The range comes from the HiRID
-benchmark and applies to the source rate before conversion.
+benchmark and applies to the source rate before conversion. For example,
+200 mL/h over 12 hours yields a recorded interval volume of 2,400 mL.
 
 In a HiRID 1.1.1 audit, 501,065 of 501,108 rate timestamps coincided to the minute
 with the 30005110 fluid-balance counter. Across interval-length groups from 1 to
@@ -203,7 +206,9 @@ Not yet mapped / not cleanly mappable as `simple`:
   until the next one if that is at most 12h later and otherwise for 4h, so the
   last code of a run is held longer here.
 - **GCS**: HiRID records no total, so `gcs` sums the current components; invasive
-  ventilation (`gcs_unable`, ricu's `ett_gcs`) sets it to 15.
+  ventilation (`gcs_unable`, ricu's `ett_gcs`) sets it to 15. The correction holds
+  until the next airway code, or 12h if none follows, as ventilation does in
+  respiratory SOFA.
 - **Renal SOFA** scores creatinine and urine output. Urine comes from the hourly
   rate (10020000), not from ricu's increments of the 30005110 counter, so renal
   SOFA, and with it Sepsis-3, can differ from YAIB (see

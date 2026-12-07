@@ -1,6 +1,8 @@
 name: mean_corpuscular_hemoglobin
 version: 1.0.0
 unit: pg
+limits:
+  min: 0
 extension_columns:
   dataset: col("dataset")
   table: col("table")

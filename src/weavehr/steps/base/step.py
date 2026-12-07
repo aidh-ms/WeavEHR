@@ -189,6 +189,7 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
                 self._step_name,
                 self.output_path,
             )
+            self._prune_workspace()
             return
 
         started = perf_counter()
@@ -203,6 +204,7 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
             self.hooks()
             self._progress.detail = "Collecting output"
             self.collect()
+        self._prune_workspace()
         # A crash while writing dependencies must never publish a partial marker.
         temporary = marker.with_suffix(".tmp")
         temporary.write_text(dependencies)
@@ -211,6 +213,11 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         logger.info(
             "Finished step '%s' in %.1fs. Output: %s", self._step_name, perf_counter() - started, self.output_path
         )
+
+    def _prune_workspace(self) -> None:
+        # Persistence publishes its output in the workspace itself.
+        if self.output_path != self._project.workspace_dir_path(self._step_name, *self._scope):
+            self._project.prune_workspace_dir(self._step_name, *self._scope)
 
     def _snapshot(self) -> dict:
         # Overwrite controls this invocation, not the data in the output.

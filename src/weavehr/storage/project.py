@@ -2,8 +2,10 @@
 
 from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
+from errno import EEXIST, ENOTEMPTY
 from math import isfinite
 from pathlib import Path
+from shutil import rmtree
 
 import polars as pl
 from filelock import FileLock, Timeout
@@ -140,7 +142,7 @@ class WeavEHRProject(FileStorage):
 
     @property
     def write_lock(self) -> AbstractContextManager[None]:
-        """Guard short operations on the graph of completion markers."""
+        """Guard short operations on completion markers and shared workspace parents."""
         return self._lock(self.path / ".write.lock")
 
     def output_lock(self, marker: Path) -> AbstractContextManager[None]:
@@ -213,7 +215,43 @@ class WeavEHRProject(FileStorage):
             The workspace for this release step or export.
         """
         with self.output_lock(self.completion_marker(name, dataset, version)):
-            return WorkspaceDir(self.workspace_dir_path(name, dataset, version), overwrite=overwrite)
+            path = self.workspace_dir_path(name, dataset, version)
+            # Other releases may prune shared parents. Keep the lock only for
+            # creating directories, not while removing old workspace contents.
+            if overwrite and path.exists():
+                rmtree(path)
+            with self.write_lock:
+                return WorkspaceDir(path)
+
+    def prune_workspace_dir(self, name: str, *scope: str) -> None:
+        """Remove empty directories in one output's workspace and its empty parents."""
+        self.require_writable()
+        path = self.workspace_dir_path(name, *scope)
+        workspace = self.workspace_path
+        parents = [parent for parent in path.parents if parent.is_relative_to(workspace)]
+        if any(directory.is_symlink() for directory in (path, *parents)):
+            return
+
+        def remove_empty(directory: Path) -> bool:
+            try:
+                directory.rmdir()
+            except FileNotFoundError:
+                return True
+            except OSError as exc:
+                if exc.errno not in (ENOTEMPTY, EEXIST):
+                    raise
+                return False
+            return True
+
+        # The output lock covers this tree; do not walk sibling workspaces.
+        with self.output_lock(self.completion_marker(name, *scope)):
+            for directory, _, _ in path.walk(top_down=False):
+                remove_empty(directory)
+            # Shared parents must not disappear during another release's mkdir.
+            with self.write_lock:
+                for parent in parents:
+                    if parent == workspace or not remove_empty(parent):
+                        break
 
     def add_dataset(
         self, name: str, dataset: str | None = None, version: str | None = None, *, overwrite: bool = False

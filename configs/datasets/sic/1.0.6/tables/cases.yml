@@ -33,8 +33,7 @@ columns:
 
 join:
   # Self-join to fetch each patient's anchor case (one row per patient).
-  - name: cases
-    path: cases.csv.gz
+  - path: cases.csv.gz
     columns:
       - name: PatientID
         type: int64

@@ -305,14 +305,16 @@ DURATIONS = [
     ]
 ]
 
+OUT_OF_RANGE = [{"numeric_value": None, "out_of_range": True}]
+
 SATURATIONS = [
     case(concept, event, item, unit="%", value=value, expect=expect, note=note)
     for concept, event, item, value, expect, note in [
-        ("oxygen_saturation", "CHART", 220277, 101, [{"numeric_value": 101}], "no range filtering"),
-        ("oxygen_saturation", "CHART", 220277, -1, [{"numeric_value": -1}], "no range filtering"),
+        ("oxygen_saturation", "CHART", 220277, 101, OUT_OF_RANGE, "outside 50–100 %"),
+        ("oxygen_saturation", "CHART", 220277, -1, OUT_OF_RANGE, "outside 50–100 %"),
         ("oxygen_saturation", "CHART", 220277, None, NOTHING, "a saturation needs a number (mimic-code)"),
-        ("arterial_oxygen_saturation", "CHART", 220227, 101, [{"numeric_value": 101}], "no range filtering"),
-        ("arterial_oxygen_saturation", "LAB", 50817, 101, [{"numeric_value": 101}], "no range filtering"),
+        ("arterial_oxygen_saturation", "CHART", 220227, 101, OUT_OF_RANGE, "outside 50–100 %"),
+        ("arterial_oxygen_saturation", "LAB", 50817, 101, OUT_OF_RANGE, "outside 50–100 %"),
     ]
 ]
 
@@ -1255,13 +1257,15 @@ def test_diagnoses_are_dated_at_discharge_and_titled_by_their_icd_version(tmp_pa
 # --- Concept pipeline -----------------------------------------------------------------------------
 
 
-def test_suspected_infection_pairs_prescription_starts_and_infusions_with_cultures(tmp_path: Path) -> None:
-    """Shipped mappings carry prescriptions, infusions and specimens into suspected infection and Sepsis-3.
+def test_suspected_infection_pairs_sustained_antibiotic_infusions_with_cultures(tmp_path: Path) -> None:
+    """Shipped mappings carry antibiotic infusions and specimens into suspected infection and Sepsis-3.
 
-    Pairing follows docs/user_guide/concepts.md: a culture within 24 h after an antibiotic, or an
-    antibiotic within 72 h after a culture, dated at the earlier event. Subject 1 pairs only through
-    its prescribed start: its order entry precedes the culture by 50 h. Subject 2 pairs through an
-    infusion. Subject 3's eye drops are no antibiotic. Sepsis-3 needs a SOFA rise of two points.
+    As YAIB-cohorts (docs/user_guide/concepts.md), suspicion is the start of sustained antibiotic
+    infusions (no gap over 24 h in the 72 h after the start) with a culture within 24 h after it, or
+    with the culture up to 72 h before it, dated at the earlier event. Subject 2's infusion from 12 h
+    to 60 h is sustained and follows its culture at 0 h: suspicion at 0 h. Subject 4's one-hour
+    infusion is not sustained. Subject 1's prescription is an antibiotic order, which suspicion does
+    not use. Subject 3's eye drops are no antibiotic. Sepsis-3 needs a SOFA rise of two points.
     """
     order = {"code": "MEDICATION_ORDER//Vancomycin", "drug_type": "MAIN"}
     specimen = "MICROBIOLOGY_SPECIMEN//70012//BLOOD CULTURE"
@@ -1274,19 +1278,34 @@ def test_suspected_infection_pairs_prescription_starts_and_infusions_with_cultur
         mapping_overrides=sofa_component_stubs(),
         sources={
             "prescriptions/MEDICATION_ORDER": [
-                {"subject_id": 1, "time": at(0), "prescribed_start": at(40), "route": "IV", **order},
+                {
+                    "subject_id": 1,
+                    "time": at(0),
+                    "prescribed_start": at(1),
+                    "prescribed_end": at(97),
+                    "route": "IV",
+                    **order,
+                },
                 {"subject_id": 3, "time": at(0), "prescribed_start": at(1), "route": "BOTH EYES", **order},
             ],
             "inputevents/INFUSION_START": [
-                {"subject_id": 2, "time": at(12), "code": code("INFUSION_START", 225798), "stay_id": STAY_ID}
+                {
+                    "subject_id": subject,
+                    "time": at(12),
+                    "infusion_end": at(end),
+                    "code": code("INFUSION_START", 225798),
+                    "stay_id": STAY_ID,
+                }
+                for subject, end in [(2, 60), (4, 13)]
             ],
             "microbiologyevents/MICROBIOLOGY_SPECIMEN": [
-                {"subject_id": subject, "time": at(hours), "code": specimen, "micro_specimen_id": subject}
-                for subject, hours in [(1, 50), (2, 0), (3, 0)]
+                {"subject_id": subject, "time": at(0), "code": specimen, "micro_specimen_id": subject}
+                for subject in (1, 2, 3, 4)
             ],
             "assessments/SOFA": [
                 {"subject_id": subject, "time": at(hours), "code": "SOFA", "numeric_value": score}
-                for subject, hours, score in [(1, 30, 0.0), (1, 45, 2.0), (2, 0, 0.0), (2, 5, 1.0)]
+                for subject in (1, 2)
+                for hours, score in [(0, 0.0), (5, 2.0)]
             ],
         },
     )
@@ -1294,22 +1313,18 @@ def test_suspected_infection_pairs_prescription_starts_and_infusions_with_cultur
     assert_rows(
         outputs["antibiotics"],
         [
-            {"subject_id": 1, "time": at(40), "numeric_value": 1, "table": "prescriptions"},
-            {"subject_id": 2, "time": at(12), "numeric_value": 1, "table": "inputevents"},
+            {"subject_id": 1, "time": at(1), "code": "antibiotics//order", "coverage_end": at(97)},
+            {"subject_id": 2, "time": at(12), "code": "antibiotics//administration", "coverage_end": at(60)},
+            {"subject_id": 4, "time": at(12), "code": "antibiotics//administration", "coverage_end": at(13)},
         ],
         context="antibiotics",
     )
     assert_rows(
-        outputs["body_fluid_sampling"],
-        [{"subject_id": subject, "numeric_value": 1} for subject in (1, 2, 3)],
-        context="body_fluid_sampling",
-    )
-    assert_rows(
         outputs["suspected_infection"],
-        [{"subject_id": 1, "time": at(40), "numeric_value": 1}, {"subject_id": 2, "time": at(0), "numeric_value": 1}],
+        [{"subject_id": 2, "time": at(0), "numeric_value": 1}],
         context="suspected_infection",
     )
-    assert_rows(outputs["sepsis3"], [{"subject_id": 1, "time": at(45)}], context="sepsis3")
+    assert_rows(outputs["sepsis3"], [{"subject_id": 2, "time": at(5)}], context="sepsis3")
 
 
 def test_infusion_rates_take_patient_weight_and_apply_limits(tmp_path: Path) -> None:

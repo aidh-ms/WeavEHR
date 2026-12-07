@@ -18,8 +18,8 @@ test of them would only restate the YAML.
   the header names ricu reads, including "Source Table" and "Variable Name") and run
   through the shipped table configs; for creatinine and sex, on through the shipped mapping.
 - Concept pipelines, each run through a real concept step (`run_concepts`): the lymphocyte
-  percentage (derived, ricu's ``blood_cell_ratio``); urine output estimated from timed hourly
-  rate measurements, and the renal SOFA score it feeds; the sepsis chain, the respiratory SOFA
+  and neutrophil percentages (derived, ricu's ``blood_cell_ratio``); urine output estimated
+  from timed hourly rate measurements, and the renal SOFA score it feeds; the sepsis chain, the respiratory SOFA
   score and the GCS, whose HiRID rules live in their mappings' inputs and ``kwargs``; and
   native pharma records through the rate each record states until the next one to a
   vasopressor rate concept, with weights from ``patient_weight``.
@@ -426,11 +426,19 @@ def test_icu_stay_ends_at_the_last_observation_of_any_variable(tmp_path: Path) -
 # --- Concept pipeline ------------------------------------------------------------------------------
 
 
-def test_lymphocyte_percentage_is_the_count_over_the_white_cell_count_at_the_same_time(tmp_path: Path) -> None:
-    """HiRID records lymphocytes only as a count; ricu's blood_cell_ratio makes it 100 * count / white cell count.
+@pytest.mark.parametrize(
+    ("concept", "variableid"),
+    [("lymphocytes", 24000480), ("neutrophils", 24000550)],
+    ids=["lymphocytes", "neutrophils"],
+)
+def test_cell_percentage_is_the_count_over_the_white_cell_count_at_the_same_time(
+    tmp_path: Path, concept: str, variableid: int
+) -> None:
+    """HiRID records lymphocytes and neutrophils only as counts; ricu's blood_cell_ratio (with YAIB's
+    ricu-extensions for neutrophils) makes them 100 * count / white cell count.
 
     A count without a white cell count at its time, or with a white cell count of 0, gives no
-    percentage; the counts themselves are kept in lymphocytes_absolute.
+    percentage; the counts themselves are kept in the ``_absolute`` concept.
     """
     observations = [
         {
@@ -440,11 +448,11 @@ def test_lymphocyte_percentage_is_the_count_over_the_white_cell_count_at_the_sam
             "numeric_value": value,
         }
         for subject, hour, variableid, value in [
-            (1, 0, 24000480, 1.5),
+            (1, 0, variableid, 1.5),
             (1, 0, 20000700, 7.5),
-            (1, 1, 24000480, 2.0),  # no white cell count at this time
+            (1, 1, variableid, 2.0),  # no white cell count at this time
             (1, 2, 20000700, 8.0),
-            (2, 0, 24000480, 0.0),
+            (2, 0, variableid, 0.0),
             (2, 0, 20000700, 0.0),  # a white cell count of 0 gives no percentage
         ]
     ]
@@ -453,19 +461,19 @@ def test_lymphocyte_percentage_is_the_count_over_the_white_cell_count_at_the_sam
         tmp_path,
         dataset=DATASET,
         version=VERSION,
-        concepts=["lymphocytes_absolute", "white_blood_cell_count", "lymphocytes"],
+        concepts=[f"{concept}_absolute", "white_blood_cell_count", concept],
         sources={"observations/OBSERVATION": observations},
     )
 
     assert_rows(
-        outputs["lymphocytes"],
-        [{"subject_id": 1, "time": ADMISSION, "code": "lymphocytes//%", "numeric_value": 20.0, "dataset": "hirid"}],
-        context="lymphocytes",
+        outputs[concept],
+        [{"subject_id": 1, "time": ADMISSION, "code": f"{concept}//%", "numeric_value": 20.0, "dataset": "hirid"}],
+        context=concept,
     )
     assert_rows(
-        outputs["lymphocytes_absolute"],
+        outputs[f"{concept}_absolute"],
         [{"numeric_value": 1.5}, {"numeric_value": 2.0}, {"numeric_value": 0.0}],
-        context="lymphocytes_absolute",
+        context=f"{concept}_absolute",
     )
 
 
@@ -480,6 +488,7 @@ def test_urine_output_uses_current_rate_over_the_preceding_interval(tmp_path: Pa
         (1, 50, 50),
         (1, 51, 1001),
         (1, 52, 10),
+        (1, 54, 1000),
         (2, 0, 5),
         (2, 1, 0),
         (2, 2, 5),
@@ -528,6 +537,7 @@ def test_urine_output_uses_current_rate_over_the_preceding_interval(tmp_path: Pa
                 "time": ADMISSION + timedelta(hours=hour),
                 "code": "urine_output//mL",
                 "numeric_value": amount,
+                "out_of_range": None,
                 "dataset": "hirid",
                 "table": "observations",
             }
@@ -540,10 +550,11 @@ def test_urine_output_uses_current_rate_over_the_preceding_interval(tmp_path: Pa
                 (1, 4.5, 15),
                 (1, 12, 150),
                 (1, 18, 12),
-                (1, 30, 12000),
+                (1, 30, 12000),  # 1,000 mL/h collected over 12 h.
                 (1, 50, 600),
                 (1, 51, None),
                 (1, 52, 10),
+                (1, 54, 2000),
                 (2, 0, None),
                 (2, 1, 0),
                 (2, 2, None),
@@ -819,6 +830,47 @@ def test_invasive_ventilation_sets_the_gcs_to_15(tmp_path: Path) -> None:
     )
 
     assert_rows(outputs["gcs"], [{"time": at(0), "numeric_value": 15}, {"time": at(1), "numeric_value": 3}])
+
+
+def test_the_gcs_correction_holds_as_long_as_respiratory_sofa_holds_ventilation(tmp_path: Path) -> None:
+    """An invasive airway code holds the GCS correction until the next code, or 12h if none follows, as respiratory
+    SOFA holds ventilation (PaO2 60 mmHg at FiO2 40%: 3 points while ventilated, 2 otherwise). A sedated GCS charted
+    8h after the code is corrected to 15, not scored 3; 13h after it, neither applies."""
+    components = [(10000300, "eye"), (10000200, "motor"), (10000100, "verbal")]
+    gases = [(20000200, "mmHg", 60.0), (2010, "%", 40.0)]
+
+    outputs = run_concepts(
+        tmp_path,
+        dataset=DATASET,
+        version=VERSION,
+        concepts=[
+            "gcs_eye",
+            "gcs_motor",
+            "gcs_verbal",
+            "gcs_unable",
+            "gcs",
+            "O2_partial_pressure",
+            "fraction_of_inspired_oxygen",
+            "ventilation_start",
+            "ventilation_end",
+            "sofa_respiratory",
+        ],
+        sources={
+            "observations/OBSERVATION": [
+                {"time": at(0), "code": AIRWAY_CODE_CODE, "numeric_value": 1.0},
+                *[
+                    {"time": at(hour), "code": observation_code(variableid, unit), "numeric_value": value}
+                    for hour in (8, 13)
+                    for variableid, unit, value in [*((v, u, 1.0) for v, u in components), *gases]
+                ],
+            ]
+        },
+    )
+
+    assert_rows(
+        outputs["sofa_respiratory"], [{"time": at(8), "numeric_value": 3}, {"time": at(13), "numeric_value": 2}]
+    )
+    assert_rows(outputs["gcs"], [{"time": at(8), "numeric_value": 15}, {"time": at(13), "numeric_value": 3}])
 
 
 def test_aki_from_intermittent_urine_rates_and_creatinine(tmp_path: Path) -> None:
