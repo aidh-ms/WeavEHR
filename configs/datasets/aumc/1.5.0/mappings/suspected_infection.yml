@@ -1,6 +1,7 @@
 # AUMCdb records culture orders (procedureorderitems), so suspected infection
-# pairs antibiotics with body-fluid sampling as in ricu and the MIMIC-IV mapping,
-# but only with diagnostic cultures: the SDD surveillance, MRSA screening and research
+# pairs the start of sustained antibiotic treatment with body-fluid sampling, as
+# YAIB-cohorts (si_mode = "and") and the MIMIC-IV mapping do, but only with
+# diagnostic cultures: the SDD surveillance, MRSA screening and research
 # cultures (body_fluid_sampling//screening) are taken by protocol, not on suspicion.
 # ricu counts them; paired with the SDD regimen's cefotaxime, they would date a
 # suspected infection at every SDD start and twice a week after.
@@ -9,5 +10,12 @@ concept_transformer: weavehr.steps.concept.transformer.sepsis.AntibioticsWithCul
 concepts:
   - antibiotics.1.0.0
   - body_fluid_sampling.1.0.0
+events:
+  death:
+    table: death
+    event: MEDS_DEATH
+    code: ^MEDS_DEATH$
 kwargs:
   sampling_levels: [diagnostic]
+  antibiotic_window: 72h
+  max_gap: 24h

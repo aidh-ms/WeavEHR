@@ -167,8 +167,10 @@ MIMIC-IV) and `sofa_cns` scores it.
 
 #### Suspected infection
 
-`suspected_infection` pairs `antibiotics` with `body_fluid_sampling`
-(`AntibioticsWithCultureTransformer`, as for MIMIC-IV and in ricu).
+`suspected_infection` pairs the start of sustained `antibiotics` treatment
+(no gap over 24 h in the 72 h after a start, shortened by death: YAIB-cohorts'
+`abx_cont`) with `body_fluid_sampling` (`AntibioticsWithCultureTransformer`, as
+for MIMIC-IV and in YAIB-cohorts).
 
 - `antibiotics`: `drug_exposure` starts of ricu's aumc `abx` items, by the
   drug concept IDs AMSTEL assigned. ricu's list has 68 numbers, but 34 of them
@@ -178,7 +180,8 @@ MIMIC-IV) and `sofa_cns` scores it.
   (meropenem, imipenem, ceftazidime, clarithromycin, chloramphenicol,
   nitrofurantoin) and drops the eye and skin products ricu keeps (tobramycin
   and dexamethasone/gentamicin eye ointment, ofloxacin eye drops, silver
-  sulfadiazine cream).
+  sulfadiazine cream). Each start is an `administration` covered until its
+  `drug_exposure` end.
 - `body_fluid_sampling`: ricu's aumc `samp` items are culture orders
   (`procedureorderitems`), which AMSTEL writes to `measurement` without a value
   under culture concepts (blood, sputum, urine, throat, ...), dated at the
@@ -199,7 +202,7 @@ pair them. ricu does, so paired with the regimen's cefotaxime they date a
 suspected infection at every SDD start and twice a week after; on AUMCdb
 1.5.0, 23,435 suspected infections in 4,446 patients rested on SDD cultures
 alone, and leaving them out lowers the patients with Sepsis-3 from 31% to 24%
-of all patients. The cefotaxime still counts as an antibiotic: it cannot be told
+of all patients (measured before suspicion required sustained treatment). The cefotaxime still counts as an antibiotic: it cannot be told
 apart from treatment, and with a clinical culture it forms a suspected
 infection as any antibiotic does. The SDD decontamination products are no
 antibiotics here, as in ricu. Throat, nose, rectal and perineal cultures
@@ -272,21 +275,21 @@ creatinine can supply a stage when urine coverage is missing.
 
 #### Sepsis-3
 
-`sepsis3` pairs `suspected_infection` with the SOFA components as for
-MIMIC-IV: a SOFA rise of at least 2 points over the lowest score so far in the
-window from 48 hours before to 24 hours after a suspected infection.
+`sepsis3` pairs `suspected_infection` with the SOFA components as for every
+dataset: a rise of their sum of at least 2 points over the lowest so far in the
+window from 48 hours before to 24 hours after a suspected infection (see the
+Sepsis-3 section of the user guide).
 
 AUMCdb has many Sepsis-3 onsets at the start of the ICU stay, also in ricu: YAIB
 (van de Water et al., ICLR 2024, Fig. 7 and Table 14) finds an onset before the
 6th ICU hour in 19.7% of AUMCdb stays, against 11.4% in MIMIC-IV, and 72% of
 AUMCdb admissions are surgical. Prediction tasks exclude such onsets.
 
-The rise is measured on the SOFA components (`rise: components`), not on the
-total as in ricu. In AUMCdb blood pressure arrives every minute, well before
-blood gases, ventilation and laboratory values, so the first totals of a stay
-often hold the cardiovascular score alone and the total rises as the other
-components arrive. On the components, a component's first score does not
-count as a rise (see the Sepsis-3 section of the user guide).
+In AUMCdb blood pressure arrives every minute, well before blood gases,
+ventilation and laboratory values, so the first totals of a stay often hold the
+cardiovascular score alone and the total rises as the other components arrive.
+A component first scored within the observation period (1 hour from the first
+score) is part of the baseline, so these first scores raise nothing.
 
 ### Validation against ricu
 

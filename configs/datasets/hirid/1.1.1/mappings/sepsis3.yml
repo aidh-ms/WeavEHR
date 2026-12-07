@@ -1,3 +1,8 @@
+# Assess every infection window: an onset is a >=2 point rise of the summed SOFA
+# components above their running minimum within the inclusive -48h/+24h window.
+# A component not yet scored counts 0 only once the patient has been observed for
+# 24h from their first SOFA score (observation_period), so the order in which
+# organs are first recorded raises nothing (docs/user_guide/concepts.md).
 type: complex
 concept_transformer: weavehr.steps.concept.transformer.sepsis.Sepsis3Transformer
 concepts:
@@ -8,10 +13,3 @@ concepts:
   - sofa_cardiovascular.1.0.0
   - sofa_cns.1.0.0
   - sofa_renal.1.0.0
-# Assess every infection window using ricu's cumulative-minimum baseline and a
-# >=2 point rise within the inclusive -48h/+24h window, measured on the SOFA
-# components rather than the total: a component scored for the first time, or
-# again after its score expired, raises nothing (docs/user_guide/concepts.md).
-kwargs:
-  sofa_increase: 2
-  rise: components
