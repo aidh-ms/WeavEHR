@@ -75,12 +75,14 @@ Currently mapped (`simple` unless noted): the laboratory panels (blood gas,
 chemistry, haematology) from `observations`, vital signs, GCS components
 (eye/motor/verbal) and RASS, height/weight, the demographics (`patient_sex`,
 `patient_age`) from `general`, antibiotics from `pharma`, and
-ventilation start/end and the GCS correction from the airway code. The
-HiRID-ICU-Benchmark variable reference lists lymphocytes only as a count
-("Lymphocytes [#/volume] in Blood", `lymphocytes_absolute`); `lymphocytes` (%)
-is `derived` from it as ricu's `blood_cell_ratio`: 100 × count / white-cell
-count recorded at the same time (ricu: the median white-cell count of the same
-hour).
+ventilation start/end and the GCS correction from the airway code. HiRID
+records lymphocytes (24000480) and neutrophils (24000550) only as counts
+(`lymphocytes_absolute`, `neutrophils_absolute`); `lymphocytes` and
+`neutrophils` (%) are `derived` from them as ricu's `blood_cell_ratio`: 100 ×
+count / white-cell count recorded at the same time (ricu: the median white-cell
+count of the same hour). ricu 0.6.3 applies `blood_cell_ratio` to lymphocytes
+only and maps 24000550 as a percentage; YAIB's ricu-extensions apply it to both
+(see `neutrophils_absolute.yml` for why 24000550 is a count).
 
 The Sepsis-3 chain is mapped (`complex`): `gcs`, the six SOFA components,
 `sofa`, `suspected_infection` and `sepsis3` (see [Sepsis-3](#sepsis-3)). Renal
