@@ -96,7 +96,7 @@ class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfi
         cfg = self.release
         tables = self._tables
         logger.info("Extracting %s/%s (%d tables selected)", cfg.name, cfg.version, len(tables))
-        for table in tables:
+        for table in self._progress.track("tables", len(tables), tables, lambda t: t.name):
             logger.debug("Extracting table %s/%s/%s", cfg.name, cfg.version, table.name)
             try:
                 self._extract(table, cfg.path)

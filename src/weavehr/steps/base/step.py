@@ -12,7 +12,7 @@ import yaml
 
 from weavehr.config.base import BaseConfig
 from weavehr.config.registry import BaseConfigRegistry
-from weavehr.logging import get_logger
+from weavehr.logging import _StepProgress, get_logger
 from weavehr.steps.base.config import BaseStepConfig, DatasetRelease
 from weavehr.storage.meds import MEDSDataset
 from weavehr.storage.project import WeavEHRProject
@@ -67,6 +67,7 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
         self._workspace_dir: WorkspaceDir | None = None
         self._dataset: MEDSDataset | None = None
         self._run_lock = Lock()
+        self._progress = _StepProgress()
 
     @classmethod
     @abstractmethod
@@ -193,11 +194,16 @@ class ConfigurableBaseStep[SCT: BaseStepConfig, CT: BaseConfig](ABC):
 
         started = perf_counter()
         logger.info("Running step '%s' in %s", self._step_name, marker.parent)
-        self.setup_project(reset=True)
-        self._write_snapshot()
-        self.extract()
-        self.hooks()
-        self.collect()
+        label = " | ".join((self._step_name, "/".join(self._scope))) if self._scope else self._step_name
+        with self._progress.display(label, started):
+            self._progress.detail = "Preparing output and saving configuration"
+            self.setup_project(reset=True)
+            self._write_snapshot()
+            self.extract()
+            self._progress.detail = "Running hooks"
+            self.hooks()
+            self._progress.detail = "Collecting output"
+            self.collect()
         self._prune_workspace()
         # A crash while writing dependencies must never publish a partial marker.
         temporary = marker.with_suffix(".tmp")
