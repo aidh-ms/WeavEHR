@@ -1,5 +1,6 @@
 """The `weavehr build` command: a build of a small custom dataset end to end, and its arguments."""
 
+import shlex
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -117,6 +118,27 @@ def test_build_needs_the_directory_with_the_raw_files(tmp_path: Path) -> None:
 
 def test_release_lowercases_the_name_and_expands_the_home_directory() -> None:
     assert cli.release("MIMIC-IV/3.1=~/raw") == ("mimic-iv", "3.1", Path.home() / "raw")
+
+
+@pytest.mark.parametrize(
+    ("argv", "hint"), [(["--help"], "weavehr build --help"), (["build", "--help"], "NAME/VERSION=RAW_DIR")]
+)
+def test_help_shows_valid_build_examples(
+    argv: list[str], hint: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        cli.main(argv)
+    assert exc.value.code == 0
+    help_text = capsys.readouterr().out
+    assert hint in help_text
+
+    # Check the displayed commands with the real parser, without accessing any raw data.
+    examples = [shlex.split(line) for line in help_text.splitlines() if line.strip().startswith("weavehr build ")]
+    assert examples
+    monkeypatch.setattr(cli, "configure_logging", lambda **kwargs: None)
+    monkeypatch.setattr(cli, "build", lambda *args, **kwargs: None)
+    for example in examples:
+        cli.main(example[1:])
 
 
 def test_main_passes_the_build_arguments(monkeypatch: pytest.MonkeyPatch) -> None:
