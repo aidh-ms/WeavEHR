@@ -1,4 +1,4 @@
-"""The `weavehr` command: build a WeavEHR project from the raw files of dataset releases."""
+"""Extract and harmonise raw ICU data into MEDS Parquet files."""
 
 import argparse
 from collections.abc import Sequence
@@ -17,6 +17,20 @@ from weavehr.utils.loader import load_configs
 
 Release = tuple[str, str, Path]
 """A dataset release: name, version and the directory with its raw files."""
+
+
+_BUILD_EPILOG = """\
+examples:
+  %(prog)s project mimic-iv/3.1=/data/mimic
+  %(prog)s project mimic-iv/3.1=/data/mimic eicu-crd/2.0=/data/eicu
+  %(prog)s project my-icu/1.0=/data/local --config-root ./configs
+
+MEDS Parquet output per release:
+  PROJECT/datasets/NAME/VERSION/extraction/  Native events
+  PROJECT/datasets/NAME/VERSION/concept/     Harmonised concepts
+
+dataset names and versions:
+  https://github.com/aidh-ms/WeavEHR/tree/main/configs/datasets"""
 
 
 def build(
@@ -45,35 +59,65 @@ def build(
 
 
 def release(value: str) -> Release:
-    """Parse `<name>/<version>=<raw files>`."""
+    """Parse `NAME/VERSION=RAW_DIR`."""
     dataset, _, path = value.partition("=")
     name, _, version = dataset.partition("/")
     if not (name and version and path):
-        raise argparse.ArgumentTypeError(f"expected <name>/<version>=<raw files>, got {value!r}")
+        raise argparse.ArgumentTypeError(f"invalid release {value!r}. See 'weavehr build --help' for examples.")
     # dataset names are lower case, as step configs make them; the shell does not expand `~` after `mimic-iv/3.1=`
     return name.lower(), version, Path(path).expanduser()
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="weavehr", description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    build_parser = commands.add_parser("build", help="extract dataset releases and build their concepts")
-    build_parser.add_argument("project", type=Path, help="project directory, created if missing")
+    parser = argparse.ArgumentParser(
+        prog="weavehr",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "example:\n"
+            "  %(prog)s build project mimic-iv-demo/2.2=/data/demo\n\n"
+            "Run 'weavehr build --help' for options and more examples."
+        ),
+    )
+    commands = parser.add_subparsers(title="commands", dest="command", required=True)
+    build_parser = commands.add_parser(
+        "build",
+        help="create or update a project from one or more dataset releases",
+        description=(
+            "Extract native events and harmonise all mapped clinical concepts.\n"
+            "WeavEHR reuses completed releases by default."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_BUILD_EPILOG,
+    )
+    build_parser.add_argument("project", type=Path, metavar="PROJECT", help="Output directory to create or reuse.")
     build_parser.add_argument(
         "releases",
         type=release,
         nargs="+",
-        metavar="NAME/VERSION=RAW",
-        help="a dataset release and the directory with its raw files, e.g. mimic-iv/3.1=/data/mimiciv/3.1",
+        metavar="NAME/VERSION=RAW_DIR",
+        help=(
+            "Give one argument per release. NAME/VERSION selects the dataset configuration. "
+            "RAW_DIR contains the raw tables (for MIMIC-IV, the parent of hosp/ and icu/). "
+            "Missing tables are skipped with a warning."
+        ),
     )
     build_parser.add_argument(
         "--config-root",
         type=Path,
         action="append",
         default=[],
-        help="additional configuration root with the layout of the bundled configs/ (repeatable)",
+        metavar="DIR",
+        help=(
+            "Search DIR/datasets/ and DIR/concepts/ before the bundled configurations. "
+            "Repeat in priority order, highest first."
+        ),
     )
-    build_parser.add_argument("--overwrite", action="store_true", help="rebuild releases that have already completed")
+    build_parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Rebuild only the listed releases. Use this after changing raw files or mappings.",
+    )
     args = parser.parse_args(argv)
 
     configure_logging(level="INFO")
