@@ -12,7 +12,6 @@
 path: raw_stage/pharma_records/parquet/*.parquet
 
 columns:
-  # subject_id and extensions
   - name: patientid
     type: int64
   - name: infusionid
@@ -21,7 +20,6 @@ columns:
     type: int64
   - name: recordstatus
     type: int64
-  # db fields - times
   - name: givenat
     type: datetime
     params:
@@ -32,7 +30,6 @@ columns:
     params:
       format: "%Y-%m-%d %H:%M:%S"
       strict: false
-  # db fields - values
   - name: pharmaid
     type: int64
   - name: givendose

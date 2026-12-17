@@ -5,7 +5,9 @@ The extraction step turns raw source tables into MEDS event streams. It is drive
 1. a **step config** that selects which table configs to load and where the raw data lives, and
 2. one **table config** per source table that describes columns, joins, and the events to emit.
 
-WeavEHR ships table configs for MIMIC-IV 3.1, MIMIC-IV-ED 2.2, eICU-CRD 2.0, and NWICU 0.1.0 under `configs/datasets/<dataset>/<version>/tables/`. This page explains how they work, so you can adapt them or add your own datasets.
+Find the [available releases and expected files](../reference/datasets.md)
+under `configs/datasets/<dataset>/<version>/tables/`. The following examples
+use MIMIC-IV.
 
 ## Step configuration
 
@@ -20,7 +22,9 @@ config:
       path: /path/to/physionet.org/files/mimiciv/3.1
 ```
 
-`config.data` maps dataset names to local data roots. Table configs whose dataset has no entry are skipped with a warning, as are tables whose source file does not exist — so a partial download still processes whatever is available.
+Each `config.data` entry selects a release and local data root. A selection
+with no registered tables raises an error. A missing source file produces
+a warning and the remaining tables can run. Check the log before using the output.
 
 ## Table configuration
 
@@ -135,7 +139,9 @@ Processing order:
 3. *After all joins:* the table's `post_join_callbacks` → `post_join_filters` → `transformations`
 4. *Per event:* `pre_callbacks` → column mapping and code construction → `callbacks` → `filters` → `transformations` → cast to MEDS schema → `output_filters`
 
-All events of a table are written in one Polars query, so Polars can usually run steps 1–3 once and share the result between the events, rather than parsing and joining the source again for every event. Whether a read is shared is up to Polars' query optimiser. Events that filter a source column by value range, like eICU's two `CENTRAL_VENOUS_PRESSURE` events, can end up reading the source on their own.
+For CSV and gzipped CSV, Polars can share the scan and joins across event
+outputs. Event-specific filters can still result in separate scans. For
+Parquet, WeavEHR writes events separately to limit peak memory.
 
 A practical example from eICU, where timestamps are stored as minute offsets from ICU admission and have to be reconstructed:
 
