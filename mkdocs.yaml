@@ -26,6 +26,9 @@ nav:
       - Datasets: reference/datasets.md
       - Identity and time: reference/dataset-notes.md
       - Concept catalogue: reference/concepts.md
+      - Export and cohort queries: user_guide/export.md
+      - Sharding configuration: user_guide/sharding.md
+      - Vasopressor events: user_guide/vasopressor_events.md
       - Pipeline and steps: user_guide/pipeline.md
       - Table configuration: user_guide/extraction.md
       - Concept mappings: user_guide/concepts.md

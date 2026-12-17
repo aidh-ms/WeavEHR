@@ -1,6 +1,8 @@
 name: troponin_I
 version: 1.0.0
 unit: ng/mL
+limits:
+  min: 0
 extension_columns:
   dataset: col("dataset")
   table: col("table")

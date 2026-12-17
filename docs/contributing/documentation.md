@@ -63,7 +63,8 @@ publish the site to <https://aidh-ms.github.io/WeavEHR/> through the
 
 Catalogue generation uses effective configs, including inheritance, and excludes
 empty simple mappings from availability counts. Describe coverage in terms of
-configured mappings. Document clinical validation separately with its data,
+configured mappings. Keep empirical results, small counts and individual examples
+out of generated catalogue content. Use synthetic data for worked examples. Document clinical validation separately with its data,
 methods, and results. Pin sources and record deviations in the source index and
 method notes.
 

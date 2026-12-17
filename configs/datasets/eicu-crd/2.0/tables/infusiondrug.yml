@@ -21,8 +21,7 @@ post_join_callbacks:
   - add_offset(admission_timestamp, infusionoffset, output=event_timestamp)
 
 join:
-  - name: patient
-    path: patient.csv.gz
+  - path: patient.csv.gz
     columns:
       - name: patienthealthsystemstayid
         type: int64
@@ -65,3 +64,4 @@ events:
         infusionrate: col(infusionrate)
         drugamount: col(drugamount)
         volume: col(volumeoffluid)
+        rateuom: col(drugname).str.extract(r"\(([^()]*)\)$", 1)

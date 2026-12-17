@@ -1,6 +1,9 @@
 name: mean_corpuscular_volume
 version: 1.0.0
 unit: fL
+limits:
+  min: 50
+  max: 150
 extension_columns:
   dataset: col("dataset")
   table: col("table")

@@ -13,6 +13,7 @@ import yaml
 from polars.testing import assert_frame_equal
 from pydantic import BaseModel
 
+from weavehr import ShardingStep, WeavEHRProject, scan_events
 from weavehr.steps.concept.config.step import ConceptStepConfig
 from weavehr.steps.extraction.config.step import ExtractionStepConfig
 from weavehr.steps.sharding.config.step import ShardingStepConfig
@@ -23,11 +24,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_quickstart_and_rerun(tmp_path: Path) -> None:
     command = [sys.executable, "example/quickstart/run.py", "--output", str(tmp_path / "project")]
     subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
-    data = tmp_path / "project/datasets"
-    extraction = pl.read_parquet(data / "extraction/data/tutorial/1.0/observations/OBSERVATION.parquet")
+    data = tmp_path / "project/datasets/tutorial/1.0"
+    extraction = pl.read_parquet(data / "extraction/data/observations/OBSERVATION.parquet")
     assert extraction.height == 4
     assert set(extraction["code"]) == {"OBSERVATION//HR//bpm", "OBSERVATION//PULSE//bpm", "OBSERVATION//TEMP//degC"}
-    result_path = data / "concept/data/heart_rate/1.0.0/tutorial/1.0.parquet"
+    result_path = data / "concept/data/heart_rate/1.0.0.parquet"
     result = pl.read_parquet(result_path).sort(["subject_id", "time"])
     expected = pl.DataFrame(
         {
@@ -48,6 +49,40 @@ def test_quickstart_and_rerun(tmp_path: Path) -> None:
     assert_frame_equal(pl.read_parquet(result_path).sort(["subject_id", "time"]), result)
 
 
+def test_quickstart_cli_and_exports(tmp_path: Path) -> None:
+    example = ROOT / "example/quickstart"
+    output = tmp_path / "project"
+    subprocess.run(
+        [
+            "weavehr",
+            "build",
+            str(output),
+            f"tutorial/1.0={example / 'data'}",
+            "--config-root",
+            str(example / "configs"),
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    mixed = scan_events(output, "heart_rate", dataset="tutorial/1.0", codes="OBSERVATION//TEMP//degC").collect()
+    assert sorted(mixed["code"]) == ["OBSERVATION//TEMP//degC"] + ["heart_rate//bpm"] * 3
+    assert mixed["version"].unique().to_list() == ["1.0"]
+
+    guide = (ROOT / "docs/guides/extract-only.md").read_text()
+    config = tmp_path / "sharding.yml"
+    config.write_text(
+        next(block for block in re.findall(r"```yaml\n(.*?)\n```", guide, re.DOTALL) if "subjects_per_shard" in block)
+    )
+    with WeavEHRProject(output) as project:
+        ShardingStep.load(project, config).run()
+    shards = sorted((output / "exports/native/data").glob("*.parquet"))
+    assert len(shards) == 2
+    assert {pl.read_parquet(path)["subject_id"].unique().item() for path in shards} == {1, 2}
+    assert pl.read_parquet(shards).height == 4
+
+
 def test_transformer_example() -> None:
     namespace = runpy.run_path(str(ROOT / "example/quickstart/transformer.py"))
     result = namespace["example"]()
@@ -66,9 +101,9 @@ def _documented_steps() -> list[tuple[str, dict]]:
         for index, block in enumerate(re.findall(r"```yaml\n(.*?)\n```", path.read_text(), re.DOTALL)):
             if "--8<--" in block:
                 continue
-            data = yaml.safe_load(block)
-            if isinstance(data, dict) and {"name", "version", "config"} <= data.keys():
-                examples.append((f"{path.relative_to(ROOT)}:{index}", data))
+            for data in yaml.safe_load_all(block):
+                if isinstance(data, dict) and {"name", "version", "config"} <= data.keys():
+                    examples.append((f"{path.relative_to(ROOT)}:{index}", data))
     return examples
 
 
@@ -86,10 +121,10 @@ def _assert_no_ignored_fields(raw: object, parsed: object) -> None:
     "location,data", _documented_steps(), ids=lambda value: value if isinstance(value, str) else None
 )
 def test_documented_step_configs(location: str, data: dict) -> None:
-    if "extraction_step" in data["config"]:
-        model = ConceptStepConfig
-    elif "concept_step" in data["config"]:
+    if "concept_step" in data["config"] or "datasets" in data["config"]:
         model = ShardingStepConfig
+    elif "extraction_step" in data["config"]:
+        model = ConceptStepConfig
     else:
         model = ExtractionStepConfig
     parsed = model.model_validate(data)

@@ -1,5 +1,8 @@
 name: antibiotics
 version: 1.0.0
+# order: an antibiotic prescribed (a medication order, from its start); administration: an antibiotic
+# given (an infusion or a charted administration).
+levels: [order, administration]
 extension_columns:
   dataset: col("dataset")
   table: col("table")

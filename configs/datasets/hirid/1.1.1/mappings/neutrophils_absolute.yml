@@ -1,0 +1,19 @@
+# HiRID v1.1.1 -- observations variableid(s) 24000550 [ricu neut; YAIB's ricu-extensions
+# apply blood_cell_ratio to it, as ricu does to lymphocytes]
+# A count in G/l (= K/uL, the concept unit). The HiRID-ICU-Benchmark variable reference
+# (preprocessing/resources/varref.tsv) names it "Neutrophils/100 leukocytes in Blood", but
+# gives a normal value of 4.5 and a mean of 10.5, against a mean white cell count (20000700)
+# of 12: counts, not percentages. On full HiRID 1.1.1 (YAIB length-of-stay cohort, first
+# 168 h), YAIB's 100 * value / white cell count, which ricu bounds at 100 %, exists in
+# almost every hour that has a value (0.26 % of hours have one without the other), so the
+# value rarely exceeds the white cell count. ricu 0.6.3 maps it to neut (%) unchanged.
+# neutrophils.yml derives the percentage.
+type: simple
+mappings:
+  - pattern:
+      table: observations
+      event: OBSERVATION
+      code: "^(24000550)(//.*)?$"
+    columns:
+      numeric_value: col(numeric_value)
+      text_value: col(text_value)

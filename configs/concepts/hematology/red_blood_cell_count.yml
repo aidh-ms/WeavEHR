@@ -1,6 +1,9 @@
 name: red_blood_cell_count
 version: 1.0.0
 unit: m/uL
+limits:
+  min: 0
+  max: 20
 extension_columns:
   dataset: col("dataset")
   table: col("table")

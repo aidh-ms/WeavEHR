@@ -1,6 +1,9 @@
 name: patient_weight
 version: 1.0.0
 unit: kg
+limits:
+  min: 1
+  max: 500
 extension_columns:
   dataset: col("dataset")
   table: col("table")

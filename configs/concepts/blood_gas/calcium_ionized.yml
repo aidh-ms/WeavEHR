@@ -1,6 +1,9 @@
 name: calcium_ionized
 version: 1.0.0
 unit: mmol/L
+limits:
+  min: 0.5
+  max: 2
 extension_columns:
   dataset: col("dataset")
   table: col("table")

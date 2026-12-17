@@ -35,8 +35,7 @@ columns:
     type: float32
 
 join:
-  - name: metadata
-    path: mimic-cxr-2.0.0-metadata.csv.gz
+  - path: mimic-cxr-2.0.0-metadata.csv.gz
     columns:
       - name: subject_id
         type: int64
@@ -59,8 +58,6 @@ event_defaults:
   time: col(time)
   extension:
     study_id: col("study_id")
-  filters:
-    - drop_na(numeric_value)
 
 events:
   - name: CXR_ATELECTASIS

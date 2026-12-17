@@ -1,6 +1,7 @@
 # AmsterdamUMCdb v1.5.0, converted to OMOP CDM 5.4 by the AMSTEL ETL
 # (https://github.com/AmsterdamUMC/AMSTEL). The schema is plain OMOP CDM 5.4,
-# so all table configs are inherited unchanged from `omop` 5.4 (which extends the 5.3.1 reference);
-# only the per-dataset concept mappings (mappings/) are AUMCdb-specific.
+# so the table configs are inherited from `omop` 5.4 (which extends the 5.3.1 reference). AUMCdb-specific
+# are the concept mappings (mappings/), the paths of partitioned tables and the timing of MEDS_DEATH
+# (tables/death.yml, see the README).
 dataset: omop
 version: "5.4"

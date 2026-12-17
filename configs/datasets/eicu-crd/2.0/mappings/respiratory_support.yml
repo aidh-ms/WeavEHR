@@ -10,7 +10,7 @@ mappings:
       extension:
         stay_id: col(stay_id)
     filters: &invasive
-      - str_contains(strip_str(text_value), "(?i)trach.*vent|vent.*trach|^(cmv|ac/cmv|simv)$")
+      - text_value.str.strip_chars().str.contains("(?i)trach.*vent|vent.*trach|^(cmv|ac/cmv|simv)$")
   - pattern:
       table: nursecharting
       event: NURSE_CHART
@@ -25,7 +25,7 @@ mappings:
     level: noninvasive
     columns: *chart_columns
     filters: &noninvasive
-      - str_contains(strip_str(text_value), "(?i)bi?-?pap|cpap|(^|[^a-z])niv([^a-z]|$)|^s/t$")
+      - text_value.str.strip_chars().str.contains("(?i)bi?-?pap|cpap|(^|[^a-z])niv([^a-z]|$)|^s/t$")
   - pattern:
       table: nursecharting
       event: NURSE_CHART
@@ -40,7 +40,7 @@ mappings:
     level: ventilator
     columns: *chart_columns
     filters: &ventilator
-      - str_contains(strip_str(text_value), "(?i)^(ventilator|vent|mechanical ventilator|ps-auto|spontaneous)$")
+      - text_value.str.strip_chars().str.contains("(?i)^(ventilator|vent|mechanical ventilator|ps-auto|spontaneous)$")
   - pattern:
       table: nursecharting
       event: NURSE_CHART
@@ -55,7 +55,7 @@ mappings:
     level: high_flow
     columns: *chart_columns
     filters: &high_flow
-      - str_contains(strip_str(text_value), "(?i)hfnc|high ?flow nasal|heated high flow|(high|hi)[- ]?flo[a-z]* ?nc|vapot|vaport")
+      - text_value.str.strip_chars().str.contains("(?i)hfnc|high ?flow nasal|heated high flow|(high|hi)[- ]?flo[a-z]* ?nc|vapot|vaport")
   - pattern:
       table: nursecharting
       event: NURSE_CHART
@@ -70,8 +70,8 @@ mappings:
     level: oxygen
     columns: *chart_columns
     filters: &oxygen
-      - str_contains(strip_str(text_value), "(?i)nasal cannula|^nc$|^n/c$|mask|rebreather|^nrm$|nrb|oxym|oxim|venturi|face tent|aerosol|trach collar|misty")
-      - not str_contains(strip_str(text_value), "(?i)bi?-?pap|cpap|(^|[^a-z])niv([^a-z]|$)|hfnc|high ?flow nasal|heated high flow|(high|hi)[- ]?flo[a-z]* ?nc|vapot|vaport")
+      - text_value.str.strip_chars().str.contains("(?i)nasal cannula|^nc$|^n/c$|mask|rebreather|^nrm$|nrb|oxym|oxim|venturi|face tent|aerosol|trach collar|misty")
+      - not text_value.str.strip_chars().str.contains("(?i)bi?-?pap|cpap|(^|[^a-z])niv([^a-z]|$)|hfnc|high ?flow nasal|heated high flow|(high|hi)[- ]?flo[a-z]* ?nc|vapot|vaport")
   - pattern:
       table: nursecharting
       event: NURSE_CHART
@@ -86,7 +86,7 @@ mappings:
     level: none
     columns: *chart_columns
     filters: &none
-      - str_contains(strip_str(text_value), "(?i)^(ra|r/a|r[.]a[.]?|ro+m ?air|rm ?air|none|none [(]room air[)])$")
+      - text_value.str.strip_chars().str.contains("(?i)^(ra|r/a|r[.]a[.]?|ro+m ?air|rm ?air|none|none [(]room air[)])$")
   - pattern:
       table: nursecharting
       event: NURSE_CHART

@@ -47,6 +47,8 @@ columns:
     type: string
   - name: stop_reason
     type: string
+  - name: sig
+    type: string
 
 post_join_callbacks:
   - first_not_null(drug_exposure_start_datetime, drug_exposure_start_date, output=drug_start)
@@ -58,6 +60,8 @@ event_defaults:
     drug_exposure_id: col(drug_exposure_id)
     visit_occurrence_id: col(visit_occurrence_id)
     provider_id: col(provider_id)
+    # Free-text dosing instructions; some ETLs (e.g. AMSTEL for AUMCdb) write the infusion rate here.
+    sig: col(sig)
 
 events:
   - name: DRUG_START
@@ -68,6 +72,7 @@ events:
         - col(drug_source_value)
       numeric_value: col(quantity)
       extension:
+        drug_end: col(drug_end)
         drug_type_concept_id: col(drug_type_concept_id)
         route_concept_id: col(route_concept_id)
         route_source_value: col(route_source_value)

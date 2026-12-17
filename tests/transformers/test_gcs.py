@@ -218,6 +218,19 @@ def test_unable_expires_after_the_window_without_other_inputs_refreshing_it(wind
     assert result.rows() == [(1, T0, 15.0), (1, before, 15.0), (1, at(hours), 15.0), (1, after, 11.0)]
 
 
+def test_unable_window_holds_the_flag_longer_than_the_components() -> None:
+    inputs = {
+        "gcs_eye": frame((1, at(8), 1.0), (1, at(12), 1.0), (1, at(12) + timedelta(microseconds=1), 1.0)),
+        "gcs_unable": frame((1, T0, 1.0)),
+    }
+    result = make(GcsTransformer, window="6h", gcs_unable_window="12h").transform(inputs).collect()
+    assert result.rows() == [
+        (1, at(8), 15.0),
+        (1, at(12), 15.0),
+        (1, at(12) + timedelta(microseconds=1), 12.0),
+    ]
+
+
 def test_new_verbal_measurements_do_not_clear_or_refresh_the_flag() -> None:
     result = reconstruct(
         {

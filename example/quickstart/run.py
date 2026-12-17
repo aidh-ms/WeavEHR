@@ -5,7 +5,7 @@ from pathlib import Path
 
 import polars as pl
 
-from weavehr import ConceptStep, ExtractionStep, WeavEHRProject, auto_load_configs
+from weavehr import ConceptStep, ExtractionStep, WeavEHRProject, load_configs
 from weavehr.logging import configure_logging
 
 HERE = Path(__file__).resolve().parent
@@ -14,12 +14,12 @@ HERE = Path(__file__).resolve().parent
 def run(output: Path) -> pl.DataFrame:
     """Extract four synthetic observations and harmonise three heart rates."""
     # Load only the tutorial configs in this fresh Python process.
-    auto_load_configs(HERE / "configs")
+    load_configs(load_bundled=False, custom_config_path=HERE / "configs")
     with WeavEHRProject(output) as project:
         ExtractionStep.load(project, HERE / "extraction.yml").run()
         ConceptStep.load(project, HERE / "concept.yml").run()
 
-    return pl.read_parquet(output / "datasets/concept/data/heart_rate/1.0.0/tutorial/1.0.parquet").sort(
+    return pl.read_parquet(output / "datasets/tutorial/1.0/concept/data/heart_rate/1.0.0.parquet").sort(
         ["subject_id", "time"]
     )
 

@@ -14,8 +14,7 @@ columns:
 
 
 join:
-  - name: d_icd_diagnoses
-    path: hosp/d_icd_diagnoses.csv.gz
+  - path: hosp/d_icd_diagnoses.csv.gz
     columns:
       - name: icd_code
         type: string
@@ -26,8 +25,7 @@ join:
     both_on:
       - icd_code
       - icd_version
-  - name: admissions
-    path: hosp/admissions.csv.gz
+  - path: hosp/admissions.csv.gz
     columns:
       - name: hadm_id
         type: int64

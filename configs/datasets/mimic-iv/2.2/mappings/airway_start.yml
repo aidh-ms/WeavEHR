@@ -18,7 +18,7 @@ mappings:
       extension:
         stay_id: col(stay_id)
     filters:
-      - strip_str(text_value) == "Endotracheal tube"
+      - text_value.str.strip_chars() == "Endotracheal tube"
   - pattern:
       table: procedureevents
       event: PROCEDURE_START
@@ -32,7 +32,7 @@ mappings:
     level: tracheostomy
     columns: *chart_columns
     filters:
-      - str_contains(strip_str(text_value), "^(Tracheostomy tube|Trach mask)$")
+      - text_value.str.strip_chars().str.contains("^(Tracheostomy tube|Trach mask)$")
   - pattern:
       table: chartevents
       event: CHART
@@ -46,4 +46,4 @@ mappings:
     level: tracheostomy
     columns: *chart_columns
     filters:
-      - strip_str(text_value) == "1"
+      - text_value.str.strip_chars() == "1"

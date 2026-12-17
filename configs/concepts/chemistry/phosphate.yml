@@ -1,6 +1,9 @@
 name: phosphate
 version: 1.0.0
 unit: mg/dL
+limits:
+  min: 0
+  max: 40
 extension_columns:
   dataset: col("dataset")
   table: col("table")

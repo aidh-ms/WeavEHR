@@ -8,19 +8,17 @@ ten minutes.
 
 ## 1. Install and get the example files
 
-Use Python 3.13 or newer and Git. Install WeavEHR from PyPI, then clone the
-repository for the synthetic data, script and tutorial configurations:
+Use Git and a Python 3.13 or newer environment. Install the checked-out
+revision so the examples match the available API and project layout.
 
 ```bash
-pip install weavehr
 git clone https://github.com/aidh-ms/WeavEHR.git
 cd WeavEHR
+python -m pip install .
 ```
 
-Run the commands below from the repository root, using the Python environment
-where WeavEHR was installed. The example files live in the checkout; the
-installed package supplies WeavEHR itself. See [installation](installation.md)
-for version pinning.
+Run the remaining commands from the repository root. See
+[installation](installation.md) for PyPI and version pinning.
 
 ## 2. Run the example
 
@@ -28,8 +26,8 @@ for version pinning.
 python example/quickstart/run.py
 ```
 
-The script loads a tiny set of tutorial configs and runs both extraction and
-harmonisation:
+The script calls `load_configs(load_bundled=False, custom_config_path=HERE / "configs")`
+to load just the tutorial definitions, then runs extraction and harmonisation.
 
 ```python
 with WeavEHRProject(output) as project:
@@ -53,6 +51,12 @@ temperature, is not here: it was extracted but nothing maps it to a concept,
 so it stays behind. And the five minutes between the first two measurements
 are preserved exactly; WeavEHR does not bin to the hour.
 
+To run the same example through the command line in a separate project, use
+
+```bash
+weavehr build output/quickstart-cli tutorial/1.0=example/quickstart/data --config-root example/quickstart/configs
+```
+
 ## 3. Read the result
 
 Start Python with `python` and read the concept file like any
@@ -64,7 +68,7 @@ import polars as pl
 
 output = Path("output/quickstart")
 heart_rate = pl.read_parquet(
-    output / "datasets/concept/data/heart_rate/1.0.0/tutorial/1.0.parquet"
+    output / "datasets/tutorial/1.0/concept/data/heart_rate/1.0.0.parquet"
 )
 print(heart_rate.sort(["subject_id", "time"]))
 ```
@@ -75,10 +79,10 @@ event columns. This example also keeps `dataset` and `table` as provenance.
 
 | Below `output/quickstart/` | What it is |
 | --- | --- |
-| `datasets/extraction/data/tutorial/1.0/observations/OBSERVATION.parquet` | All four source observations, with source codes |
-| `datasets/concept/data/heart_rate/1.0.0/tutorial/1.0.parquet` | The three harmonised heart rates |
-| `datasets/concept/metadata/codes.parquet` | The output vocabulary (here, one code) |
-| `configs/` | Snapshots of the configs the run used |
+| `datasets/tutorial/1.0/extraction/data/observations/OBSERVATION.parquet` | All four source observations, with source codes |
+| `datasets/tutorial/1.0/concept/data/heart_rate/1.0.0.parquet` | The three harmonised heart rates |
+| `datasets/tutorial/1.0/concept/metadata/codes.parquet` | The output vocabulary (here, one code) |
+| `datasets/tutorial/1.0/<step>/configs/` | Snapshots of the configs the run used |
 
 Open the extraction file too: that is where the temperature went, and where
 you would go first when a value you expected is missing from a concept.
@@ -113,11 +117,9 @@ python example/quickstart/run.py --output output/quickstart-hr-only
 
 Two heart-rate events this time. Put `|PULSE` back when you are done.
 
-The fresh directory matters: a step that already completed in an output
-directory is skipped on the next run, even if you changed its config. That
-is deliberate, so that a crash or a tweak to a later step never silently
-re-extracts a full database. [Rerunning a
-pipeline](../guides/rerun.md) explains how to force a step.
+WeavEHR reuses completed releases when their step settings are unchanged.
+Editing a mapping alone requires a fresh output directory or an explicit
+[rebuild of the concept step](../guides/rerun.md).
 
 ## Where next
 

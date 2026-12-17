@@ -1,0 +1,33 @@
+# AmsterdamUMCdb: every visit_occurrence is an ICU admission (32037 Intensive Care, one AUMCdb admission), so its
+# start and end are the ICU stay events every ICU dataset emits, ICU_ADMISSION and ICU_DISCHARGE, with the
+# admission as stay_id. Lists replace rather than merge, so the events of OMOP's VISIT_START and VISIT_END are
+# restated under these names.
+
+event_defaults:
+  extension:
+    stay_id: col(visit_occurrence_id)
+
+events:
+  - name: ICU_ADMISSION
+    columns:
+      time: col(visit_start)
+      code:
+        - col(visit_concept_id)
+        - col(visit_source_value)
+      extension:
+        admitted_from_concept_id: col(admitted_from_concept_id)
+        admitted_from_source_value: col(admitted_from_source_value)
+    filters:
+      - drop_na(time)
+
+  - name: ICU_DISCHARGE
+    columns:
+      time: col(visit_end)
+      code:
+        - col(visit_concept_id)
+        - col(visit_source_value)
+      extension:
+        discharged_to_concept_id: col(discharged_to_concept_id)
+        discharged_to_source_value: col(discharged_to_source_value)
+    filters:
+      - drop_na(time)

@@ -28,7 +28,7 @@ single expression, so multi-stage features (segmentation, completeness flags)
 are expressible; helper columns are namespaced ``__`` and dropped again.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from copy import copy
 from logging import ERROR, WARNING
 from re import escape
@@ -48,6 +48,11 @@ logger = get_logger(__name__)
 
 _SUBJECT = "subject_id"
 _TIME = "time"
+
+
+def _grid_value() -> pl.Expr:
+    """Round MEDS Float32 inputs to six significant digits before Float64 window arithmetic."""
+    return pl.col("numeric_value").cast(pl.Float64).round_sig_figs(6)
 
 
 def _event(name: str) -> str:
@@ -162,14 +167,18 @@ class ActiveState(Aggregation):
     updates up to that stop. Otherwise values expire after ``window``, inclusive;
     ``None`` disables fallback expiry.
     Missing identifiers form one observation stream per subject/stay, using
-    the configured fallback expiry. Coincident stops and updates use the update, irrespective
-    of its numeric value. Conflicting simultaneous updates use the largest value.
+    the configured fallback expiry. A null value that is not a stop marks the
+    state as unknown from that time on: it ends the preceding value, as an
+    expiry would, and adds nothing itself, neither a value nor a zero.
+    Coincident updates, stops and unknowns use the update, irrespective of its
+    numeric value, then the stop. Conflicting simultaneous updates use the
+    largest value.
 
     Args:
         window: Timeout since the latest numeric update when no identified
             matching stop is available; None carries values until a stop/update.
         id_column: Name of the input column linking one state's updates and
-            stop, e.g. ``linkorderid`` for an infusion across rate changes.
+            stop, e.g. ``stream_id`` for an infusion across rate changes.
             Its values need only be unique within the same subject and stay.
             Missing/null identifiers share one unidentified observation stream.
         stop_when: Boolean expression evaluated on the original input rows,
@@ -183,8 +192,8 @@ class ActiveState(Aggregation):
         aggregate: Polars expression reduction over current non-stop values
             from distinct states, including valid zeros and negatives. Defaults
             to ``pl.Expr.max``; use e.g. ``pl.Expr.sum`` to add concurrent values.
-            If only known stops remain, yields zero; without current observations,
-            yields null.
+            If only known stops remain, yields zero; without current observations
+            (unknown or expired states only), yields null.
     """
 
     def __init__(
@@ -211,16 +220,21 @@ class ActiveState(Aggregation):
             events.select(
                 pl.col(_SUBJECT).cast(pl.Int64),
                 pl.col(_TIME).cast(pl.Datetime("us")),
-                pl.col("numeric_value").cast(pl.Float32).alias("__value"),
+                _grid_value().alias("__value"),
                 _optional_string(self._stay_column).alias("__stay"),
                 _optional_string(self._id_column).alias("__state"),
                 self._stop_when.fill_null(False).alias("__is_stop"),
             )
-            .filter(pl.col("__value").is_not_null() | pl.col("__is_stop"))
             .group_by(*keys, _TIME)
             .agg(
-                pl.col("__value").filter(~pl.col("__is_stop")).max().fill_null(0),
-                pl.col("__is_stop").all(),
+                pl.col("__value").filter(~pl.col("__is_stop")).max(),
+                (~pl.col("__is_stop") & pl.col("__value").is_not_null()).any().alias("__update"),
+                pl.col("__is_stop").any().alias("__any_stop"),
+            )
+            # An update wins over a coincident stop, a stop over a coincident unknown.
+            .with_columns(
+                __is_stop=~pl.col("__update") & pl.col("__any_stop"),
+                __is_unknown=~pl.col("__update") & ~pl.col("__any_stop"),
             )
             .sort(*keys, _TIME)
             .with_columns(
@@ -240,6 +254,8 @@ class ActiveState(Aggregation):
             )
             .rename({_SUBJECT: "__subject", _TIME: "__start", "__stay": "__state_stay"})
         )
+        # An unknown state is current, so it ends the value before it, but adds nothing.
+        known = ~pl.col("__is_stop") & ~pl.col("__is_unknown")
         current = (
             lf.select(_SUBJECT, _TIME, _context(self._stay_column))
             .join_where(
@@ -253,9 +269,10 @@ class ActiveState(Aggregation):
             )
             .group_by(_SUBJECT, _TIME)
             .agg(
-                pl.when((~pl.col("__is_stop")).any())
-                .then(self._aggregate(pl.col("__value").filter(~pl.col("__is_stop"))))
-                .otherwise(0)
+                pl.when(known.any())
+                .then(self._aggregate(pl.col("__value").filter(known)))
+                .when(pl.col("__is_stop").any())
+                .then(0)
                 .alias(col)
             )
         )
@@ -314,18 +331,38 @@ class SegmentedRollingSum(_Rolling):
     missingness. Where they do not, the input reads as missing and the concept
     can fall back to its other inputs.
 
+    A record without a value is an amount known to be unknown, e.g. urine
+    collected over an interval whose source rate was out of range. Counting it
+    as nothing would read the interval as anuria, so it opens a new segment at
+    its time instead: no window reaching back across it is reported. It decides
+    its timestamp even where another record of the input has a value then.
+
     ``gap`` defaults to ``window``.
+
+    By default each record counts in full at its timestamp. With ``allocate``,
+    a record's amount is spread evenly over the interval since the previous
+    record of the input, the time over which it was collected, and a window
+    counts only the part of that interval inside it. Coverage guarantees that
+    previous record within the segment, and only the window's earliest record
+    can reach back before the window opens. Records in full at their timestamp
+    overstate a window whose earliest record was collected partly before it:
+    charted every 4 h, a 6 h window holds 8 h of output. The allocated sum is
+    exact at the input's own records. Between two records it leaves out the
+    part of the next record's amount collected so far, which is not known yet.
     """
 
-    def __init__(self, window: str, *, gap: str | None = None) -> None:
+    def __init__(self, window: str, *, gap: str | None = None, allocate: bool = False) -> None:
         super().__init__(window)
         self._gap = gap or window
+        self._allocate = allocate
 
     def collapse(self, col: str) -> pl.Expr:
-        return pl.when(pl.col(col).is_not_null().any()).then(pl.col(col).sum()).otherwise(None)
+        unknown = (pl.col(_event(col)).is_not_null() & pl.col(col).is_null()).any()
+        return pl.when(unknown).then(None).when(pl.col(col).is_not_null().any()).then(pl.col(col).sum()).otherwise(None)
 
     def align(self, lf: pl.LazyFrame, col: str) -> pl.LazyFrame:
         last, start = f"__last_{col}", f"__segment_start_{col}"
+        unknown = pl.col(_present(col)) & pl.col(col).is_null()
 
         # time of the most recent record of this input at or before t; the grid
         # is unique per (subject, time), so its value one row back is the
@@ -334,8 +371,8 @@ class SegmentedRollingSum(_Rolling):
             pl.when(pl.col(_present(col))).then(pl.col(_TIME)).otherwise(None).forward_fill().over(_SUBJECT).alias(last)
         )
 
-        # a record opens a new segment if nothing precedes it or the preceding
-        # record is more than `gap` old
+        # a record opens a new segment if nothing precedes it, the preceding
+        # record is more than `gap` old or its own amount is unknown
         lf = lf.with_columns(
             pl.when(
                 pl.col(_present(col))
@@ -343,6 +380,7 @@ class SegmentedRollingSum(_Rolling):
                     pl.col(last).shift(1).over(_SUBJECT).is_null()
                     | (pl.col(last).shift(1).over(_SUBJECT) < _ago(self._gap))
                 )
+                | unknown
             )
             .then(pl.col(_TIME))
             .otherwise(None)
@@ -351,12 +389,30 @@ class SegmentedRollingSum(_Rolling):
             .alias(start)
         )
 
+        total = pl.col(col).rolling_sum_by(_TIME, self._window, closed="right").over(_SUBJECT).fill_null(0)
+        if self._allocate:
+            total = total - self._collected_before_window(col, last)
+
         return lf.with_columns(
             pl.when((pl.col(start) <= _ago(self._window)) & (pl.col(last) >= _ago(self._gap)))
-            .then(pl.col(col).rolling_sum_by(_TIME, self._window, closed="right").over(_SUBJECT).fill_null(0))
+            .then(total)
             .otherwise(None)
             .alias(col)
         ).drop(last, start)
+
+    def _collected_before_window(self, col: str, last: str) -> pl.Expr:
+        """The part of the window's earliest record that was collected before the window opened."""
+        # row of the earliest record in the trailing window (t - window, t], counted within the subject
+        first = (
+            pl.when(pl.col(_present(col)))
+            .then(pl.int_range(pl.len()))
+            .rolling_min_by(_TIME, self._window, closed="right")
+        )
+        # the grid is unique per subject and time, so `last` one row back is that record's previous record
+        charted, previous = pl.col(_TIME).gather(first), pl.col(last).shift(1).gather(first)
+        before = (_ago(self._window) - previous).dt.total_microseconds()
+        span = (charted - previous).dt.total_microseconds()
+        return pl.when(before > 0).then(pl.col(col).gather(first) * before / span).otherwise(0.0).over(_SUBJECT)
 
 
 class RollingMax(_Rolling):
@@ -443,7 +499,10 @@ class WindowedConceptTransformer(BaseConceptTransformer):
 
     A declared input that is absent from the dependency mapping is treated as
     never measured, so a concept degrades gracefully on datasets that do not
-    carry all of its inputs.
+    carry all of its inputs. Such an input is logged as a warning, since it
+    usually means a dependency is misnamed, unless it is optional: the class
+    declares it so, or the mapping's ``optional_inputs`` names the inputs its
+    dataset does not have.
     """
 
     #: concept name -> aggregation carrying it onto the grid
@@ -465,8 +524,20 @@ class WindowedConceptTransformer(BaseConceptTransformer):
         *,
         inputs: dict[str, Aggregation] | None = None,
         triggers: set[str] | None = None,
+        optional_inputs: Collection[str] | None = None,
         **kwargs,
     ) -> None:
+        """Bind the transformer and settle its inputs.
+
+        Args:
+            inputs: Replace the class's ``inputs``; otherwise ``build_inputs`` supplies them.
+            triggers: Replace the class's ``triggers``.
+            optional_inputs: Further inputs the mapping's dataset does not have, exempt
+                from the missing-input warning; each must be one of the inputs.
+
+        Raises:
+            ValueError: ``optional_inputs`` names something that is not an input.
+        """
         super().__init__(concept, complex_config, step, **kwargs)
         if inputs is not None:
             self.inputs = inputs
@@ -474,6 +545,13 @@ class WindowedConceptTransformer(BaseConceptTransformer):
             self.triggers = set(triggers)
         if not self.inputs:
             self.inputs = self.build_inputs()
+        if optional_inputs is not None:
+            if unknown := sorted(set(optional_inputs) - set(self.inputs)):
+                raise ValueError(
+                    f"{type(self).__name__}: optional_inputs {unknown} are not inputs of this transformer; "
+                    f"its inputs are {sorted(self.inputs)}"
+                )
+            self.optional_inputs = self.optional_inputs | set(optional_inputs)
 
     @property
     def window(self) -> str:
@@ -542,6 +620,28 @@ class WindowedConceptTransformer(BaseConceptTransformer):
         frame (``subject_id``, ``time``, ``numeric_value``). Returns
         ``subject_id``, ``time``, ``numeric_value`` at the trigger timestamps.
         """
+        aligned = self.align(dependencies)
+        triggers = self.triggers if self.triggers is not None else set(self.inputs)
+        return (
+            aligned.with_columns(numeric_value=self.compute(), __out_time=self.event_time())
+            .filter(pl.any_horizontal(*[pl.col(_present(name)) for name in triggers]))
+            .filter(pl.col("numeric_value").is_not_null())
+            .select(pl.col(_SUBJECT), pl.col("__out_time").alias(_TIME), pl.col("numeric_value"))
+            # collapse rows that resolve to the same output timestamp (only
+            # reachable via an event_time override)
+            .unique(subset=[_SUBJECT, _TIME], keep="first")
+            .sort(_SUBJECT, _TIME)
+        )
+
+    def align(self, dependencies: dict[str, pl.LazyFrame]) -> pl.LazyFrame:
+        """The declared inputs on one grid, before ``compute``.
+
+        One row per subject and timestamp at which any input has an event,
+        sorted, with a column per input holding its aggregation at that time
+        (null where nothing is current) and the presence flags
+        :meth:`measured` reads. ``transform`` evaluates ``compute`` on it;
+        another transformer can use it to read the aligned inputs themselves.
+        """
         names = list(self.inputs)
         if not names:
             raise ValueError(f"{type(self).__name__} declares no inputs")
@@ -550,7 +650,7 @@ class WindowedConceptTransformer(BaseConceptTransformer):
         optional = {sources[name] for name in self.optional_inputs if name in sources}
         missing = sorted({source for source in sources.values() if source not in dependencies})
         if absent_optional := [source for source in missing if source in optional]:
-            logger.info(
+            logger.debug(
                 "Concept %s (%s): optional input(s) %s not available for this dataset.",
                 self._concept.identifier,
                 type(self).__name__,
@@ -578,7 +678,7 @@ class WindowedConceptTransformer(BaseConceptTransformer):
                 lf.select(
                     pl.col(_SUBJECT).cast(pl.Int64),
                     pl.col(_TIME).cast(pl.Datetime(time_unit="us")),
-                    pl.col("numeric_value").cast(pl.Float32).alias(name),
+                    _grid_value().alias(name),
                     pl.lit(1, dtype=pl.Int32).alias(_event(name)),
                     *[_optional_string(column).alias(_context(column)) for column in context],
                 )
@@ -602,18 +702,7 @@ class WindowedConceptTransformer(BaseConceptTransformer):
         aligned = grid
         for name in names:
             aligned = self.inputs[name].align_events(aligned, name, dependencies.get(sources[name]))
-
-        triggers = self.triggers if self.triggers is not None else set(names)
-        return (
-            aligned.with_columns(numeric_value=self.compute(), __out_time=self.event_time())
-            .filter(pl.any_horizontal(*[pl.col(_present(name)) for name in triggers]))
-            .filter(pl.col("numeric_value").is_not_null())
-            .select(pl.col(_SUBJECT), pl.col("__out_time").alias(_TIME), pl.col("numeric_value"))
-            # collapse rows that resolve to the same output timestamp (only
-            # reachable via an event_time override)
-            .unique(subset=[_SUBJECT, _TIME], keep="first")
-            .sort(_SUBJECT, _TIME)
-        )
+        return aligned
 
 
 class GradedConceptTransformer(WindowedConceptTransformer):

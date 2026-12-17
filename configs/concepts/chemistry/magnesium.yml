@@ -1,6 +1,9 @@
 name: magnesium
 version: 1.0.0
 unit: mg/dL
+limits:
+  min: 0.5
+  max: 5
 extension_columns:
   dataset: col("dataset")
   table: col("table")

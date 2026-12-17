@@ -24,4 +24,4 @@ mappings:
       extension:
         stay_id: col(stay_id)
     filters:
-      - str_contains(strip_str(text_value), "(?i)trach")
+      - text_value.str.strip_chars().str.contains("(?i)trach")

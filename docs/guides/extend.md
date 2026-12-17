@@ -29,8 +29,8 @@ root. The event maps those columns to MEDS fields; its code combines the event
 name with the configured code parts. Add joins only for required lookups or
 identity/time reconstruction. See the [table reference](../user_guide/extraction.md).
 
-Load your table directory with `dataset_config_registry.load(...)` after loading
-bundled configs, then select `my-hospital`, version `"1.0"`, and its raw-data path
+Load the study root with `load_configs(custom_config_path=Path("study-configs"))`
+before creating a step. Then select `my-hospital`, version `"1.0"`, and its raw-data path
 in `extraction.yml`. Run extraction and inspect both the code vocabulary and a
 few event rows. Confirm subject identity, units, timestamp meaning, and join cardinality.
 
@@ -41,10 +41,10 @@ Create `study-configs/concepts/heart_rate.yml` using the tutorial definition, th
 Match the codes your extraction actually produced. Do not infer unit conversions
 from a plausible-looking value distribution alone.
 
-Load the shared definition with `ConceptConfig.load(..., dataset_paths=[...])`
-and register it as shown in [overriding configs](configure.md#replace-one-concept-mapping).
-The filename must match the concept's `name`. For an existing concept, retain its
-name/unit contract and include all dataset mappings you need in the replacement.
+The mapping filename must match the concept's `name`. For a bundled
+concept such as `heart_rate`, you can keep the shared definition and supply
+just the new mapping. Load the root as shown in
+[overriding configs](configure.md#replace-one-concept-mapping).
 
 ## Check the boundary cases
 

@@ -52,14 +52,25 @@ itself establish an acute rise; and the paediatric eGFR criterion
 | --- | --- | --- |
 | `urine_output_gap` | each window's own duration | Largest recording gap across which a urine stream is still continuous |
 | `weight_concept` | `patient_weight` | Concept providing body weight, carried forward |
-| `default_weight_kg` | unset | Weight to assume when none is observed; without it the transformer logs an error and emits no rate |
+| `default_weight_kg` | unset | Fallback when weight is missing. Without a fallback, a missing weight prevents rate estimation. |
 
-Each duration is its own trailing window under `SegmentedRollingSum`, which
-grades a window only when it was observed end to end and the stream has not
-broken. A missing collection is not zero urine. The criterion is a mean rate
-over the window; it does not show that the rate stayed below the threshold
-at every instant. An assumed weight is a study choice and should be reported
-as one.
+`SegmentedRollingSum` grades only windows observed end to end. A null
+volume restarts coverage. A measured zero counts as an observation.
+A mean rate below the threshold does not establish that the rate stayed
+below it at every instant.
+
+AKI's urine criterion spreads each urine volume evenly over the interval since
+the subject's previous urine record before it sums a window, so a volume
+collected partly before the window counts only in part. Counted in full at its
+chart time, a 4-hourly volume would put 8 h of output into a 6 h window and hide
+oliguria. The previous record is that of any source the concept pools
+(MIMIC-IV's `urine_output` pools 11 urine items), so a source charted out of
+step with the others can still overstate a window, though by less. Renal SOFA
+still counts each volume in full at its chart time.
+
+AKI's urine criterion is a rate per body weight. Where a subject has no weight
+recorded (yet), every shipped `aki_urine_output` mapping stages urine at 75 kg
+(`kwargs.default_weight_kg`), as ricu-extensions does, rather than not at all.
 
 ## Combined stage
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import mkdocs_gen_files
 import yaml
 
-from weavehr import auto_load_configs, concept_config_registry, dataset_config_registry
+from weavehr import concept_config_registry, dataset_config_registry, load_configs
 from weavehr.config.inheritance import resolve_version_chain
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,29 +27,14 @@ def config_sources(version_dir: Path, kind: str, name: str) -> str:
     return " + ".join(links)
 
 
-def readme_intro(dataset_dir: Path) -> tuple[str, str]:
-    """Return the dataset README's title and first paragraph, with links made absolute."""
+def dataset_title(dataset_dir: Path) -> str:
+    """Use only the title. Dataset notes may contain empirical results outside the catalogue's scope."""
     readme = dataset_dir / "README.md"
-    if not readme.is_file():
-        return dataset_dir.name, ""
-    title, paragraph, collecting = dataset_dir.name, [], False
-    for line in readme.read_text().splitlines():
-        if line.startswith("# "):
-            title = line[2:].strip()
-            collecting = True
-        elif collecting and line.strip():
-            paragraph.append(line.strip())
-        elif collecting and paragraph:
-            break
-    intro = " ".join(paragraph)
-    intro = re.sub(
-        r"\]\((?!https?://)([^)]+)\)",
-        lambda m: (
-            f"]({REPO.replace('/blob/', '/tree/')}{(readme.parent / m.group(1)).resolve().relative_to(ROOT).as_posix()}/)"
-        ),
-        intro,
-    )
-    return title, intro
+    if readme.is_file():
+        for line in readme.read_text().splitlines():
+            if line.startswith("# "):
+                return line[2:].strip()
+    return dataset_dir.name
 
 
 def write(path: str, content: str, edit_path: Path | None = None) -> None:
@@ -58,7 +43,7 @@ def write(path: str, content: str, edit_path: Path | None = None) -> None:
     mkdocs_gen_files.set_edit_path(path, (edit_path or Path(__file__)).relative_to(ROOT / "docs"))
 
 
-auto_load_configs(CONFIGS)
+load_configs(load_bundled=False, custom_config_path=CONFIGS)
 concepts = sorted(concept_config_registry.values(), key=lambda c: c.name.lower())
 concept_paths = {yaml.safe_load(p.read_text())["name"]: p for p in (CONFIGS / "concepts").rglob("*.yml")}
 versions = sorted(p for p in (CONFIGS / "datasets").glob("*/*") if p.is_dir())
@@ -72,29 +57,28 @@ overview = [
     "Mapping counts are the number of concepts with a non-empty mapping. What you actually "
     "get out depends on which source files are present and which observations match; check "
     "coverage in your cohort after a run.\n",
-    "| Dataset | Versions | Tables | Non-empty concept mappings |",
+    "| Dataset | Versions | Tables (last version) | Mapped concepts (last version) |",
     "| --- | --- | ---: | ---: |",
 ]
 sections: list[str] = []
 for dataset_dir in datasets:
     dataset = dataset_dir.name
-    title, intro = readme_intro(dataset_dir)
+    title = dataset_title(dataset_dir)
     rows = []
     for version_dir in sorted(p for p in versions if p.parent == dataset_dir):
         version = version_dir.name
         tables = sorted(dataset_config_registry.filter(dataset, version), key=lambda t: t.name)
         mappings = []
         for concept in concepts:
-            mapping = concept.get_dataset_concept(dataset, version)
-            if mapping is not None and (mapping.type != "simple" or mapping.mappings):
-                mappings.append((concept, mapping))
+            types = {m.type for m in concept.get_dataset_concepts(dataset, version) if m.type != "simple" or m.mappings}
+            if types:
+                mappings.append((concept, ", ".join(sorted(types))))
         page = f"datasets/{dataset}-{version}.md"
         chain = resolve_version_chain(version_dir)
         inherits = " → ".join(f"`{p.parent.name}/{p.name}`" for p in chain[:-1]) or "—"
         rows.append((version, page, len(tables), len(mappings), inherits))
         lines = [
             f"# {title} {version}\n",
-            intro + "\n" if intro else "",
             f'**Step selection:** `name: {dataset}`, `version: "{version}"`.\n',
             f"**Inheritance (base → selected):** {' → '.join(f'`{p.parent.name}/{p.name}`' for p in chain)}.\n",
             "Generated from the effective configs. Counts describe what is configured, "
@@ -123,13 +107,15 @@ for dataset_dir in datasets:
             "\n## Configured concepts\n",
             "Empty simple mappings are excluded. A complex mapping may still lack usable input data; "
             "inspect its dependencies and the [clinical method](../clinical/index.md). "
-            "Multiple config links mean inheritance layers, applied from left to right.\n",
+            "Each concept counts once even when it combines several "
+            "[mapping types](../../user_guide/concepts.md#combining-mappings). "
+            "Links follow the inheritance chain from base to selected release.\n",
             "| Concept | Type | Mapping layers |",
             "| --- | --- | --- |",
         ]
-        for concept, mapping in mappings:
+        for concept, mapping_types in mappings:
             lines.append(
-                f"| {source_link(concept_paths[concept.name], concept.name)} | {mapping.type} | "
+                f"| {source_link(concept_paths[concept.name], concept.name)} | {mapping_types} | "
                 f"{config_sources(version_dir, 'mappings', concept.name)} |"
             )
         if not mappings:
@@ -144,7 +130,6 @@ for dataset_dir in datasets:
     )
     sections += [
         f"\n## {title}\n",
-        (intro + "\n") if intro else "",
         "| Version | Tables | Non-empty concept mappings | Inherits from |",
         "| --- | ---: | ---: | --- |",
     ]
@@ -175,12 +160,8 @@ for category in sorted({p.parent.name for p in concept_paths.values()}):
     for concept in concepts:
         if concept_paths[concept.name].parent.name != category:
             continue
-        available = []
-        for mapping in sorted(concept.dataset_concepts, key=lambda d: (d.dataset, d.version)):
-            if mapping.type != "simple" or mapping.mappings:
-                available.append(
-                    f"[{mapping.dataset} {mapping.version}](datasets/{mapping.dataset}-{mapping.version}.md)"
-                )
+        releases = {(m.dataset, m.version) for m in concept.dataset_concepts if m.type != "simple" or m.mappings}
+        available = [f"[{d} {v}](datasets/{d}-{v}.md)" for d, v in sorted(releases)]
         unit = (
             f"`{concept.unit}`"
             if concept.unit is not None

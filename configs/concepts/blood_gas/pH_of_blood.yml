@@ -1,5 +1,8 @@
 name: pH_of_blood
 version: 1.0.0
+limits:
+  min: 6.8
+  max: 8
 extension_columns:
   dataset: col("dataset")
   table: col("table")

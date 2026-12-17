@@ -18,8 +18,7 @@ columns:
 post_join_callbacks:
   - set_time(chartdate, 23, 59, 59, output=chartdate_24)
 join:
-  - name: d_hcpcs
-    path: hosp/d_hcpcs.csv.gz
+  - path: hosp/d_hcpcs.csv.gz
     columns:
       - name: code
         type: string
@@ -31,8 +30,7 @@ join:
       - hcpcs_cd
     right_on:
       - code
-  - name: admissions
-    path: hosp/admissions.csv.gz
+  - path: hosp/admissions.csv.gz
     columns:
       - name: hadm_id
         type: int64
@@ -58,3 +56,7 @@ events:
       extension:
         available_time: col(dischtime)
         seq_num: col(seq_num)
+        # Each hcpcsevents row has its own short description, while the long
+        # description from d_hcpcs is missing for many codes (then the code has
+        # no description part); keep the row's text as an extension column.
+        short_description: col(short_description)

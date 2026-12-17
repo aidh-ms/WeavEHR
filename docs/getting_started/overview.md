@@ -43,16 +43,21 @@ This output provides shared variables and derived scores for analysis or
 model training, including EHR foundation models that mix these concepts with
 native events from extraction.
 
-An optional **sharding** step regroups concept events into files by subject,
-keeping the five MEDS columns only. Read [output and sharding](../guides/output.md)
-before combining datasets, because `subject_id` is not globally unique.
+Each release has its own output directories, configuration snapshots and
+completion markers. A concept can [combine several mappings](../user_guide/concepts.md#combining-mappings)
+for a release.
+
+**Export** lets you query one release with `scan_events()`, or write
+subject-oriented MEDS shards with `ShardingStep`. See
+[reading and sharding](../guides/output.md) for how to keep subjects separate
+when combining sources.
 
 ```
 project/
-├── configs/                       snapshots of the loaded registries
-└── datasets/
-    ├── extraction/data/<dataset>/<version>/<table>/<EVENT>.parquet
-    └── concept/data/<concept>/<concept version>/<dataset>/<version>.parquet
+  datasets/<dataset>/<version>/
+    extraction/data/<table>/<EVENT>.parquet
+    concept/data/<concept>/<concept version>.parquet
+  exports/<sharding step>/data/shard_00000.parquet
 ```
 
 ## Time and identity
@@ -65,8 +70,8 @@ reconstructs a timestamp from them, and the result is as precise as the
 offset, not as precise as the datetime type suggests.
 
 `subject_id` means whatever the dataset's mapping says it means: a patient in
-MIMIC-IV, a hospital admission in eICU, a person in OMOP. IDs are not unique
-across datasets. When you build a cohort, keep the dataset as part of the key
+MIMIC-III or MIMIC-IV, a hospital admission in eICU, a person in OMOP. IDs are not unique
+across datasets. When you build a cohort, keep the dataset and release as part of the key
 and decide for yourself where a patient, an admission and an ICU stay begin
 and end. [Identity and time](../reference/dataset-notes.md) lists the choice
 for each bundled source.

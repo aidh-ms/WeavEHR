@@ -7,11 +7,20 @@ and YAML serialization capabilities.
 
 from abc import ABCMeta
 from pathlib import Path
-from typing import ClassVar, Self
+from typing import Annotated, ClassVar, Self
 from uuid import NAMESPACE_DNS, UUID, uuid5
 
 import yaml
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, StringConstraints, computed_field
+
+DatasetName = Annotated[str, StringConstraints(to_lower=True)]
+
+
+def path_component(value: str) -> str:
+    """Validate a single name used to address files inside a project."""
+    if not value or not value.isprintable() or value in (".", "..") or Path(value).name != value or "\\" in value:
+        raise ValueError(f"Expected a single path component, got {value!r}")
+    return value
 
 
 class BaseConfig(BaseModel, metaclass=ABCMeta):
@@ -168,6 +177,12 @@ class BaseConfig(BaseModel, metaclass=ABCMeta):
             yaml.safe_dump(self.model_dump(mode="json", exclude_computed_fields=True), f)
 
 
+class ConceptReference(BaseConfig):
+    """A concept's versioned identity, shared by mapping configs and stored output."""
+
+    __weavehr_config_type__ = "concept"
+
+
 class BaseDatasetConfig(BaseConfig):
     """Base configuration class for dataset configurations.
 
@@ -175,7 +190,7 @@ class BaseDatasetConfig(BaseConfig):
     attributes and methods in the future.
     """
 
-    dataset: str = Field(..., description="Name of the dataset associated with this dataset configuration.")
+    dataset: DatasetName = Field(..., description="Name of the dataset associated with this dataset configuration.")
 
     @classmethod
     def load(cls, file_path: Path, **kwargs) -> Self:

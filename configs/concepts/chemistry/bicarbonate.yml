@@ -1,6 +1,9 @@
 name: bicarbonate
 version: 1.0.0
 unit: mEq/L
+limits:
+  min: 5
+  max: 50
 extension_columns:
   dataset: col("dataset")
   table: col("table")

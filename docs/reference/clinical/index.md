@@ -7,26 +7,23 @@ deliberately differs from the implementations we learned from (mostly
 [ricu](https://github.com/eth-mds/ricu), [mimic-code](https://github.com/MIT-LCP/mimic-code)
 and [YAIB-cohorts](https://github.com/rvandewater/YAIB-cohorts)).
 
-| Score | Output concepts | Bundled for | The decisions worth checking |
-| --- | --- | --- | --- |
-| [GCS](gcs.md) | `gcs` | MIMIC-IV, eICU | 6h carry-forward of components; the ETT correction to 15 |
-| [SOFA](sofa.md) | `sofa` and six `sofa_*` components | MIMIC-IV, eICU | Alignment windows; when a pressor or ventilation state expires |
-| [Sepsis-3](sepsis.md) | `suspected_infection`, `sepsis3` | MIMIC-IV, eICU | Which infection rule a dataset uses; every window is assessed, not just the first |
-| [AKI](aki.md) | `aki`, `aki_creatinine`, `aki_urine_output` | MIMIC-IV, eICU | Observed-window baseline; urine output needs observed coverage and a weight |
-| [Respiratory support](respiratory.md) | `respiratory_support`, `airway_start`, `airway_end` | MIMIC-IV, eICU, AmsterdamUMCdb | Observations, not episodes; an endotracheal tube is an airway, not ventilation |
+| Definition | Output concepts | What to check |
+| --- | --- | --- |
+| [GCS](gcs.md) | `gcs` | Component timing, recorded totals and correction flags |
+| [SOFA](sofa.md) | `sofa` and six `sofa_*` components | Measurement alignment and expiry of pressor and ventilation states |
+| [Sepsis-3](sepsis.md) | `suspected_infection`, `sepsis3` | Evidence of infection, confirmation time and SOFA baseline |
+| [AKI](aki.md) | `aki`, `aki_creatinine`, `aki_urine_output` | Observed baseline, urine collection coverage and fallback weight |
+| [Respiratory support](respiratory.md) | `respiratory_support`, `airway_start`, `airway_end` | Distinction between an airway and evidence of ventilation |
+
+Consult the [concept catalogue](../concepts.md) for each release. Some sources
+supply individual components without a mapping for the total.
 
 ## Interpreting the outputs
 
-**Continuous time, not an hourly grid.** ricu and mimic-code evaluate scores on
-a resampled hourly timeline. We evaluate at the timestamps of the inputs and
-carry each measurement forward for an explicit, configurable window. The
-thresholds are the same; the timing is not, so a score here will not match
-ricu's hour by hour.
-
-**Missing is not normal.** A component with no current input emits nothing
-rather than zero, so you can tell "no data" from "scored 0". Where a total
-has to be formed anyway (total SOFA, combined AKI), the page says exactly how
-missing parts are treated.
+**Timing and missingness.** Scores are evaluated at input timestamps and
+carry measurements forward for configurable windows. A missing input can
+prevent a component assessment. Some scores impute missing components or
+combine the available criteria. Check the rules on each method page.
 
 **Sepsis labels are retrospective.** Sepsis onset is the first qualifying
 SOFA rise within a suspected-infection window. The evidence confirming
@@ -37,3 +34,15 @@ The `subject_id` these scores partition by is whatever the dataset mapping
 defines; in eICU that is a hospital admission, not an ICU stay. None of the
 scores reset at ICU admission on their own (see
 [identity and time](../dataset-notes.md)).
+
+## Precision at score cutoffs
+
+Windowed transformers round their numeric inputs to six significant digits and
+calculate in 64-bit floating point. For AKI and SOFA, a calculated value within
+`1e-9` of a cutoff relative to its magnitude counts as equal. A creatinine rise
+from 1.0 to 1.3 mg/dL therefore meets the inclusive 0.3 cutoff, while a urine
+rate of exactly 0.5 mL/kg/h stays outside the strict six-hour AKI criterion.
+For a cutoff on a computed grid value, use the operator from
+`weavehr.steps.concept.transformer.threshold`, for example
+`threshold.greater_equal(rise, 0.3)`. The YAML comparison callbacks use exact
+operators. The rounding applies only inside the transformer.

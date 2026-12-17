@@ -31,7 +31,7 @@ FiO₂ is not assumed to be 21%.
 | --- | --- | --- |
 | `window` | `1h` (`2h` for respiratory) | How long a point measurement stays current, boundary inclusive |
 | `pressor_window` | `48h` (eICU mapping: `6h`) | Fallback expiry of a vasopressor rate with no recorded stop |
-| `ventilation_window` | `null` (eICU mapping: `6h`) | Fallback expiry of ventilation with no recorded end |
+| `ventilation_window` | `null` (MIMIC-III and eICU `6h`, HiRID `12h`) | Fallback expiry of ventilation with no recorded end |
 | `ventilation_id_column` | `orderid` | Native column that links a ventilation start to its end |
 | `urine_output_gap` | `24h` | Largest recording gap across which a urine stream is still continuous |
 | `window` on `sofa` | `24h` | Total SOFA sums each component's worst score in `[t − 24h, t]` |
@@ -53,114 +53,157 @@ a score expires.
 | Finite 0 | A real value (anuria, a stopped pressor) |
 | Later measurement | Replaces the carried value as usual |
 
-## Cardiovascular: pressor state
+A null urine volume restarts the observation window. Renal SOFA counts a
+volume in full when charted. [Urine-output AKI](aki.md#urine-output-criterion)
+allocates it across the interval since the last record.
 
-`sofa_cardiovascular` reassesses at every MAP or pressor event, including
-recorded stops, using the **latest** MAP within `window` (not the worst).
+## Cardiovascular SOFA
 
-Pressor rates are tracked per dataset, patient, stay and drug. Where the
-source links rate changes of one infusion (MIMIC-IV `linkorderid`), each
-infusion is its own stream: a zero rate stops only its own infusion, a later
-positive rate restarts it, and a zero and a positive rate at the same
-timestamp count as running. Concurrent infusions of the same drug contribute
-their **maximum** rate, not their sum, as in
-[ricu](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/R/callback-cncpt.R#L486)
-and [mimic-code](https://github.com/MIT-LCP/mimic-code/blob/303d26c623dcc9c49cc0f204468d4acc2f063797/mimic-iv/concepts/score/sofa.sql#L140).
-We do not apply ricu's separate one-hour minimum administration duration.
+`sofa_cardiovascular` reassesses at every MAP or pressor input event, including
+recorded stops. It uses the **latest MAP within one hour**, rather than the
+worst MAP in that hour. The `window` mapping argument controls this lookback.
 
-A linked infusion with a recorded stop stays known until that stop, however
-long it ran. Without a stop, the latest rate stays current until
-`last_record_time + pressor_window` (inclusive); each new numeric rate of the
-same stream refreshes its own timeout, null rates and other drugs do not.
-Without any infusion identifier (eICU), observations form one stream per
-patient, stay and drug and always use the timeout, even when a later zero is
-charted; an unidentified stop cannot stop an identified infusion. A new stay
-seen in any input stops rates from the previous stay from carrying over; a
-stay change that appears in no input cannot be detected.
+Pressor rates have a separate `pressor_window` timeout. The rate concepts are
+[state streams](../../user_guide/concepts.md#state-streams): within each dataset, patient, stay and drug, their
+`stream_id` values identify independent infusions across rate changes, and a zero
+stops only its matching infusion. A subsequent positive rate restarts it; a positive
+rate at the same timestamp as a zero takes precedence. Concurrent infusions contribute their
+**maximum rate**,
+not their sum, following the overlap aggregation in
+[ricu at c0efac7](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/R/callback-cncpt.R#L486)
+and [mimic-code at 303d26c](https://github.com/MIT-LCP/mimic-code/blob/303d26c623dcc9c49cc0f204468d4acc2f063797/mimic-iv/concepts/score/sofa.sql#L140).
+This does not reproduce their time grids, and the component does not apply
+ricu's separate minimum administration duration of one hour.
 
-Expiry is evaluated at the next input event and creates no event of its own.
-A recorded zero is observed cessation; expiry is missing information. With a
-normal MAP and an expired pressor the component can score 0; with every
-input unknown it emits nothing.
+A linked infusion with a matching zero-rate stop is retained until that stop,
+even if its duration exceeds `pressor_window`. When a matching stop is absent,
+the latest rate remains current through `last_record_time + pressor_window`,
+inclusive. Each new numeric rate refreshes its own stream's timeout. An explicit unknown rate ends that state.
+Events for other drugs do not refresh it. Without an infusion identifier, observations
+form one stream per patient/stay/drug and always use the timeout, including when
+a later stop is recorded. A stop without identity cannot stop an identified
+infusion. A newly observed stay prevents rates from the previous stay carrying
+into its assessments; this cannot detect a stay change absent from all inputs.
 
-!!! note "Where the pressor timeouts come from"
-    The shipped defaults were chosen on 2026-10-23 from the public demo
-    distributions, not validated as clinical cut-offs, and remain
-    configurable.
+Timeout makes a rate unknown at the next input event; it does not generate an
+event at the timeout itself. A recorded stop or zero rate is observed, whereas
+expiry is missing information. No component score is emitted when all inputs
+are unknown. With a current normal MAP, an expired pressor can yield a component
+score of zero. Total SOFA still uses each component's worst emitted score over
+its own trailing 24-hour window.
 
-    | Mapping | `window` | `pressor_window` | Basis |
-    | --- | --- | --- | --- |
-    | MIMIC-IV 2.2 | `1h` | `48h` | Among 1,055 mapped rate segments in the demo the longest was 31.9h; the longest linked start/stop episode was 40.57h. 48h rounds above both. |
-    | eICU-CRD 2.0 | `1h` | `6h` | Among 666 gaps after a positive rate in the demo the median was 1h and the 95th percentile 5.99h; 32 gaps (4.8%) exceeded 6h. |
+### Choice of pressor timeouts
 
-    MIMIC: [`inputevents.csv.gz`, demo 2.2](https://physionet.org/files/mimic-iv-demo/2.2/icu/inputevents.csv.gz),
-    items 221906, 221289, 221662 and 221653 with the configured `mcg/kg/min`
-    selection, grouped by stay and `linkorderid`, split at retained ends
-    (`statusdescription != "ChangeDose/Rate"`), simultaneous stop/restart
-    treated as continuation; 247 closed episodes, all with retained terminal
-    stops, so the sample says nothing about missing-stop expiry.
-    eICU: [`infusiondrug.csv.gz`, demo 2.0](https://physionet.org/files/eicu-crd-demo/2.0/infusiondrug.csv.gz),
-    the four mapped drug names ending in `(mcg/kg/min)` with numeric rates,
-    736 observations across 38 stays, gaps measured between distinct
-    consecutive timestamps per stay and drug after a positive rate,
-    percentiles by linear interpolation. These are recording gaps, not
-    infusion durations (max 37.67h); the epinephrine subset had four
-    observations in one stay. MIMIC-IV 3.1 and demo 2.2 inherit the MIMIC
-    mapping; eICU demo inherits eICU-CRD.
+These configurable defaults came from a review of public demos, before
+the switch to [infusion events](../../user_guide/vasopressor_events.md).
+They have not been clinically validated.
 
-## Respiratory: ventilation state
+- **MIMIC-IV** uses 48 hours as a fallback above the durations of linked
+  episodes in the [2.2 demo](https://physionet.org/content/mimic-iv-demo/2.2/).
+  The review grouped `inputevents` by stay and `linkorderid`, treating
+  simultaneous stops and restarts as continuation. Linked episodes with
+  known ends cannot validate the timeout for missing stops.
+- **eICU** uses six hours based on gaps after positive per-kilogram rates
+  within a stay and drug name in the [2.0 demo](https://physionet.org/content/eicu-crd-demo/2.0/).
+  A gap can contain a stop or restart. The review predated conversion of
+  rates reported per minute without weight normalisation.
+- **AUMCdb** segments use their recorded stops. **HiRID** rates hold until
+  the next infusion record or an explicit stop or unknown value. Both use a
+  48-hour fallback. HiRID omits dopamine from the component inputs.
 
-The respiratory component reads `ventilation_start` and `ventilation_end`
-markers and turns them into a 1/0 state inside the transformer (nothing is
-written as a separate concept), then aligns that state with the gases using
-`ActiveState`. The two-hour gas window follows
+## Respiratory SOFA ventilation state
+
+Respiratory SOFA consumes `ventilation_start` and `ventilation_end` markers.
+It combines them into 1/0 events only inside the transformer and uses `ActiveState`
+to align ventilation with the gas measurements. No intermediate state concept is written.
+Gas alignment defaults to **two hours**, following
 [ricu's default matching window](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/R/callback-cncpt.R#L192).
+The latest PaO₂ and FiO₂ must each be within that window; no score is emitted
+without both, and missing FiO₂ is not replaced with 21%. Assessments still use
+the input event timestamps rather than ricu's hourly grid. Scoring thresholds
+and ventilation-state rules are unchanged.
 
-An end stops its matching episode; overlapping identified episodes keep
-ventilation on until all have ended. Identifiers are scoped to patient and
-stay, with the same new-stay rule as for pressors. `ventilation_window` is a
-fallback expiry after the latest start or update; a linked recorded end
-confirms the episode until that end even beyond the timeout, while
-unidentified markers always use the fallback. The boundary is inclusive, and
-expiry again takes effect at the next input event.
+The MIMIC-IV mappings select procedure items 225792 and 225794, preserving native
+`orderid` and `stay_id` to pair each procedure's start and end. Both markers carry
+the ventilation level in the code: `ventilation_start//invasive` (225792) or
+`ventilation_start//noninvasive` (225794), and likewise for `ventilation_end`.
+Respiratory SOFA does not use the level, so noninvasive ventilation counts as
+ventilated.
 
-| Dataset | Start markers | End markers | Episode identity | Level in code |
-| --- | --- | --- | --- | --- |
-| MIMIC-IV | Procedure items 225792 (invasive) and 225794 (noninvasive) | Procedure end of the same items | `orderid` and `stay_id` | `ventilation_start//invasive` or `//noninvasive`, likewise for ends |
-| eICU | See below | `RT Vent On/Off` charted `Off` or `Suspended`; `respiratoryCare.ventendoffset` (zero dropped) | None; `stay_id` kept; `ventilation_window: 6h` | None: `ventilation_start`, `ventilation_end` |
+The eICU mappings treat each recorded sign of ventilation as a start marker:
 
-The level is not used by respiratory SOFA, so noninvasive ventilation counts
-as ventilated.
+- the episode start in `respiratoryCare` (`ventstartoffset`); a zero offset means
+  "not recorded" and is dropped during extraction, and repeated reports of the
+  same start within a stay become one marker;
+- `RT Vent On/Off` charted as `Start` or `Continued`;
+- `O2 Device` charted as `Ventilator`, `Bi-PAP` or `CPAP`;
+- the nurse-charted `O2 Admin Device` (free text) naming a ventilator (`ventilator`,
+  `vent`, or a tracheostomy on a ventilator such as `trach to vent`) or BiPAP,
+  CPAP or NIV; `venturi mask` does not count;
+- positive ventilator settings (`PEEP`, `PEEP/CPAP`, `CPAP`, `Pressure Control`,
+  `Pressure Support`, `Tidal Volume (set)`, `Vent Rate`) and measurements
+  (`Exhaled MV`, `Exhaled TV (patient)`, `Exhaled TV (machine)`,
+  `Mean Airway Pressure`, `Peak Insp. Pressure`, `Plateau Pressure`, `B1: IPAP`,
+  `B2: EPAP`).
 
-The eICU mapping treats each recorded sign of ventilation as a start: the
-episode start in `respiratoryCare` (`ventstartoffset`; a zero offset means
-"not recorded" and is dropped, repeated reports of the same start within a
-stay become one marker), `RT Vent On/Off` charted as `Start` or `Continued`,
-`O2 Device` charted as `Ventilator`, `Bi-PAP` or `CPAP`, the nurse-charted
-free-text `O2 Admin Device` naming a ventilator (`ventilator`, `vent`, a
-tracheostomy on a ventilator such as `trach to vent`) or BiPAP, CPAP or NIV
-(`venturi mask` does not count), and positive ventilator settings (`PEEP`,
-`PEEP/CPAP`, `CPAP`, `Pressure Control`, `Pressure Support`,
-`Tidal Volume (set)`, `Vent Rate`) or measurements (`Exhaled MV`,
-`Exhaled TV (patient)`, `Exhaled TV (machine)`, `Mean Airway Pressure`,
-`Peak Insp. Pressure`, `Plateau Pressure`, `B1: IPAP`, `B2: EPAP`). Text is
-matched regardless of case. Prior episodes in `respiratoryCare`
-(`priorventstartoffset`, `priorventendoffset`) are not used.
+End markers are `RT Vent On/Off` charted as `Off` or `Suspended` and the episode
+end in `respiratoryCare` (`ventendoffset`, zero dropped). Text values match
+regardless of case. Prior episodes recorded in `respiratoryCare`
+(`priorventstartoffset`, `priorventendoffset`) are not used. The markers preserve
+`stay_id`; they have no shared episode identifier and no level, so their codes
+stay `ventilation_start` and `ventilation_end`.
 
-ricu's [`vent_start`](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/inst/extdata/config/concept-dict.json#L6498)
-and [`vent_end`](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/inst/extdata/config/concept-dict.json#L6411)
-also use the prior episodes, every row of the `respFlowPtVentData` category
-and any value `off` or `Suspended`. Ours is deliberately narrower: patient
-observations such as `RR (patient)` and `SaO2`, FiO₂ and oxygen-flow settings,
-and oxygen devices other than ventilators, BiPAP and CPAP (high-flow nasal
-cannula included) are not evidence of ventilation. The six-hour
-`ventilation_window` matches the window within which
+ricu at c0efac7
+([`vent_start`](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/inst/extdata/config/concept-dict.json#L6498),
+[`vent_end`](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/inst/extdata/config/concept-dict.json#L6411))
+also uses the prior episodes, every row in the `respFlowPtVentData` category and
+any value `off` or `Suspended`. The WeavEHR selection is deliberately narrower:
+patient observations such as `RR (patient)` and `SaO2`, FiO2 and oxygen flow
+settings, and oxygen devices other than ventilators, BiPAP and CPAP (including
+high-flow nasal cannula) are not evidence of ventilation.
+
+An end stops its matching episode; overlapping identified episodes keep ventilation
+on until all have ended. Identifiers are scoped to patient and stay. A new stay
+observed in any input prevents ventilation from the old stay carrying into that
+assessment; a stay change absent from all inputs cannot be detected.
+
+`kwargs.ventilation_window` sets fallback expiry after the latest start/update.
+A linked recorded end confirms the episode until that end, even beyond the timeout;
+unidentified observations always use the configured fallback. Its boundary is
+inclusive. Expiry is evaluated at the next input event; it creates no timestamp.
+The default is `null` (no forced expiry), preserving the previous default until a
+ventilation-specific timeout is agreed. `kwargs.ventilation_id_column` can select
+a native linking field other than the default `orderid`.
+
+The eICU mapping sets `ventilation_window: 6h`, so each start marker keeps
+ventilation on for six hours unless an end stops it first. This matches the
+six hours within which
 [ricu's `vent_ind`](https://github.com/eth-mds/ricu/blob/c0efac720dbe72caaf63b361b6978a24383835bf/R/callback-cncpt.R#L280)
-pairs a start with the next end; ricu's additional 30-minute minimum duration
-is not applied. In eICU demo 2.0 the median gap between charted ventilation
-markers within a stay is 1.0h, the 95th percentile 4.9h, and 3.5% of 20,240
-gaps exceed six hours. MIMIC-IV keeps the default (no fallback expiry) because
-its procedure episodes are linked by `orderid`.
+matches a start to the next end; ricu's additional minimum duration of 30 minutes
+is not applied. MIMIC-IV links procedure episodes by `orderid` and leaves
+the fallback unset. MIMIC-III uses a six-hour fallback.
+
+The AUMCdb mappings select ricu's `mech_vent` process items: Beademen and
+Tracheostoma (invasive) and Beademen non-invasief (noninvasive), each record
+with its own start and stop. The markers carry `record_id`, the record's
+`procedure_occurrence_id` or `device_exposure_id`, and the AUMCdb mapping
+sets `ventilation_id_column: record_id` with no fallback expiry, as ricu
+uses these windows as they are. See the AUMCdb README.
+
+HiRID's ventilation comes from the charted airway code (variableid 15001552,
+"Ventilator Airway Code" in the HiRID-ICU-Benchmark variable reference), ricu's
+only HiRID source of `mech_vent`. As in ricu, codes 1-2 start invasive and 3-6
+noninvasive ventilation; any other charted code is an end. The benchmark's
+ventilation endpoint reads 3-6 as no airway instead, and the code labels are not
+checked yet (see the HiRID README). Each code holds until the next one, and the
+HiRID mapping sets `ventilation_window: 12h`. ricu's `hirid_vent` holds a code
+until the next one if that is at most 12 hours later and otherwise for four
+hours, so the two agree between codes charted up to 12 hours apart, but the last
+code of a run is held for up to 12 hours rather than four. The same codes supply
+HiRID's `gcs_unable` (ricu's `ett_gcs`): 1 for invasive ventilation, 0 for any
+other code. Its `gcs` mapping sets `gcs_unable_window: 12h`, so the correction
+holds as long as ventilation does here, and a sedated GCS is not scored while
+respiratory SOFA counts the patient as invasively ventilated.
 
 ## Compared with the references
 

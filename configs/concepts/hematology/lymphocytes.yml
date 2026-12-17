@@ -1,6 +1,9 @@
 name: lymphocytes
 version: 1.0.0
 unit: '%'
+limits:
+  min: 0
+  max: 100
 extension_columns:
   dataset: col("dataset")
   table: col("table")

@@ -1,6 +1,9 @@
 name: platelet_count
 version: 1.0.0
 unit: K/uL
+limits:
+  min: 5
+  max: 1200
 extension_columns:
   dataset: col("dataset")
   table: col("table")

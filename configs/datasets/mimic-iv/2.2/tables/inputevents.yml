@@ -61,8 +61,7 @@ columns:
     type: float32
 
 join:
-  - name: d_items
-    path: icu/d_items.csv.gz
+  - path: icu/d_items.csv.gz
     columns:
       - name: itemid
         type: int64
@@ -79,17 +78,23 @@ event_defaults:
     caregiver_id: col(caregiver_id)
     orderid: col(orderid)
     linkorderid: col(linkorderid)
+    patientweight: col(patientweight)
+
+# A Rewritten row was entered in error and replaced by a corrected one; it was never delivered.
+# As for MIMIC-III (and mimic-code there). The 2.2 demo contains none.
+filters:
+  - not (statusdescription == "Rewritten") or statusdescription == None
 
 events:
   - name: INFUSION_START
     columns:
       time: col(starttime)
-      # TODO: implement a max callback.
       code:
         - col(itemid)
         - col(label)
       extension:
         available_time: max(storetime, starttime, output=available_time)
+        infusion_end: col(endtime)
         ordercategoryname: col(ordercategoryname)
         secondaryordercategoryname: col(secondaryordercategoryname)
         ordercomponenttypedescription: col(ordercomponenttypedescription)

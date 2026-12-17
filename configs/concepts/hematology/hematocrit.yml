@@ -1,6 +1,9 @@
 name: hematocrit
 version: 1.0.0
 unit: '%'
+limits:
+  min: 15
+  max: 60
 extension_columns:
   dataset: col("dataset")
   table: col("table")

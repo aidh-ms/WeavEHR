@@ -18,8 +18,7 @@ columns:
 
 
 join:
-  - name: admissions
-    path: hosp/admissions.csv.gz
+  - path: hosp/admissions.csv.gz
     columns:
       - name: hadm_id
         type: int64

@@ -1,6 +1,9 @@
 name: chloride
 version: 1.0.0
 unit: mEq/L
+limits:
+  min: 80
+  max: 130
 extension_columns:
   dataset: col("dataset")
   table: col("table")

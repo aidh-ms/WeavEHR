@@ -41,7 +41,7 @@ configuration to supply. To limit the run to selected tables, see
 ## Files and codes
 
 Files appear under the project at
-`datasets/extraction/data/<dataset>/<version>/<table>/<EVENT>.parquet`.
+`datasets/<dataset>/<version>/extraction/data/<table>/<EVENT>.parquet`.
 Each file contains `subject_id`, `time`, `code`, `numeric_value` and
 `text_value`, plus any configured extension columns. A subject's events may
 span several files.
@@ -55,44 +55,38 @@ not map these codes to a shared vocabulary such as `heart_rate//bpm`.
 
 The extraction dataset also contains two metadata files:
 
-| File below `datasets/extraction/` | Contents |
+| File below `datasets/<dataset>/<version>/extraction/` | Contents |
 | --- | --- |
 | `metadata/codes.parquet` | Distinct codes present in the output. The `description` and `parent_codes` columns are currently null. |
 | `metadata/dataset.json` | Values supplied in the step's `dataset.metadata`, plus the WeavEHR and MEDS versions, ETL name and creation timestamp. |
 
 ## Group events by subject
 
-The built-in `ShardingStep` is configured through `config.concept_step` and
-interprets file paths as concept output. Pointing it at `Extraction` works
-without dataset or concept filters, but those filters interpret extraction
-paths incorrectly. It does not yet provide an explicit extraction-input
-mode. For extraction-only workflows, group events by `subject_id` in Polars.
+Use `extraction_step` in the [sharding configuration](../user_guide/sharding.md)
+to group native events without running harmonisation. For the
+[synthetic tutorial](../getting_started/basic_usage.md), save this as `sharding.yml`.
 
-For one dataset and version, the following writes chronologically ordered
-events into a separate directory for each subject. Selecting the five core
-columns allows files with different extension columns to be combined:
+```yaml
+name: Native
+version: 1.0.0
+config:
+  extraction_step: Extraction
+  datasets: [tutorial/1.0]
+  events: [tutorial/observations/OBSERVATION]
+  subjects_per_shard: 1
+```
 
 ```python
 from pathlib import Path
-import polars as pl
+from weavehr import ShardingStep, WeavEHRProject
 
-data = Path("output/datasets/extraction/data/mimic-iv/3.1")
-columns = ["subject_id", "time", "code", "numeric_value", "text_value"]
-partitions = pl.PartitionBy(
-    "output/subjects/data", key="subject_id", include_key=True, approximate_bytes_per_file=None
-)
-
-events = pl.concat([pl.scan_parquet(path).select(columns) for path in data.rglob("*.parquet")])
-events = events.sort(["subject_id", "time", "code"])
-events.sink_parquet(partitions, mkdir=True)
+with WeavEHRProject(Path("output/quickstart")) as project:
+    ShardingStep.load(project, Path("sharding.yml")).run()
 ```
 
-This writes subject-partitioned event files, not a fixed number of subjects
-per shard. For a separate MEDS dataset, copy the extraction dataset's
-`metadata/` directory alongside the new `data/` directory. Use a fresh output
-directory for each run. IDs are not unique across sources, so process each
-dataset/version separately; [Identity and time](../reference/dataset-notes.md)
-describes what `subject_id` represents in each source.
+The two subjects produce two files under `output/quickstart/exports/native/data/`.
+Each row retains its dataset and subject namespace. Increase `subjects_per_shard`
+for larger studies.
 
 ## Combine native events and selected concepts
 
@@ -106,17 +100,14 @@ After running the [synthetic tutorial](../getting_started/basic_usage.md),
 this example combines native temperature events with harmonised heart rates:
 
 ```python
-from pathlib import Path
-import polars as pl
+from weavehr import scan_events
 
-data = Path("output/quickstart/datasets")
-columns = ["subject_id", "time", "code", "numeric_value", "text_value"]
-native = pl.scan_parquet(data / "extraction/data/tutorial/1.0/observations/OBSERVATION.parquet")
-heart_rate = pl.scan_parquet(data / "concept/data/heart_rate/1.0.0/tutorial/1.0.parquet")
-events = pl.concat([
-    native.filter(pl.col("code") == "OBSERVATION//TEMP//degC").select(columns),
-    heart_rate.select(columns),
-]).sort(["subject_id", "time", "code"])
+events = scan_events(
+    "output/quickstart",
+    dataset="tutorial/1.0",
+    concepts="heart_rate",
+    codes="OBSERVATION//TEMP//degC",
+).sort(["subject_id", "time", "code"])
 print(events.collect())
 ```
 

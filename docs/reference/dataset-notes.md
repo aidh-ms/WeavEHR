@@ -6,7 +6,8 @@ file uses the same MEDS columns.
 
 | Source | MEDS subject | Time and representation |
 | --- | --- | --- |
-| MIMIC-IV | Native `subject_id` | Source timestamps; admissions/stays require their own identifiers |
+| MIMIC-III | `SUBJECT_ID` | Source timestamps across CareVue and MetaVision. The demo and CareVue subset overlap the parent release. |
+| MIMIC-IV and NWICU | Native `subject_id` within each source | Admissions and stays require their own identifiers. |
 | eICU | `patienthealthsystemstayid` (hospital admission) | Minute offsets reconstructed around an artificial calendar anchor; multiple ICU stays can share a subject |
 | HiRID | `patientid` | Native long-format observations and pharma records; source store times can populate `available_time` |
 | SICdb | `PatientID` | Seconds from admission; readmissions positioned using `OffsetAfterFirstAdmission` and the first admission year |
@@ -39,7 +40,7 @@ and inspect retrospective score rules before using them as online features.
 
 ## Public demos
 
-`mimic-iv-demo` and `eicu-demo` have their own dataset names. Their configuration
+`mimic-iii-demo`, `mimic-iv-demo` and `eicu-demo` have their own dataset names. Their configuration
 versions and file layouts are listed in the [reference](datasets.md); use those
 values, even if the provider's download release label differs. Demo runs test the
 pipeline on real source structure. They do not establish full-dataset coverage or

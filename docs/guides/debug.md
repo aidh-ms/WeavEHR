@@ -14,9 +14,9 @@ You can inspect each stage without rerunning the whole database.
 | Concept missing | Mapping coverage and extraction file | Check the catalogue, then inspect source codes |
 | Concept file exists but is empty | Pattern, unit, filters | Test the mapping on a few source rows |
 | Unknown column | Column declarations and callback order | Inspect the schema at that stage; fix the reference |
-| Values disappeared | Mapping filters and concept limits | Filters remove rows; simple-concept limits null values |
+| Values disappeared | Mapping filters and concept limits | Filters remove rows; concept limits flag and null values |
 | A score differs from another implementation | Alignment, missingness, episode and threshold rules | Compare the [method notes](../reference/clinical/index.md) |
-| Notebook ignores a config edit | Existing registry entry or completed step | Reload with `overwrite=True`, then rerun the step |
+| Notebook ignores a config edit | Existing registry entry or completed step | Start a fresh process and rebuild the release |
 
 Enable logs at the start of the runner:
 
@@ -33,13 +33,13 @@ After running the tutorial, open Python from the repository root:
 from pathlib import Path
 import polars as pl
 
-path = Path("output/quickstart/datasets/extraction/data/tutorial/1.0/observations/OBSERVATION.parquet")
+path = Path("output/quickstart/datasets/tutorial/1.0/extraction/data/observations/OBSERVATION.parquet")
 source = pl.scan_parquet(path)
 print(source.collect_schema())
 print(source.collect())
 ```
 
-For real data, inspect `datasets/extraction/metadata/codes.parquet` first to find
+For real data, inspect `datasets/<dataset>/<version>/extraction/metadata/codes.parquet` first to find
 candidate codes without loading the observations. It is a vocabulary, not a
 measurement-coverage report. Codes do not automatically contain dataset/table names.
 
@@ -48,13 +48,14 @@ measurement-coverage report. Codes do not automatically contain dataset/table na
 Continue in a **fresh process** or before loading other config collections:
 
 ```python
-from weavehr import ConceptStep, auto_load_configs, concept_config_registry
+from weavehr import ConceptStep, load_configs, concept_config_registry
 
-auto_load_configs(Path("example/quickstart/configs"))
+load_configs(load_bundled=False, custom_config_path=Path("example/quickstart/configs"))
 concept = concept_config_registry.get("heart_rate.1.0.0")
 assert concept is not None
-mapping = concept.get_dataset_concept("tutorial", "1.0").mappings[0]
-matched = source.filter(pl.col("code").str.contains(mapping.pattern.code))
+[definition] = concept.get_dataset_concepts("tutorial", "1.0")
+mapping = definition.mappings[0]
+matched = ConceptStep.match_pattern(source, mapping.pattern, "OBSERVATION")
 result = ConceptStep.build_mapping_frame(
     matched, concept, mapping,
     dataset="tutorial", version="1.0",
@@ -63,7 +64,9 @@ result = ConceptStep.build_mapping_frame(
 print(result.collect())
 ```
 
-This helper performs column mapping and mapping filters, without writing files.
+The tutorial has a single simple mapping document. For other sources inspect
+each document returned by `get_dataset_concepts()` and its `type`.
+`build_mapping_frame` performs column mapping and mapping filters, without writing files.
 It expects **already matched rows**; file selection, code/extension matching, and
 concept limits are outside the helper. The pipeline also tries the pattern against
 codes with the technical event name removed. The tutorial pattern handles both forms.

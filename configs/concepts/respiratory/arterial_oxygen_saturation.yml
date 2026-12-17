@@ -1,6 +1,9 @@
 name: arterial_oxygen_saturation
 version: 1.0.0
 unit: '%'
+limits:
+  min: 50
+  max: 100
 extension_columns:
   dataset: col("dataset")
   table: col("table")

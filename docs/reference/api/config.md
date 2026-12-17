@@ -22,7 +22,7 @@ references for YAML examples and processing order.
 
 ::: weavehr.steps.concept.config.concept.ConceptConfig
     options:
-      members: [load, code, get_dataset_concept]
+      members: [load, code, get_dataset_concepts]
 
 ::: weavehr.steps.concept.config.simple
     options:
@@ -36,4 +36,4 @@ references for YAML examples and processing order.
 
 ::: weavehr.steps.sharding.config.step
     options:
-      members: [CustomConfig, ShardingStepConfig]
+      members: [SubjectGroupConfig, CustomConfig, ShardingStepConfig]

@@ -1,9 +1,7 @@
 # Installation
 
 WeavEHR needs **Python 3.13 or newer**. It runs on Linux, macOS and Windows
-and has no services to set up: the dependencies are Polars, PyArrow,
-Pydantic, PyYAML and the MEDS schema package, and processing happens on
-local files.
+and processes local files without a database service.
 
 ## Install from PyPI
 
@@ -17,14 +15,15 @@ This installs the [latest release](https://pypi.org/project/weavehr/), including
 the bundled dataset and concept configurations. They load automatically when
 a step is created. Run scripts with `python` from the same environment.
 
-The [synthetic tutorial](basic_usage.md) also uses example files from the
-repository. Cloning provides those files; the installed package supplies the
-code and bundled configurations.
+For live progress in a terminal run `python -m pip install 'weavehr[progress]'`.
+The [synthetic tutorial](basic_usage.md) uses the current checkout. Install
+that revision with `python -m pip install .` in the repository root to keep
+the API, project layout and examples together.
 
 ## Check it works
 
 ```bash
-python -c "from weavehr import WeavEHRProject, ExtractionStep, ConceptStep; print('ready')"
+python -c "from weavehr import WeavEHRProject, load_configs, scan_events; print('ready')"
 ```
 
 ## Pin a version for a study

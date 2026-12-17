@@ -57,9 +57,7 @@ join:
       - subject_id
 
 post_join_callbacks:
-  - cast(admittime, "string", output=admit_text)
-  - slice_str(admit_text, 0, 4, output=admit_year_text)
-  - cast(admit_year_text, "int64", output=admit_year)
+  - cast(admittime.dt.year(), "int64", output=admit_year)
 
 event_defaults:
   subject_id: col(subject_id)
@@ -142,16 +140,4 @@ events:
         - col(discharge_location)
       extension:
         available_time: col(dischtime)
-
-  - name: IN_HOSPITAL_MORTALITY
-    columns:
-      time: col(dischtime)
-      code:
-        - const("IN_HOSPITAL_MORTALITY")
-      numeric_value: col(hospital_expire_flag)
-      extension:
-        available_time: col(dischtime)
-    filters:
-      - drop_na(time)
-      - drop_na(numeric_value)
-
+        hospital_expire_flag: replace(dischtime != None, hospital_expire_flag, None)

@@ -1,47 +1,48 @@
 # Read and shard output
 
-The output is ordinary Parquet, so this page is short: how to read one
-concept, how to combine datasets without mixing up patients, and how to shard
-by subject. The exact paths are in the
-[pipeline reference](../user_guide/pipeline.md#output-layout).
+Use [`scan_events()`](../user_guide/export.md) to select events from one
+completed release or `ShardingStep` to export a study population. For direct
+Parquet access see the [project layout](../user_guide/pipeline.md#the-project).
 
 ## Read one concept
 
-```python
-from pathlib import Path
-import polars as pl
+After the [tutorial](../getting_started/basic_usage.md), open Python from the
+repository root.
 
-project = Path("/path/to/output")
-heart_rate = pl.scan_parquet(
-    project / "datasets/concept/data/heart_rate/1.0.0/mimic-iv/3.1.parquet"
-)
-print(heart_rate.sort(["subject_id", "time"]).head(10).collect())
+```python
+from weavehr import WeavEHRProject, scan_events
+
+project = WeavEHRProject("output/quickstart", read_only=True)
+print(project.available_inputs())
+heart_rate = scan_events(project, "heart_rate", dataset="tutorial/1.0")
+print(heart_rate.sort(["subject_id", "time"]).collect())
 ```
 
-Use lazy scans for large files and sort explicitly when you need trajectories;
-row order is not guaranteed. `time` is when the event happened, not when its
-result became available; if your prediction task needs the latter, it is a
-source-specific field that you have to carry through as an extension column.
+The result contains three measurements. Sort explicitly when you need trajectories.
+The measurement time and the time a result becomes available may differ. Check the
+source and request any [extension columns](../user_guide/export.md#choosing-inputs)
+needed for the prediction task.
 
 ## Combine datasets while preserving identity
 
-Do not join different datasets on `subject_id` alone. Keep dataset and release as
-keys even when a concept did not preserve them as extension columns:
+For a project containing two completed releases, keep the dataset and
+version returned by each query.
 
 ```python
-frames = []
-for dataset, version in [("mimic-iv", "3.1"), ("eicu-crd", "2.0")]:
-    path = project / f"datasets/concept/data/heart_rate/1.0.0/{dataset}/{version}.parquet"
-    frames.append(pl.scan_parquet(path).with_columns(
-        pl.lit(dataset).alias("source_dataset"),
-        pl.lit(version).alias("source_version"),
-    ))
-combined = pl.concat(frames, how="diagonal_relaxed")
+import polars as pl
+from weavehr import scan_events
+
+combined = pl.concat([
+    scan_events("output/project", "heart_rate", dataset=release)
+    for release in ["mimic-iv/3.1", "eicu-crd/2.0"]
+])
+print(combined.group_by("dataset", "version").agg(pl.col("subject_id").n_unique()).collect())
 ```
 
-A patient's key is now `(source_dataset, source_version, subject_id)`. Two
-releases of the same source usually contain the same patients, so decide
-explicitly whether you want both.
+Use `(dataset, version, subject_id)` to identify a subject within a release.
+The same individual may appear in several releases. Check
+[identity and time](../reference/dataset-notes.md) before pooling or splitting
+data, especially where a subject represents an admission.
 
 ## Write subject-based shards
 
@@ -62,25 +63,20 @@ config:
 from pathlib import Path
 from weavehr import ShardingStep, WeavEHRProject
 
-with WeavEHRProject(Path("/path/to/output")) as project:
+with WeavEHRProject(Path("output/project")) as project:
     ShardingStep.load(project, Path("sharding.yml")).run()
 ```
 
-Files appear as `datasets/sharding/data/shard_00000.parquet`, etc., sorted by
-`subject_id`, `time`, and `code`. Empty filters mean all available values.
-Sharding does not resample, pivot to a wide table, or create train/test splits.
+Files appear under `exports/sharding/data/`. Use `(subject_namespace, subject_id)`
+as the subject key. By default each dataset has a separate namespace.
+The [sharding reference](../user_guide/sharding.md) explains how to select
+versions, carry extension columns and link sources sharing one identifier space.
 
-!!! warning "Shard one source/version at a time"
-    Sharding groups by numeric `subject_id` and retains only the five core event
-    columns. It drops dataset and stay extensions and does not remap IDs. Selecting
-    multiple datasets with overlapping IDs would mix their subjects. Use separate
-    sharding steps with explicit dataset/version filters and distinct step names.
+## Nulls, duplicates and limits
 
-## Nulls, duplicates, and limits
-
-A null `numeric_value` is not zero: some events are categorical or markers,
-and a simple mapping nulls values outside its plausibility limits rather than
-dropping the row. Mappings can also keep several observations at the same
-timestamp. Aggregation and missing-data handling are therefore yours to
-choose; the [clinical pages](../reference/clinical/index.md) say what the
-bundled scores do internally.
+A null `numeric_value` can indicate a categorical event, an unavailable value
+or a measurement outside the configured limits. Check `out_of_range` on the
+concept output. [Concept limits](../user_guide/concepts.md#concept-definitions)
+apply across mapping types by default. Multiple observations at one timestamp
+can be valid. The [clinical pages](../reference/clinical/index.md) describe
+how the bundled scores resolve ties.

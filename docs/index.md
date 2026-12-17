@@ -80,9 +80,9 @@ writes Parquet files that other tools can read directly.
   machine: Polars streams lazily, there is no database server to set up,
   and nothing leaves the computer the data is on.
 - **Honest about time and missingness.** Scores are evaluated at source
-  timestamps rather than on an hourly grid, and a missing input produces no
-  score rather than a zero. The [method pages](reference/clinical/index.md)
-  spell out every window.
+  timestamps rather than on an hourly grid, and each method handles missing inputs
+  according to its own rules. The [method pages](reference/clinical/index.md)
+  document the windows and any imputation.
 
 ## What it does not do for you
 

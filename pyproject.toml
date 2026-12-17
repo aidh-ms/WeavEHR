@@ -22,12 +22,19 @@ classifiers = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "filelock>=3.13",
     "meds>=0.4.0",
     "polars>=2.1.0",
     "pyarrow>=24.0.0",
     "pydantic>=2.13.4",
     "pyyaml>=6.0.2",
 ]
+
+[project.optional-dependencies]
+progress = ["rich>=14"]
+
+[project.scripts]
+weavehr = "weavehr.cli:main"
 
 [project.urls]
 homepage = "https://github.com/aidh-ms/WeavEHR"
@@ -61,6 +68,7 @@ dev = [
     "ruff>=0.15.17",
     "ty>=0.0.49",
     "types-pyyaml>=6.0.12.20260518",
+    "weavehr[progress]",
 ]
 docs = [
     "mkdocs>=1.6.1",

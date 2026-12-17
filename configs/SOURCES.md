@@ -86,7 +86,6 @@ resampling or cross-concept calculations.
 | `heart_rate` | `hr` | hirid, sic |
 | `hematocrit` | `hct` | sic |
 | `hemoglobin` | `hgb` | hirid, sic |
-| `in_hospital_mortality` | `death/discharge_status` | hirid |
 | `lactate` | `lact` | hirid, sic |
 | `lymphocytes` | `lymph` | sic |
 | `magnesium` | `mg` | hirid, sic |

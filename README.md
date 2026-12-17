@@ -21,8 +21,8 @@ require repeating extraction.
 Source tables, unit conversions and concept mappings are defined in YAML.
 Clinical scores and definitions, including SOFA and Sepsis-3, are implemented
 as Python transformers.
-Bundled configurations cover MIMIC-IV, eICU-CRD, AmsterdamUMCdb (via its OMOP
-export), HiRID, SICdb and NWICU; the
+Bundled configurations cover MIMIC-III, MIMIC-IV, eICU-CRD, AmsterdamUMCdb (via its OMOP
+export), HiRID, SICdb and NWICU. The
 [dataset reference](https://aidh-ms.github.io/WeavEHR/reference/datasets/)
 lists versions and coverage. Custom configurations support local hospital data.
 
@@ -46,13 +46,13 @@ Dataset and concept configurations are included in the package.
 
 ## Run the example
 
-The repository contains the example script, synthetic data and configurations.
-After installing WeavEHR, clone the repository to get these files and run the
-example with the same Python environment:
+The example uses the current project layout. Install the same revision as the
+example in a Python environment.
 
 ```bash
 git clone https://github.com/aidh-ms/WeavEHR.git
 cd WeavEHR
+python -m pip install .
 python example/quickstart/run.py
 ```
 
@@ -62,6 +62,15 @@ temperature with no concept mapping: it is present in the extraction output
 and absent from the harmonised output. The
 [tutorial](https://aidh-ms.github.io/WeavEHR/getting_started/basic_usage/)
 explains each step and shows how to modify the mapping.
+
+## Run a downloaded dataset
+
+```bash
+weavehr build output/project mimic-iv/3.1=/data/mimiciv/3.1
+```
+
+Use `scan_events()` to query a project or `ShardingStep` to write MEDS files
+grouped by subject. See the [export guide](docs/user_guide/export.md).
 
 ## Documentation
 

@@ -31,8 +31,7 @@ columns:
     type: float32
 
 join:
-  - name: patient
-    path: patient.csv.gz
+  - path: patient.csv.gz
 
     columns:
       - name: patienthealthsystemstayid

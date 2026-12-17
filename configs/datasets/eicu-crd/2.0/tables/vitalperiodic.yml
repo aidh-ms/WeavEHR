@@ -45,8 +45,7 @@ post_join_callbacks:
   - add_offset(admission_timestamp, observationoffset, output=event_timestamp)
 
 join:
-  - name: patient
-    path: patient.csv.gz
+  - path: patient.csv.gz
     columns:
       - name: patienthealthsystemstayid
         type: int64
@@ -115,7 +114,7 @@ events:
   - name: CENTRAL_VENOUS_PRESSURE
     columns:
       code:
-        - const(mmH20)
+        - const(mmH2O)
       numeric_value: col(cvp)
     filters:
       - drop_na(cvp)

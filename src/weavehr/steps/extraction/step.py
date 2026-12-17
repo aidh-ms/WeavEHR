@@ -16,9 +16,9 @@ from polars import LazyFrame
 
 from weavehr.callbacks.interpreter import parse_expr
 from weavehr.logging import get_logger
-from weavehr.steps.base.step import ConfigurableBaseStep
+from weavehr.steps.base.step import ReleaseStep
 from weavehr.steps.extraction.config.event import EventConfig
-from weavehr.steps.extraction.config.step import ExtractionStepConfig
+from weavehr.steps.extraction.config.step import DatasetConfig, ExtractionStepConfig
 from weavehr.steps.extraction.config.table import BaseTableConfig, TableConfig, TableType
 from weavehr.steps.extraction.registry import dataset_config_registry
 from weavehr.storage.project import WeavEHRProject
@@ -35,13 +35,15 @@ class _ArrowScannerAdapter:
         return self._scanner.to_batches()
 
 
-class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
+class ExtractionStep(ReleaseStep[ExtractionStepConfig, TableConfig, DatasetConfig]):
     """Data extraction step for transforming source ICU data to MEDS format.
 
     Reads CSV files specified in TableConfig objects, applies pre/post callbacks,
     performs table joins, extracts events with column mappings, and writes
     MEDS-compliant Parquet files to the workspace directory.
     """
+
+    release_field = "data"
 
     @classmethod
     def load(cls, project: WeavEHRProject, config_path: Path) -> "ExtractionStep":
@@ -57,32 +59,50 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
         config = ExtractionStepConfig.load(config_path)
         return cls(project, config, dataset_config_registry)
 
-    def extract(self) -> None:
-        """Execute the data extraction workflow.
+    @property
+    def _tables(self) -> list[TableConfig]:
+        cfg = self.release
+        return self._registry.filter(cfg.name, cfg.version, includes=cfg.includes, excludes=cfg.excludes)
 
-        For each table configuration in the registry:
-        1. Read the source table
-        2. Perform joins with related tables
-        3. Apply post-join callbacks, filters, and transformations
-        4. Extract events with column mappings
-        5. Write MEDS-compliant Parquet files
-
-        The extracted data is written to workspace_dir/dataset/table/event.parquet
-        """
-        for cfg in self._config.config.data:
-            for table in self._registry.filter(
-                cfg.name,
-                cfg.version,
-                includes=cfg.includes,
-                excludes=cfg.excludes,
+    def _validate_inputs(self) -> None:
+        if not self._tables:
+            # Earlier runs could publish a release with no selected table definitions or data.
+            if (
+                self.completion_marker.is_file()
+                and (self.configs_path / "step.yml").is_file()
+                and not (self.configs_path / "table").exists()
+                and not any(self.output_path.rglob("*.parquet"))
             ):
-                logger.info(
-                    "Extracting table %s from dataset %s (version %s)",
-                    table.name,
-                    cfg.name,
-                    cfg.version,
-                )
+                self._project.invalidate_output(self._step_name, *self._scope)
+            raise ValueError(
+                f"No tables selected for {self.release.name}/{self.release.version}. "
+                "Check the dataset version and table filters."
+            )
+
+    def setup_config(self) -> None:
+        """Snapshot the resolved tables selected for this release."""
+        self._project.require_writable()
+        for table in self._tables:
+            table.save(self.configs_path)
+
+    def extract(self) -> None:
+        """Extract the selected tables from this release into its own workspace.
+
+        For each selected table, read the source data, perform the configured
+        joins, then apply post-join callbacks, filters, and transformations.
+        Map the resulting columns to events and write one MEDS Parquet file
+        per event name at ``<table>/<event>.parquet`` under the release's step workspace.
+        """
+        cfg = self.release
+        tables = self._tables
+        logger.info("Extracting %s/%s (%d tables selected)", cfg.name, cfg.version, len(tables))
+        for table in self._progress.track("tables", len(tables), tables, lambda t: t.name):
+            logger.debug("Extracting table %s/%s/%s", cfg.name, cfg.version, table.name)
+            try:
                 self._extract(table, cfg.path)
+            except Exception as exc:
+                exc.add_note(f"While extracting {cfg.name}/{cfg.version}/{table.name}")
+                raise
 
     def _extract(self, table: TableConfig, path: Path) -> None:
         try:
@@ -91,58 +111,43 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
             logger.warning("Skipping table %s: %s", table.name, e)
             return
 
-        logger.info("Processing table %s", table.name)
-
         include_event_name = (
             table.settings.include_event_name_in_code
             if table.settings.include_event_name_in_code is not None
             else self._config.config.settings.include_event_name_in_code
         )
 
+        # Ensure output directory exists
+        assert self._workspace_dir is not None
+        output_data_path = self._workspace_dir.path / table.name
+        output_data_path.mkdir(parents=True, exist_ok=True)
+
+        # Events with the same name (e.g. one source column split by unit) share one output file
+        event_frames: dict[str, list[LazyFrame]] = {}
         for event in table.events:
             logger.debug(
                 "Processing event %s for table %s",
                 event.name,
                 table.name,
             )
+            event_frames.setdefault(event.name, []).append(self.build_event_frame(lf, event, include_event_name))
 
-            event_identifier: tuple[str, ...] = table.identifier_tuple[1:] + (event.name,)
-            event_lf = self.build_event_frame(lf, event, include_event_name)
+        sinks = [
+            pl.concat(frames, how="vertical").sink_parquet(output_data_path / f"{event_name}.parquet", lazy=True)
+            for event_name, frames in event_frames.items()
+        ]
+        if table.type == TableType.PARQUET:
+            # Parquet sources are cheap to re-read for each event (only the needed columns
+            # and row groups). Writing all events at once would run their scans side by side,
+            # which costs memory without being faster.
+            for sink in sinks:
+                sink.collect()
+        else:
+            # Writing all events in one query lets Polars parse and join the CSV once and
+            # share it between the events, instead of repeating that work for every event.
+            pl.collect_all(sinks)
 
-            assert self._workspace_dir is not None
-            output_data_path = Path(self._workspace_dir.path, *event_identifier[:-1])
-            output_data_path.mkdir(parents=True, exist_ok=True)
-
-            output_file = output_data_path / f"{event.name}.parquet"
-            logger.info(
-                "Writing event %s for table %s to %s",
-                event.name,
-                table.name,
-                output_file,
-            )
-
-            if output_file.exists():
-                logger.info(
-                    "Existing output found for event %s, appending to it",
-                    event.name,
-                )
-
-                existing_lf = pl.scan_parquet(output_file)
-
-                event_lf = pl.concat(
-                    [existing_lf, event_lf],
-                    how="vertical",
-                )
-                tmp_output_file = output_data_path / f"{event.name}.tmp.parquet"
-
-                event_lf.sink_parquet(tmp_output_file)
-                tmp_output_file.replace(output_file)
-            else:
-                event_lf.sink_parquet(output_file)
-
-            del event_lf
-
-        del lf
+        del lf, sinks
         gc.collect()
 
     @classmethod
@@ -283,6 +288,7 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
             callback_type="Event transformation",
         )
 
+        # Reorder columns
         event_lf = event_lf.select(
             [
                 pl.col("subject_id").cast(pl.Int64),
@@ -349,7 +355,7 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
             }
 
             if decimal256_columns:
-                logger.info(
+                logger.debug(
                     "Reading Parquet with PyArrow fallback for Decimal256 columns: %s",
                     sorted(decimal256_columns),
                 )
@@ -362,7 +368,7 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
                 scanner = arrow_dataset.scanner(columns=columns)
                 lf = pl.scan_pyarrow_dataset(_ArrowScannerAdapter(scanner))
             else:
-                lf = pl.scan_parquet(source)
+                lf = pl.scan_parquet(source, glob=False)
                 lf = lf.select(required_columns)
 
             # Parquet carries its own schema, so cast the non-temporal columns to
@@ -374,6 +380,7 @@ class ExtractionStep(ConfigurableBaseStep[ExtractionStepConfig, TableConfig]):
         else:
             lf = pl.scan_csv(
                 source,
+                glob=False,
                 schema_overrides=table.dtypes,
                 infer_schema=False,
                 low_memory=True,

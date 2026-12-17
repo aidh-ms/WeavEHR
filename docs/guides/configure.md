@@ -3,12 +3,13 @@
 Most studies want a subset of the bundled tables and concepts, and many want
 to change a mapping or two. Both go through the registries, which hold every
 loaded config for the lifetime of the Python process. Load the bundled set
-explicitly before you look at or replace anything:
+explicitly to inspect it. For [custom mappings](#replace-one-concept-mapping),
+start a fresh process and pass the custom root on the first call.
 
 ```python
-from weavehr import auto_load_configs, concept_config_registry, dataset_config_registry
+from weavehr import load_configs, concept_config_registry, dataset_config_registry
 
-auto_load_configs()
+load_configs()
 ```
 
 ## Select source tables
@@ -57,35 +58,39 @@ Use a fresh Python process for each differently configured pipeline. Registry
 changes also affect later steps in the same process, including notebook cells.
 For a derived or complex concept, keep its full dependency chain as well; for
 example, retaining only `sofa` removes the organ scores it needs. The
-[concept reference](../user_guide/concepts.md#dependencies) explains dependency identifiers.
+[concept reference](../user_guide/concepts.md#combining-mappings) explains dependency identifiers.
 
 ## Replace one concept mapping
 
-Copy the shared concept definition into a study config directory. Place the
-modified mapping at `study-configs/datasets/mimic-iv/3.1/mappings/heart_rate.yml`.
-Then load that definition with your mapping directory:
+Place the modified mapping at
+`study-configs/datasets/mimic-iv/3.1/mappings/heart_rate.yml`. To keep
+the other bundled files, add `study-configs/datasets/mimic-iv/3.1/extends.yml`
+with the same release as its base.
+
+```yaml
+dataset: mimic-iv
+version: "3.1"
+```
+
+In a fresh process, load the custom root **before** creating any steps.
 
 ```python
 from pathlib import Path
-from weavehr.steps.concept.config.concept import ConceptConfig
+from weavehr import load_configs
 
-custom = ConceptConfig.load(
-    Path("study-configs/concepts/heart_rate.yml"),
-    dataset_paths=[Path("study-configs/datasets/mimic-iv/3.1/mappings")],
-)
-concept_config_registry.register(custom, overwrite=True)
+load_configs(custom_config_path=Path("study-configs"))
 ```
 
-This replaces the **whole concept configuration**, including its dataset mappings.
-Supply all mapping directories you want to retain. `overwrite=True` here replaces
-an in-memory config; it does not rerun a completed step. Use a new output directory
-or set `overwrite: true` on the affected step and downstream steps.
+The CLI equivalent is `weavehr build output/project mimic-iv/3.1=/data/mimiciv/3.1 --config-root study-configs`.
+Without `extends.yml` the custom release directory replaces the entire
+bundled release. Single-document overrides merge dictionaries, while lists
+and multi-document mappings replace their inherited counterparts. See
+[inheritance](../user_guide/versioning.md) and
+[configuration precedence](../user_guide/pipeline.md#loading-configurations).
 
-To replace a table, use `dataset_config_registry.load(path, overwrite=True)` where
-`path` ends in `<dataset>/<version>/tables`. To load an entirely custom config
-collection in a fresh process, use `auto_load_configs(Path("study-configs"))` with
-`concepts/` and `datasets/` below it. That marks config loading complete; the bundled
-collection is not subsequently added automatically.
+Use `load_configs(load_bundled=False, custom_config_path=Path("study-configs"))`
+for a standalone collection. Subsequent calls in the same process ignore new
+arguments. After changing a mapping, [rebuild the affected output](rerun.md).
 
 Before running the changed mapping over a full database,
 [test it on a few rows](debug.md).
