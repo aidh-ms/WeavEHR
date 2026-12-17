@@ -11,6 +11,12 @@
   --md-accent-fg-color: #69d2c3;
   --md-hue: 195;
 }
+[data-md-color-scheme="slate"] .md-typeset .md-button {
+  --md-accent-bg-color: var(--md-default-bg-color);
+}
+[data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary) {
+  --md-primary-fg-color: var(--md-accent-fg-color);
+}
 .md-grid { max-width: 76rem; }
 .md-typeset { line-height: 1.65; }
 .md-typeset h1 { color: var(--md-default-fg-color); font-weight: 700; letter-spacing: -.025em; }
