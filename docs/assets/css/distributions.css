@@ -1,0 +1,80 @@
+.weave-profiles {
+  --ink: var(--md-accent-fg-color, #12645d);
+  --line: var(--md-default-fg-color--lightest, #d6dfdd);
+  font-variant-numeric: tabular-nums;
+}
+.weave-profiles details {
+  border: 1px solid var(--line);
+  padding: 0;
+  box-shadow: none;
+  margin: .6rem 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+.weave-profiles details > summary {
+  padding: .6em 1em;
+  cursor: pointer;
+  margin: 0 !important;
+  list-style: none;
+  font-weight: 600;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.weave-profiles details > summary::before { display: none; }
+.weave-profiles details > summary::after {
+  content: "+";
+  position: static;
+  float: right;
+  width: auto;
+  height: auto;
+  mask: none;
+  transform: none;
+  background: none;
+}
+.weave-profiles details[open] > summary::after { content: "−"; transform: none; }
+.weave-scroll { overflow-x: auto; padding: 0 .7em .7em; }
+.weave-profiles table, .weave-map table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .88em;
+  text-align: left;
+}
+.weave-profiles th, .weave-profiles td, .weave-map th, .weave-map td {
+  border-bottom: 1px solid var(--line);
+  padding: .45em .65em;
+  white-space: nowrap;
+}
+.weave-profiles th, .weave-map th { font-weight: 600; }
+.weave-profiles .weave-bins { margin-top: 1em; }
+.weave-bins th:first-child { width: 25%; }
+.weave-bins td { min-width: 9em; }
+.weave-bins td[rowspan] { text-align: center; color: var(--md-default-fg-color--light, #626e70); }
+.weave-bar {
+  position: relative;
+  text-align: right;
+  padding: .15em .55em;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.weave-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+.weave-map { --line: var(--md-default-fg-color--lightest); }
+.weave-map .weave-scroll { max-height: 65vh; padding: 0; }
+.weave-map input {
+  font: inherit;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: .2em;
+  padding: .35em .6em;
+  margin: .35em 0;
+  width: 100%;
+}
+.weave-map th, .weave-map td { text-align: center; }
+.weave-map th { background: var(--md-default-bg-color); }
+.weave-map th:first-child { position: sticky; left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 10em; }
+.weave-map thead th { position: sticky; top: 0; z-index: 1; }
+.weave-map thead th:first-child { z-index: 2; }
+.weave-map td a { display: block; background: color-mix(in srgb, var(--md-accent-fg-color) 9%, transparent); }
+.weave-map tr:hover td { background: var(--md-code-bg-color); }
