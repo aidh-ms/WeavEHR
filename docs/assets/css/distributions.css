@@ -3,6 +3,21 @@
   --line: var(--md-default-fg-color--lightest, #d6dfdd);
   font-variant-numeric: tabular-nums;
 }
+.weave-profiles nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  overflow-x: auto;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.weave-profiles nav a {
+  padding: .6em;
+  color: var(--ink);
+  font-weight: 600;
+}
+.weave-profiles details:target { scroll-margin-top: 4rem; border-color: var(--ink); }
 .weave-profiles details {
   border: 1px solid var(--line);
   padding: 0;

@@ -20,10 +20,44 @@ publication path in this build.
 
 ## Run inside the approved environment
 
-Use a read-only, completed WeavEHR project with the default Concept step and a
-separate Parquet file of index stays. Prepare these in restricted local storage
-outside any checkout. Keep temporary files, logs and reports there too. Install
-dependencies before entering the offline environment.
+Use a read-only WeavEHR project with a completed default Concept step. The
+reviewer reads existing outputs. It does not run extraction or harmonisation.
+Use the checkout that produced the project. Install dependencies before
+entering the offline environment.
+
+### Review every ICU database in one project
+
+Prepare [one index of stays per release](#define-the-denominator-first) in
+restricted storage outside any checkout. Keep temporary files, logs and
+reports there too. Under the index directory, use the relative path
+`<dataset>/<version>.parquet`, for example `hirid/1.1.1.parquet` and
+`mimic-iv/3.1.parquet`.
+
+Run this from the repository root with the paths for your project.
+
+```sh
+umask 077
+export POLARS_TEMP_DIR=/secure/tmp
+uv run --frozen --offline python scripts/concept_distributions.py \
+    --project /secure/project \
+    --index-dir /secure/indices \
+    --verified-person-keys \
+    --output /secure/review/icu-concepts.restricted.html
+```
+
+The command selects the latest completed, configured release of each ICU
+database in the project. It checks every effective mapping, including inherited
+ones. A missing index for a selected release stops the run. If MIMIC-III and
+MIMIC-IV are both present, the main report includes MIMIC-IV and a second file,
+`icu-concepts.mimic-iii.restricted.html`, contains MIMIC-III alone.
+
+### Select releases or use separate projects
+
+Use one or more `--source` arguments instead of `--project` and `--index-dir`.
+Each takes a configured database/release, a project directory and its index
+file. Every mapped concept is included automatically. Select at most one
+release per database. As in project mode, MIMIC-III is written separately
+when both MIMIC databases are requested.
 
 ```sh
 umask 077
@@ -36,9 +70,8 @@ uv run --frozen --offline python scripts/concept_distributions.py \
     --output /secure/review/icu-concepts.restricted.html
 ```
 
-Use one or more `--source` arguments. Each takes a configured database/release,
-a project directory and its index file. Use a new name ending in
-`.restricted.html` in a private directory. Open the self-contained HTML locally. It contains restricted
+For either command, use a new name ending in `.restricted.html` in an existing
+private directory. Open the self-contained HTML locally. It contains restricted
 statistics even after suppression. Never upload it to GitHub, CI, an issue,
 a shared preview or a public file store.
 
@@ -71,16 +104,33 @@ identities across databases. See [identity and time](../reference/dataset-notes.
 
 ### Read the results
 
-The script scans harmonised Parquet one concept at a time for the fixed numeric
-codes, units and bin edges in
-[`BINS`](https://github.com/aidh-ms/WeavEHR/blob/main/scripts/concept_distributions.py).
-It reads concept version 1.0.0. Absent files are omitted. Each in-stay event must
-match the expected code. Unreviewed concepts, free text, categories, drugs and
-scores have no empirical display. The breaks are for visual comparison only.
+Use the letter links or find the concept by name, then expand it to compare
+releases. The script scans one harmonised Parquet file at a time, using the
+concept version from the configuration. An unexpected in-stay code, unit or
+level stops the run. All results use events at or after the index stay's
+start and strictly before its end. Events outside this window, including
+demographics recorded before ICU admission, do not contribute.
 
-- **Coverage** uses all index stays. A usable observation has a finite value
-  without a true `out_of_range` flag and occurs at or after admission and
-  strictly before discharge.
+| Histogram | What each measured stay contributes |
+| --- | --- |
+| First value | First finite, unflagged number in the harmonised unit, including scores and rates. A tie uses the smaller value. |
+| First category | First unflagged event's configured level. A tie uses the first level in declaration order. This can distinguish an antibiotic order from an administration. |
+| Events per stay | Number of unflagged occurrences, grouped into 1, 2, 3–4 or 5+. Used for markers, single-level mappings, notes, admission type, sex and race. No text or demographic category is displayed. |
+
+Only levels defined by the mapping can label a category. The reviewer never
+reads `text_value`. A source mapping just one category shows event counts
+separately. A recorded event need not indicate exposure. For example, an
+infusion record can indicate a stop.
+
+Numeric breaks are fixed in `scripts/concept_distribution_bins.yml` and shared
+across releases. They have open tails and serve visual comparison only. New
+numeric concepts without a preset use five equal intervals across their
+configured limits, with open tails. Without two distinct limits the breaks
+are 1, 10 and 100. Inspect all measurements and the pre-limit output separately
+inside the secure environment when investigating conversions.
+
+- **Coverage** is the share of all index stays with a usable result or event.
+  An event with a true `out_of_range` flag never contributes to coverage.
 - **Repeated** is the share of measured stays with at least two usable
   observations, including repeats at the same timestamp.
 - **Flagged** uses stays with a usable result or a true flag. A stay counts once
@@ -88,10 +138,10 @@ scores have no empirical display. The breaks are for visual comparison only.
   statistic is withheld. This includes outputs produced without a flag column.
   An output that already replaced values with nulls
   cannot recover the original distribution.
-- **First value** uses the first usable observation per measured stay, with
-  the smaller value breaking exact time ties. Fixed outer bins include both
-  tails. Inspect all measurements and the pre-limit output separately inside
-  the secure environment when investigating conversions.
+- **Not mapped** means that the release has no effective mapping for this
+  concept or level. **Missing output** means that a mapping exists but the
+  configured Parquet file is absent. **Withheld** means that a statistic did
+  not pass screening or could not be assessed.
 
 ### Interpret suppression conservatively
 

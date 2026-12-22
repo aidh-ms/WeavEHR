@@ -93,7 +93,9 @@ is the share of assessed stays with a limit violation.
 The bars show the lower edge of each five-percentage-point band among measured stays.
 Intervals include their lower edge and exclude their upper edge. A single sparse bin
 withholds the entire histogram, as in the calcium ionized example.
-[Run a restricted review](../contributing/distributions.md) for definitions and safeguards.
+To check every mapped concept in your own completed projects,
+[run a restricted review](../contributing/distributions.md). The offline report
+uses numeric values, configured categories or event counts depending on the mapping.
 
 ## ICU mappings
 
