@@ -9,7 +9,7 @@ file uses the same MEDS columns.
 | MIMIC-III | `SUBJECT_ID` | Source timestamps across CareVue and MetaVision. The demo and CareVue subset overlap the parent release. |
 | MIMIC-IV and NWICU | Native `subject_id` within each source | Admissions and stays require their own identifiers. |
 | eICU | `patienthealthsystemstayid` (hospital admission) | Minute offsets reconstructed around an artificial calendar anchor; multiple ICU stays can share a subject |
-| HiRID | `patientid` | Native long-format observations and pharma records; source store times can populate `available_time` |
+| HiRID | [`patientid` (one per ICU admission)](https://physionet.org/content/hirid/1.1.1/) | Native long-format observations and pharma records. Source store times can populate `available_time`. |
 | SICdb | `PatientID` | Seconds from admission; readmissions positioned using `OffsetAfterFirstAdmission` and the first admission year |
 | OMOP / AmsterdamUMCdb | `person_id` | Exported datetime, with date fallback where configured; AUMC uses the AMSTEL OMOP representation |
 

@@ -32,6 +32,7 @@ uv run --frozen --offline python scripts/concept_distributions.py \
     --verified-person-keys \
     --source mimic-iv/3.1 /secure/mimic/project /secure/mimic/index.parquet \
     --source aumc/1.5.0 /secure/aumc/project /secure/aumc/index.parquet \
+    --source hirid/1.1.1 /secure/hirid/project /secure/hirid/index.parquet \
     --output /secure/review/icu-concepts.restricted.html
 ```
 
@@ -43,26 +44,30 @@ a shared preview or a public file store.
 
 ### Define the denominator first
 
-Choose one eligible ICU stay per distinct person using a
-prespecified rule, for example their first eligible stay when ordering is
-reliable. Include stays without measurements. Resolve ambiguous or overlapping
-windows before the run. The index needs these fields on each row.
+Choose one eligible ICU stay per patient key using a prespecified rule, for
+example the first eligible stay when ordering is reliable. Include stays
+without measurements. Resolve ambiguous or overlapping windows before the run.
+The index needs these fields on each row.
 
 | Field | Contract |
 | --- | --- |
 | `dataset`, `version` | Separate strings matching the requested release |
-| `person_id` | Unique integer surrogate for a source-verified person, linking all their admissions within the source |
+| `person_id` | Unique integer linking a person's admissions within the source. Omit for HiRID. |
 | `subject_id` | Unique integer MEDS subject for the selected stay |
 | `start`, `end` | Non-null, timezone-naive microsecond datetimes on the same clock as the events, with start before end |
 
-Use `--verified-person-keys` only after verifying the keys for every source.
-The script checks uniqueness and completeness. It cannot verify patient
-linkage. Never manufacture a person key from row numbers, stay IDs or admission
-IDs. In eICU the MEDS subject is a hospital admission. Use validated patient
-linkage within the authorised source. Skip the run if linkage is unavailable.
-HiRID is mapping-only because its identifiers do not establish unique people
-across admissions. Never try to identify people or link identities across databases.
-See [identity and time](../reference/dataset-notes.md).
+**HiRID** counts each `patientid` as a separate patient. Use one row per
+`subject_id`, which already contains `patientid`. The script ignores any
+`person_id` column. A HiRID-only run needs no `--verified-person-keys` flag.
+Readmissions receive new IDs, so the thresholds below count ICU admissions
+and cannot establish how many distinct people contributed.
+
+**All other sources** require `person_id` and `--verified-person-keys`, including
+in a mixed report with HiRID. Verify linkage within each authorised source
+before setting the flag. The script checks uniqueness and completeness only.
+For example, eICU uses a hospital admission as the MEDS subject. Skip a source
+if you cannot verify its person key. Never try to identify people or link
+identities across databases. See [identity and time](../reference/dataset-notes.md).
 
 ### Read the results
 
@@ -78,7 +83,7 @@ scores have no empirical display. The breaks are for visual comparison only.
   strictly before discharge.
 - **Repeated** is the share of measured stays with at least two usable
   observations, including repeats at the same timestamp.
-- **Flagged** uses stays with a usable result or a true flag. A person counts once
+- **Flagged** uses stays with a usable result or a true flag. A stay counts once
   if any measurement was flagged. Without complete Boolean limit flags the
   statistic is withheld. This includes outputs produced without a flag column.
   An output that already replaced values with nulls
@@ -93,7 +98,7 @@ scores have no empirical display. The breaks are for visual comparison only.
 These are proposed screening defaults for a **restricted review**. They do
 not establish anonymity, satisfy every agreement or provide differential privacy.
 
-- Require at least 200 independent people in the cohort. Require 20 people
+- Require at least 200 distinct patient keys in the cohort. Require 20 keys
   in each reported cell and its complement. Withhold the full source/concept
   profile if coverage fails, including zero and near-complete coverage.
 - Withhold the entire histogram if any bin fails, including an empty bin.
@@ -101,7 +106,7 @@ not establish anonymity, satisfy every agreement or provide differential privacy
   counts, population totals, observed extrema, individual values, quantiles,
   source strings from records, dates, sites or subgroups go into the report.
 - Withhold the repeat rate if its intersections with displayed bins include
-  a group of 1–19 people. Apply the same check to flags against the retained
+  a group of 1–19 patient keys. Apply the same check to flags against the retained
   bins and repeat groups. Check flagged-only and unassessed stays separately.
   These within-concept checks cannot cover linkage across concepts or releases.
 - Missing files, withheld results and absent mappings have different meanings.

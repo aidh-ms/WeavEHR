@@ -112,16 +112,20 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
 
-def project(tmp_path: Path, legacy: bool = False) -> list[str]:
+def project(tmp_path: Path, legacy: bool = False, release: str = "mimic-iv/3.1") -> list[str]:
+    dataset, version = release.split("/")
     data = tmp_path / "PRIVATE_PROJECT"
-    index = tmp_path / "PRIVATE_INDEX.parquet"
-    stays().write_parquet(index)
-    base = data / "datasets" / ("concept" if legacy else "mimic-iv/3.1/concept")
-    path = base / "data/heart_rate" / ("1.0.0/mimic-iv/3.1.parquet" if legacy else "1.0.0.parquet")
+    index = tmp_path / f"PRIVATE_{dataset}_INDEX.parquet"
+    cohort = stays().with_columns(dataset=pl.lit(dataset), version=pl.lit(version))
+    if dataset == "hirid":
+        cohort = cohort.drop("person_id")
+    cohort.write_parquet(index)
+    base = data / "datasets" / ("concept" if legacy else f"{release}/concept")
+    path = base / "data/heart_rate" / (f"1.0.0/{release}.parquet" if legacy else "1.0.0.parquet")
     path.parent.mkdir(parents=True)
     (base / ".complete").touch()
     events().write_parquet(path)
-    return ["mimic-iv/3.1", str(data), str(index)]
+    return [release, str(data), str(index)]
 
 
 @pytest.mark.parametrize("legacy", [True, False])
@@ -137,6 +141,7 @@ def test_offline_review_cli_is_local_exclusive_and_contains_only_bands(
     assert not result.stdout and not result.stderr
     html = output.read_text()
     assert "Restricted concept review" in html and "80–85%" in html
+    assert "HiRID" not in html
     assert all(s not in html for s in ("PRIVATE", "text_value", "2001-01", "subject_id", "<script", "http:"))
     if os.name == "posix":
         assert output.stat().st_mode & 0o777 == 0o600
@@ -144,7 +149,43 @@ def test_offline_review_cli_is_local_exclusive_and_contains_only_bands(
         write_review([source], output)
 
 
-def test_rejects_repeated_releases_bad_linkage_and_wrong_cohort(tmp_path: Path, offline: None) -> None:
+@pytest.mark.parametrize("legacy", [True, False])
+def test_hirid_counts_each_patientid_once_without_a_person_key(tmp_path: Path, offline: None, legacy: bool) -> None:
+    source = project(tmp_path, legacy, "hirid/1.1.1")
+    output = tmp_path / "hirid.restricted.html"
+    cmd = [sys.executable, str(SCRIPT), "--source", *source, "--output", str(output)]
+    result = subprocess.run(cmd, capture_output=True, check=True)
+    assert not result.stdout and not result.stderr
+    html = output.read_text()
+    assert "hirid/1.1.1" in html and "80–85%" in html and html.count("15–20%") == 6
+    assert "HiRID counts each patientid as a separate patient" in html
+    assert "PRIVATE" not in html
+
+    cohort = pl.read_parquet(source[2])
+    cohort.head(259).write_parquet(source[2])  # Only 19 admissions without a measurement.
+    assert review["read_source"](source[0], Path(source[1]), Path(source[2])) == {CODE: None}
+    pl.concat([cohort, cohort.head(1)]).write_parquet(source[2])
+    with pytest.raises(ValueError, match="distinct integer identifiers"):
+        write_review([source], tmp_path / "duplicate.restricted.html")
+
+
+def test_hirid_does_not_relax_other_sources_in_a_mixed_report(tmp_path: Path, offline: None) -> None:
+    hirid = project(tmp_path, release="hirid/1.1.1")
+    mimic = project(tmp_path)
+    output = tmp_path / "mixed.restricted.html"
+    cmd = [sys.executable, str(SCRIPT), "--source", *hirid, "--source", *mimic, "--output", str(output)]
+    result = subprocess.run(cmd, capture_output=True)
+    assert result.returncode != 0 and b"--verified-person-keys" in result.stderr
+    assert not output.exists()
+    subprocess.run([*cmd, "--verified-person-keys"], capture_output=True, check=True)
+    html = output.read_text()
+    assert "hirid/1.1.1" in html and "mimic-iv/3.1" in html and html.count("80–85%") == 2
+    stays().drop("person_id").write_parquet(mimic[2])
+    with pytest.raises(pl.exceptions.ColumnNotFoundError):
+        write_review([hirid, mimic], tmp_path / "missing.restricted.html")
+
+
+def test_rejects_repeated_releases_and_wrong_cohort(tmp_path: Path, offline: None) -> None:
     source = project(tmp_path)
     output = tmp_path / "review.restricted.html"
     for release in ("mimic-iv/3.1", "mimic-iv/2.2", "mimic-iii/1.4", "hirid/1.1.1", "site/1"):

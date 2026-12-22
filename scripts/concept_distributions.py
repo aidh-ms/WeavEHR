@@ -10,7 +10,7 @@ from pathlib import Path
 import polars as pl
 
 ROOT = Path(__file__).resolve().parents[1]
-MIN_PEOPLE = 20
+MIN_CELL_SIZE = 20
 MIN_COHORT = 200
 BAND = 5
 
@@ -53,14 +53,14 @@ class Profile:
 
 
 def band(count: int, total: int) -> int | None:
-    """Return a five-point lower bound only if the cell and its complement have enough people."""
-    if min(count, total - count) < MIN_PEOPLE:
+    """Return a five-point lower bound only if the cell and its complement have enough index stays."""
+    if min(count, total - count) < MIN_CELL_SIZE:
         return None
     return (100 * count // total // BAND) * BAND
 
 
 def validate_stays(stays: pl.DataFrame) -> None:
-    """Require one index stay per verified person and an unambiguous MEDS join."""
+    """Require one index stay per patient key and an unambiguous MEDS join."""
     for key in ("person_id", "subject_id"):
         col = stays[key]
         if not col.dtype.is_integer() or col.null_count() or col.n_unique() != stays.height:
@@ -72,7 +72,7 @@ def validate_stays(stays: pl.DataFrame) -> None:
 
 
 def summarise(stays: pl.DataFrame, events: pl.LazyFrame, code: str) -> Profile | None:
-    """Use one first finite, unflagged result per person in [start, end). Resolve ties by the smaller value."""
+    """Use the first finite, unflagged result per index stay in [start, end). Break ties by the smaller value."""
     validate_stays(stays)
     if stays.height < MIN_COHORT:
         return None
@@ -114,12 +114,12 @@ def summarise(stays: pl.DataFrame, events: pl.LazyFrame, code: str) -> Profile |
     bars = [band(count, measured.height) for count in counts]
     histogram = None if None in bars else tuple(b for b in bars if b is not None)
 
-    # A marginal may be well supported even when subtracting two related measures isolates a few people.
+    # Subtracting two well-supported measures can still isolate a few stays.
     strata = measured.with_columns(indices.alias("bin"), (pl.col("n") > 1).alias("repeat"))
     keys = ["bin"] if histogram else []
     repeated = band(int(strata["repeat"].sum()), measured.height)
     if repeated is not None:
-        if strata.group_by(*keys, "repeat").len()["len"].lt(MIN_PEOPLE).any():
+        if strata.group_by(*keys, "repeat").len()["len"].lt(MIN_CELL_SIZE).any():
             repeated = None
         else:
             keys.append("repeat")
@@ -130,8 +130,8 @@ def summarise(stays: pl.DataFrame, events: pl.LazyFrame, code: str) -> Profile |
     flagged = None
     if (
         checked["checked"].all()
-        and not any(0 < size < MIN_PEOPLE for size in (flagged_only, unassessed))
-        and strata.group_by(*keys, "flagged").len()["len"].ge(MIN_PEOPLE).all()
+        and not any(0 < size < MIN_CELL_SIZE for size in (flagged_only, unassessed))
+        and strata.group_by(*keys, "flagged").len()["len"].ge(MIN_CELL_SIZE).all()
     ):
         flagged = band(int(checked["flagged"].sum()), checked.height)
     return Profile(coverage, repeated, flagged, histogram)
@@ -168,21 +168,25 @@ def synthetic() -> dict[str, dict[str, Profile | None]]:
 def read_source(release: str, project: Path, cohort: Path) -> dict[str, Profile | None]:
     """Read only allowlisted version 1.0.0 concepts from a completed default Concept step."""
     dataset, version = release.split("/")
-    if dataset not in {"aumc", "eicu-crd", "mimic-iii", "mimic-iv", "nwicu", "sic"} or not version:
-        raise ValueError("Unsupported source or unavailable person linkage")
+    if dataset not in {"aumc", "eicu-crd", "hirid", "mimic-iii", "mimic-iv", "nwicu", "sic"} or not version:
+        raise ValueError("Unsupported source")
     if not all(part.isascii() and part.isdecimal() for part in version.split(".")):
         raise ValueError("Invalid release")
     if not (ROOT / "configs/datasets" / dataset / version).is_dir():
         raise ValueError("Unknown version")
-    stays = pl.read_parquet(
-        cohort, columns=["dataset", "version", "subject_id", "person_id", "start", "end"], glob=False
-    )
+    columns = ["dataset", "version", "subject_id", "start", "end"]
+    if dataset != "hirid":
+        columns.append("person_id")
+    stays = pl.read_parquet(cohort, columns=columns, glob=False)
     if (
         not stays.height
         or stays["dataset"].unique().to_list() != [dataset]
         or stays["version"].unique().to_list() != [version]
     ):
         raise ValueError("Cohort belongs to another release")
+    if dataset == "hirid":
+        # HiRID assigns a fresh patientid (MEDS subject_id) to each ICU admission.
+        stays = stays.with_columns(person_id=pl.col("subject_id"))
     datasets = project / "datasets"
     step = datasets / release / "concept"
     legacy = datasets / "concept"
@@ -274,6 +278,12 @@ def write_review(sources: list[list[str]], output: Path) -> None:
         seen.add(name)
         for code, profile in read_source(release, Path(project), Path(cohort)).items():
             profiles.setdefault(code, {})[release] = profile
+    hirid_note = ""
+    if "hirid" in seen:
+        hirid_note = (
+            "<p>HiRID counts each patientid as a separate patient. Readmissions receive new IDs, "
+            "so suppression thresholds count ICU admissions in HiRID.</p>"
+        )
     css = (ROOT / "docs/assets/css/distributions.css").read_text()
     report = (
         '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
@@ -281,7 +291,8 @@ def write_review(sources: list[list[str]], output: Path) -> None:
         "<title>Restricted concept review</title><style>body{font:16px/1.5 system-ui;max-width:65rem;margin:2rem auto;"
         f"padding:0 1rem}}{css}</style><main><h1>Restricted concept review</h1>"
         "<p><strong>Keep inside the approved environment. Do not publish or commit.</strong></p>"
-        "<p>One index ICU stay per person. Coverage is the share with a usable result. Repeated is the share of "
+        f"{hirid_note}"
+        "<p>One index ICU stay per patient key. Coverage is the share with a usable result. Repeated is the share of "
         "measured stays with multiple results. Flagged is the share of assessed stays with a limit violation. "
         "First values are grouped among measured stays. Bands include the lower edge and exclude the upper edge. "
         "Bar length shows the lower edge. Missing files are omitted.</p>"
@@ -296,7 +307,9 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--demo", action="store_true", help="Print synthetic HTML for the documentation")
     mode.add_argument("--source", nargs=3, action="append", metavar=("DATASET/VERSION", "PROJECT", "INDEX_STAYS"))
-    parser.add_argument("--verified-person-keys", action="store_true", help="Confirm independent person linkage")
+    parser.add_argument(
+        "--verified-person-keys", action="store_true", help="Confirm person linkage for all sources except HiRID"
+    )
     parser.add_argument("--output", type=Path, help="New *.restricted.html file outside any checkout")
     try:
         args = parser.parse_args()
@@ -307,8 +320,10 @@ def main() -> None:
             parser.error("The demo takes no additional options")
         print(render(synthetic()))
         return
-    if not args.output or not args.verified_person_keys:
-        parser.error("Local review requires --verified-person-keys and --output")
+    if not args.output:
+        parser.error("Local review requires --output")
+    if not args.verified_person_keys and any(not release.startswith("hirid/") for release, _, _ in args.source):
+        parser.error("Sources other than HiRID require --verified-person-keys")
     try:
         write_review(args.source, args.output)
     except (OSError, ValueError, TypeError, KeyError, pl.exceptions.PolarsError):
