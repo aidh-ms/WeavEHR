@@ -91,12 +91,10 @@ yet. SICdb has no rate mappings yet: its segment averages need checking on its d
 and takes weights only from `patient_weight`, whatever each dataset maps there: the admission
 weight, and in MIMIC also the daily weight. MetaVision (MIMIC) and eICU also record a weight on
 their infusion rows (`patientweight`, extracted as `SUBJECT_WEIGHT_AT_INFUSION`). Neither is
-mapped to `patient_weight`, so neither is used. In MIMIC it does not behave like a new
-measurement: on the MIMIC-IV demo, a stay's most frequent infusion weight equals its admission
-weight in 126 of 128 stays, and it stays constant through 126 of 138 stays. Mapped as a
-`patient_weight`, it changed the latest weight at 709 of 14,008 MAP times (12 patients, median
-5 kg), and with it every concept that reads that weight, such as AKI's urine-output criterion.
-eICU's infusion weight has not been checked.
+mapped to `patient_weight`, so neither is used. The MIMIC-IV demo review suggested that infusion
+weights often repeat an admission weight. Counting them as new measurements
+would change weight-dependent calculations, including urine-output AKI.
+The eICU infusion weight has not been checked.
 
 1. The latest `patient_weight` at or before the event, of the same subject, even from an
    earlier admission: an approximate older weight is better than losing the rate. A weight
@@ -141,8 +139,8 @@ unusual dosing:
 | Phenylephrine | 20 mcg/kg/min | WeavEHR: about twice the highest ICU doses, below most per-minute doses charted as per kg |
 | Vasopressin | 1 unit/min | WeavEHR: 10x the US label maximum (0.1), below an hourly dose charted as per minute |
 
-Examples are an eICU "Epinephrine (mg/kg/min)" 0.15, which would be 150 mcg/kg/min, and MIMIC-III
-CareVue vasopressin charted as 1.2 `Umin`: the usual dose of 1.2 units per *hour*.
+Check whether a source records milligrams or micrograms and whether
+a dose refers to an hour or a minute before interpreting a flagged rate.
 
 ## Cardiovascular SOFA
 
@@ -151,10 +149,7 @@ CareVue vasopressin charted as 1.2 `Umin`: the usual dose of 1.2 units per *hour
 expiry, counting neither as a rate nor as off. See
 [Cardiovascular SOFA](concepts.md#cardiovascular-sofa) for its expiry and overlap rules.
 HiRID's average pressor rates apply from the start of each interval and hold until the next
-record of the infusion, which states a new rate, a stop or an unknown rate. Infusions are
-charted about every 15 minutes and almost all have a recorded stop, so HiRID's
-`pressor_window` (48h, the MIMIC-IV value) only bounds the rare longer interval between two
-records.
+record of the infusion, which states a new rate, a stop or an unknown rate. The 48-hour fallback bounds long gaps between records.
 
 ## Adding a dataset or drug
 
@@ -170,36 +165,15 @@ records.
 ## Public-demo comparison
 
 `scripts/compare_vasopressor_demos.py` runs the real extraction and concept steps of this
-checkout and of a baseline checkout on the public demos and prints aggregate differences. On
-the MIMIC-IV 2.2, eICU-CRD 2.0 and MIMIC-III 1.4 demos, against `2ecccb76` (before the
-vasopressor work):
+checkout and a baseline checkout on the public demos. Keep the output
+local. When comparing against `2ecccb76`, check these changes.
 
-| Drug | MIMIC-IV | eICU | MIMIC-III |
-| --- | --- | --- | --- |
-| Norepinephrine | 1,156 → 1,156 (3 nulled by the limit) | 190 → 2,600 (1 nulled) | 0 → 1,536 |
-| Epinephrine | 46 → 46 | 4 → 116 (6 nulled) | 0 → 2 |
-| Dopamine | 38 → 38 | 217 → 231 | 0 → 536 |
-| Dobutamine | 64 → 64 | 325 → 327 | 0 → 30 |
-| Phenylephrine | 786 → 786 | 88 → 343 | 0 → 886 |
-| Vasopressin | 55 → 100 | 261 → 270 | 0 → 211 (29 nulled) |
-
-- **MIMIC-IV** catecholamine events equal the baseline except three norepinephrine settings above
-  3 mcg/kg/min (7.6, 7.2 and 3.2), now null, that is, unknown. Vasopressin changes on purpose:
-  the baseline took the delivered rate at segment ends, now settings at starts and stops.
-  Cardiovascular SOFA (with MAP) differs in 5 of 15,060 assessments.
-- **eICU** gains the `mcg/min` rows, converted with the admission weight (positive
-  norepinephrine rates: median 0.085, 95th percentile 0.50 mcg/kg/min). The baseline only read
-  drug names ending in `(mcg/kg/min)`. A rate charted before the admission weight, or without
-  one, has no value; its stop needs none. Four "epinephrine 10 mcg/kg/min" and two "Epinephrine
-  (mg/kg/min)" rows are nulled by the limit. Zeros charted per volume (`ml/hr`) or without a
-  unit are stops too: none of the 149 on the demo falls at the time of a dose rate of its drug,
-  or between two dose rates less than an hour apart. Cardiovascular SOFA (no MAP extracted) goes
-  from 729 to 3,067 assessments, mean 2.30 to 2.59. Each of the 45 zero scores within an hour
-  after a positive norepinephrine rate follows a charted zero rate, not a dropped rate.
-- **MIMIC-III** had no rate mappings before. 29 CareVue vasopressin rates of 1.2 `Umin`, hourly
-  doses charted as per minute, are nulled by the limit. The demo has no CareVue items charted per
-  minute without weight (30047, 30044, 30127), so it does not exercise the weight lookup; the tests
-  do.
+- **MIMIC-IV** uses settings at starts and stops in place of delivered
+  vasopressin rates at segment ends. Check limit flags on catecholamines.
+- **eICU** converts `mcg/min` using available weight. A stop needs no
+  weight. Include zeros with volume units and zeros with no unit.
+- **MIMIC-III** introduces rate mappings. Check the CareVue time units and
+  use synthetic tests for weight lookups absent from the demo.
 
 ## Limitations
 

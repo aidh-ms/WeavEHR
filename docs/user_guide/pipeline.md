@@ -19,7 +19,8 @@ from pathlib import Path
 from weavehr import WeavEHRProject
 
 with WeavEHRProject(Path("output/project")) as project:
-    ...
+    data:
+    - {name: mimic-iv, version: "3.1", path: /data/mimic/3.1}
 ```
 
 Opening an existing project reuses its data by default. Passing `overwrite=True` to
@@ -41,7 +42,7 @@ Extraction and optional harmonisation produce the inputs to the export phase.
 
 | Step | Input | Output |
 | --- | --- | --- |
-| `ExtractionStep` | Raw source tables (CSV/CSV.GZ) | Dataset-level MEDS events |
+| `ExtractionStep` | Raw source tables (CSV, CSV.GZ or Parquet) | Dataset-level MEDS events |
 | `ConceptStep` | An extraction step's output | Harmonised, dataset-agnostic concept events |
 | Export with `ShardingStep` | A concept or extraction step's output | Subject-oriented MEDS shards on disk |
 | Export with `scan_events()` | Selected concepts and/or extracted events for a cohort | An interactive Polars query |
@@ -136,7 +137,8 @@ dataset:                  # optional metadata written to the output dataset.json
     site: my-site
 
 config:                   # step-specific settings, see the respective guide
-  ...
+  data:
+    - {name: mimic-iv, version: "3.1", path: /data/mimic/3.1}
 ```
 
 ## Configuration identifiers

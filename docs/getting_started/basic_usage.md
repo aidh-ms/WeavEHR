@@ -1,98 +1,130 @@
-# Basic Usage
+# Your first pipeline
 
-This walkthrough extracts MIMIC-IV into MEDS format and harmonises it into clinical concepts. It assumes you have [installed WeavEHR](installation.md), cloned the repository (for the bundled configs in `configs/`), and downloaded MIMIC-IV 3.1 from PhysioNet.
+In this tutorial you will turn four synthetic observations into three
+harmonised heart-rate events, look at every file the pipeline wrote, and
+change the mapping that produced them. Nothing here needs dataset
+credentials, a database, or patient data, and the whole thing takes about
+ten minutes.
 
-A complete, runnable version of this walkthrough is in [`example/pipeline.ipynb`](https://github.com/aidh-ms/WeavEHR/blob/main/example/pipeline.ipynb).
+## 1. Install and get the example files
 
-## 1. Configure the extraction step
+Use Git and a Python 3.13 or newer environment. Install the checked-out
+revision so the examples match the available API and project layout.
 
-Create `config/extraction.yml` in your working directory. It tells WeavEHR which table configurations to load and where your raw data lives:
-
-```yaml
-name: Extraction
-version: 1.0.0
-
-config:
-  data:
-    - name: mimic-iv
-      version: "3.1"
-      path: /path/to/physionet.org/files/mimiciv/3.1
+```bash
+git clone https://github.com/aidh-ms/WeavEHR.git
+cd WeavEHR
+python -m pip install .
 ```
 
-Each `config.data` entry selects a dataset version and its raw input directory. WeavEHR loads its bundled table definitions automatically.
+Run the remaining commands from the repository root. See
+[installation](installation.md) for PyPI and version pinning.
 
-## 2. Configure the concept step
+## 2. Run the example
 
-Create `config/concept.yml`:
-
-```yaml
-name: Concept
-version: 1.0.0
-
-config:
-  extraction_step: Extraction
-  mapping_configs:
-    - name: mimic-iv
-      version: "3.1"
+```bash
+python example/quickstart/run.py
 ```
 
-`extraction_step` names the input step. Each entry in `mapping_configs` selects the release to harmonise using its registered mappings.
+The script calls `load_configs(load_bundled=False, custom_config_path=HERE / "configs")`
+to load just the tutorial definitions, then runs extraction and harmonisation.
 
-## 3. Run the pipeline
+```python
+with WeavEHRProject(output) as project:
+    ExtractionStep.load(project, HERE / "extraction.yml").run()
+    ConceptStep.load(project, HERE / "concept.yml").run()
+```
+
+(The full script, with imports and the `--output` flag, is
+[`example/quickstart/run.py`](https://github.com/aidh-ms/WeavEHR/blob/main/example/quickstart/run.py).)
+It prints the result:
+
+| subject_id | time | code | numeric_value |
+| --- | --- | --- | --- |
+| 1 | 2024-01-01 08:00:00 | `heart_rate//bpm` | 80 |
+| 1 | 2024-01-01 08:05:00 | `heart_rate//bpm` | 82 |
+| 2 | 2024-01-02 10:00:00 | `heart_rate//bpm` | 90 |
+
+Three things to notice. The source charted heart rate under two labels, `HR`
+and `PULSE`, and both became `heart_rate//bpm`. The fourth source row, a
+temperature, is not here: it was extracted but nothing maps it to a concept,
+so it stays behind. And the five minutes between the first two measurements
+are preserved exactly; WeavEHR does not bin to the hour.
+
+To run the same example through the command line in a separate project, use
+
+```bash
+weavehr build output/quickstart-cli tutorial/1.0=example/quickstart/data --config-root example/quickstart/configs
+```
+
+## 3. Read the result
+
+Start Python with `python` and read the concept file like any
+other Parquet file:
 
 ```python
 from pathlib import Path
+import polars as pl
 
-from weavehr import WeavEHRProject, ExtractionStep, ConceptStep
-
-config_path = Path.cwd() / "config"
-project_path = Path.cwd() / "output" / "project"
-
-with WeavEHRProject(project_path) as project:
-    extraction_step = ExtractionStep.load(project, config_path / "extraction.yml")
-    extraction_step.run()
-
-    concept_step = ConceptStep.load(project, config_path / "concept.yml")
-    concept_step.run()
+output = Path("output/quickstart")
+heart_rate = pl.read_parquet(
+    output / "datasets/tutorial/1.0/concept/data/heart_rate/1.0.0.parquet"
+)
+print(heart_rate.sort(["subject_id", "time"]))
 ```
 
-The `weavehr` command does steps 1–3 in one go, for one or more releases with all their concepts:
+`subject_id`, `time`, `code`, `numeric_value` and `text_value` are the MEDS
+event columns. This example also keeps `dataset` and `table` as provenance.
+`text_value` is null because the source only has numbers.
+
+| Below `output/quickstart/` | What it is |
+| --- | --- |
+| `datasets/tutorial/1.0/extraction/data/observations/OBSERVATION.parquet` | All four source observations, with source codes |
+| `datasets/tutorial/1.0/concept/data/heart_rate/1.0.0.parquet` | The three harmonised heart rates |
+| `datasets/tutorial/1.0/concept/metadata/codes.parquet` | The output vocabulary (here, one code) |
+| `datasets/tutorial/1.0/<step>/configs/` | Snapshots of the configs the run used |
+
+Open the extraction file too: that is where the temperature went, and where
+you would go first when a value you expected is missing from a concept.
+With source codes such as `OBSERVATION//HR//bpm`, this file is already a MEDS
+event stream for model training; the concept step produces a second output
+with shared clinical codes.
+
+## 4. Change the mapping
+
+Three files decide what happened above. The table config tells extraction how
+to read `observations.csv`; the concept definition names the output and its
+unit; and the mapping connects the two for this dataset:
+
+```yaml
+--8<-- "example/quickstart/configs/datasets/tutorial/1.0/mappings/heart_rate.yml"
+```
+
+`table` and `event` say which extracted file to look in, `code` is a regular
+expression over the source codes, and the expression under `columns` passes
+the value through unchanged. The concept definition it feeds is just as small:
+
+```yaml
+--8<-- "example/quickstart/configs/concepts/heart_rate.yml"
+```
+
+Now remove `|PULSE` from the mapping's `code` and run again, into a fresh
+output directory:
 
 ```bash
-weavehr build output/project mimic-iv/3.1=/path/to/physionet.org/files/mimiciv/3.1 eicu-crd/2.0=/path/to/eicu-crd/2.0
+python example/quickstart/run.py --output output/quickstart-hr-only
 ```
 
-Each release is given as `<name>/<version>=<raw files>`. The command names the steps Extraction and Concept as
-above, skips completed releases unless given `--overwrite`, and takes
-`--config-root` for your own [configuration root](../user_guide/pipeline.md#loading-configurations).
+Two heart-rate events this time. Put `|PULSE` back when you are done.
 
-Extraction and concepts skip completed releases by default. Adding a release processes just that release. To rebuild one, select it in the step YAML and set `overwrite: true`.
+WeavEHR reuses completed releases when their step settings are unchanged.
+Editing a mapping alone requires a fresh output directory or an explicit
+[rebuild of the concept step](../guides/rerun.md).
 
-To see what is happening during a run, enable logging:
+## Where next
 
-```python
-from weavehr.logging import configure_logging
-
-configure_logging(level="INFO")  # or "DEBUG"
-```
-
-## 4. Explore the output
-
-For MIMIC-IV 3.1, the results are in `datasets/mimic-iv/3.1/extraction/` and `datasets/mimic-iv/3.1/concept/`. Each directory contains its Parquet data, metadata and saved configuration.
-
-All data files share the MEDS event schema — `subject_id`, `time`, `code`, `numeric_value`, `text_value` — plus any extension columns the configs define (e.g. `hadm_id`, `stay_id`). Query one release with `scan_events()`:
-
-```python
-from weavehr import scan_events
-
-heart_rate = scan_events(project_path, "heart_rate.1.0.0", dataset="mimic-iv/3.1").collect()
-```
-
-`metadata/codes.parquet` lists every distinct code in a dataset — useful for discovering what was extracted and for building concept mappings of your own.
-
-## Next steps
-
-- [The pipeline in depth](../user_guide/pipeline.md) — projects, steps, registries, and the output layout
-- [Extraction configuration](../user_guide/extraction.md) — add or adapt source tables and events
-- [Concept configuration](../user_guide/concepts.md) — define and map clinical concepts
-- [Expression language](../user_guide/expressions.md) — the callback expressions used throughout the configs
+You have now seen the whole pipeline at its smallest. If you have a dataset
+downloaded, [run it](../guides/run-dataset.md); the two step configs are the
+same shape as the tutorial's. If you would like the vocabulary first (tables,
+mappings, concepts, registries, projects), read
+[how it fits together](overview.md).
