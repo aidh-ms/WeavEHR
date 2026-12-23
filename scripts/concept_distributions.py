@@ -216,6 +216,9 @@ class Profile:
     repeated: Band | None
     flagged: Band | None
     histogram: tuple[Band | None, ...] | None
+    values_excluded: Band | None = None
+    subjects_lost: Band | None = None
+    limits_unavailable: bool = False
 
 
 def band(count: int, total: int) -> Band | None:
@@ -272,6 +275,49 @@ def subject_count(files: list[pl.LazyFrame]) -> int:
     return subjects.height
 
 
+def with_limits(
+    profile: Profile, n_subjects: int, observed: pl.DataFrame, strata: pl.DataFrame, keys: list[str]
+) -> Profile:
+    """Screen the three limit rates together, including subjects with no remaining measurement."""
+    if "checked" not in observed.columns or not observed["checked"].all():
+        return replace(profile, limits_unavailable=True)
+
+    assessed = observed.filter((pl.col("kept") > 0) | (pl.col("excluded") > 0))
+    lost = int((assessed["kept"] == 0).sum())
+    flagged = int((assessed["excluded"] > 0).sum())
+    # Subjects outside the histogram either had only exclusions or no measurement.
+    # A subject can lose every number but still have a coded event in a categorical histogram.
+    outside = int((assessed["n"] == 0).sum())
+    unassessed = n_subjects - strata.height - outside
+    if assessed.is_empty() or any(0 < size < MIN_CELL_SIZE for size in (outside, unassessed)):
+        return profile
+    # Protect the group with both kinds of measurement against subtraction of the two subject rates.
+    if not strata.is_empty():
+        cells = strata.group_by(*keys, pl.col("excluded") > 0, pl.col("kept") > 0).len()
+        if cells["len"].lt(MIN_CELL_SIZE).any():
+            return profile
+
+    excluded = int(assessed["excluded"].sum())
+    kept = int(assessed["kept"].sum())
+    values_excluded = band(excluded, excluded + kept)
+    # A prolific subject can dominate a measurement-weighted rate even with enough distinct IDs.
+    # At either endpoint the rate is independent of every subject's measurement count.
+    if (
+        excluded
+        and kept
+        and (
+            assessed["excluded"].gt(excluded // MIN_CELL_SIZE).any() or assessed["kept"].gt(kept // MIN_CELL_SIZE).any()
+        )
+    ):
+        values_excluded = None
+    return replace(
+        profile,
+        flagged=band(flagged, assessed.height),
+        values_excluded=values_excluded,
+        subjects_lost=band(lost, assessed.height),
+    )
+
+
 def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Profile | None:
     """Reduce each subject's full record to one result, peak AKI stage, level or event count."""
     if n_subjects < MIN_COHORT:
@@ -305,15 +351,28 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
         result = pl.lit(None)
     else:
         result = usable.sort_by("time", "value", nulls_last=True).drop_nulls().first()
+    # A coded infusion event can have a category but no numeric measurement.
+    numeric = "numeric_value" in schema and schema["numeric_value"].is_numeric()
+    check_limits = spec.has_limits and numeric and "out_of_range" in schema
+    columns = [pl.col("subject_id"), pl.col("time"), code, value.alias("value"), flag.alias("flag")]
+    checks = []
+    if check_limits:
+        checks = [
+            pl.col("flag").cast(pl.UInt64).sum().alias("excluded"),
+            pl.col("flag").is_not_null().all().alias("checked"),
+        ]
+        if spec.kind in {"level", "count"}:
+            columns.append(pl.col("numeric_value"))
+            kept = pl.col("numeric_value").is_finite() & ~pl.col("flag")
+            checks.append(kept.cast(pl.UInt64).sum().alias("kept"))
     observed = (
-        events.select("subject_id", "time", "code", value.alias("value"), flag.alias("flag"))
+        events.select(columns)
         .group_by("subject_id")
         .agg(
             mismatch.any().alias("mismatch"),
             result.alias("result"),
-            valid.sum().alias("n"),
-            pl.col("flag").any().alias("flagged"),
-            pl.col("flag").is_not_null().all().alias("checked"),
+            valid.cast(pl.UInt64).sum().alias("n"),
+            *checks,
         )
         .collect(engine="streaming")
     )
@@ -321,12 +380,15 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
         if spec.kind == "stage":
             raise ReviewError("Expected the configured AKI code and integer stages from 0 to 3.")
         raise ReviewError("Unexpected code, unit or level. Check that the mappings match the Concept outputs.")
+    if check_limits and spec.kind in {"value", "stage"}:
+        observed = observed.with_columns(kept=pl.col("n"))
     measured = observed.filter(pl.col("n") > 0)
     coverage = band(measured.height, n_subjects)
     if coverage is None:
         return None
     if measured.is_empty():
-        return Profile(0, None, None, None)
+        empty = Profile(0, None, None, None)
+        return with_limits(empty, n_subjects, observed, measured, []) if spec.has_limits else empty
 
     if spec.kind in {"level", "stage"}:
         indices = measured["result"].cast(pl.UInt32)
@@ -352,18 +414,8 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
         else:
             keys.append("repeat")
 
-    checked = observed.filter((pl.col("n") > 0) | pl.col("flagged"))
-    flagged_only = checked.height - measured.height
-    unassessed = n_subjects - checked.height
-    flagged = None
-    if (
-        spec.has_limits
-        and checked["checked"].all()
-        and not any(0 < size < MIN_CELL_SIZE for size in (flagged_only, unassessed))
-        and strata.group_by(*keys, "flagged").len()["len"].ge(MIN_CELL_SIZE).all()
-    ):
-        flagged = band(int(checked["flagged"].sum()), checked.height)
-    return Profile(coverage, repeated, flagged, histogram)
+    profile = Profile(coverage, repeated, None, histogram)
+    return with_limits(profile, n_subjects, observed, strata, keys) if spec.has_limits else profile
 
 
 @dataclass(frozen=True)
@@ -401,6 +453,9 @@ def synthetic() -> Profiles:
                 code=pl.lit(code),
                 out_of_range=(pl.col("subject_id") % (6 + 250 * offset) == 0) & (pl.int_range(pl.len()) >= n_subjects),
             )
+            if code == "heart_rate//bpm" and offset:
+                events = events.with_columns(out_of_range=pl.col("numeric_value").is_not_null())
+            events = events.with_columns(numeric_value=pl.when(~pl.col("out_of_range")).then("numeric_value"))
             spec = Distribution(code, "1.0.0", (code,), "value", tuple(cuts))
             result[code][label] = Entry(spec, summarise(n_subjects, events.lazy(), spec))
     return result
@@ -418,6 +473,9 @@ def synthetic_project() -> Profiles:
             entries = result.setdefault(spec.code, {})
             if noise.random() < 0.03:
                 entries[f"Example {letter}"] = Entry(spec, None, missing=True)
+                continue
+            if spec.code == "heart_rate//bpm" and letter == "B":
+                entries["Example B"] = Entry(spec, Profile(0, None, 100, None, 100, 100))
                 continue
             n = len(spec.labels)
             centre, spread = shape.uniform(0.3, 0.7) * (n - 1), shape.uniform(0.24, 0.36) * n
@@ -437,17 +495,22 @@ def synthetic_project() -> Profiles:
             coverage = band(measured, n_subjects)
             profile = None
             if coverage is not None:
-                repeated = band(int(measured * noise.uniform(0.4, 0.95)), measured)
+                repeats = int(measured * noise.uniform(0.4, 0.95))
+                repeated = band(repeats, measured)
                 if spec.kind == "count":
                     repeated = band(measured - counts[0], measured) if bars and bars[0] is not None else None
-                profile = Profile(
-                    coverage,
-                    repeated,
-                    band(int(measured * noise.choice((0.004, 0.01, 0.02, 0.03) * 8 + (0.16,))), measured)
-                    if spec.has_limits and noise.random() < 0.8
-                    else None,
-                    bars,
-                )
+                profile = Profile(coverage, repeated, None, bars)
+                if spec.has_limits and noise.random() < 0.8:
+                    # Invent one excluded measurement per affected subject. Some have no remaining result.
+                    flagged = int(measured * noise.choice((0.004, 0.01, 0.02, 0.03) * 8 + (0.16,)))
+                    lost = min(flagged // 3, n_subjects - measured) if flagged >= 3 * MIN_CELL_SIZE else 0
+                    if flagged == 0 or flagged >= MIN_CELL_SIZE:
+                        profile = replace(
+                            profile,
+                            flagged=band(flagged, measured + lost),
+                            values_excluded=band(flagged, measured + repeats + flagged),
+                            subjects_lost=band(lost, measured + lost),
+                        )
             entries[f"Example {letter}"] = Entry(spec, profile)
     return result
 
@@ -505,7 +568,7 @@ def interval(lower: Band | None) -> str:
 class Finding:
     """A notable pattern, computed from displayed bands alone. It discloses nothing beyond them."""
 
-    kind: Literal["differs", "coverage", "flagged", "missing", "withheld"]
+    kind: Literal["differs", "coverage", "flagged", "excluded", "missing", "withheld"]
     text: str
     releases: tuple[str, ...]
 
@@ -602,7 +665,16 @@ def findings(sources: dict[str, Entry], gaps: Gaps) -> list[Finding]:
         if coverage[high][0] - coverage[low][1] >= UNEVEN_COVERAGE:
             text = f"Coverage is far lower in {low} than in {high}."
             result.append(Finding("coverage", text, (low,)))
-    flagged = [n for n, e in sources.items() if e.profile and edges(e.profile.flagged or 0)[0] >= HIGH_FLAGGED]
+    excluded = [n for n, e in sources.items() if e.profile and e.profile.values_excluded == 100]
+    if excluded:
+        result.append(
+            Finding("excluded", f"Limits excluded 100% of measurements in {join_names(excluded)}.", tuple(excluded))
+        )
+    flagged = [
+        n
+        for n, e in sources.items()
+        if n not in excluded and e.profile and edges(e.profile.flagged or 0)[0] >= HIGH_FLAGGED
+    ]
     if flagged:
         text = f"{join_names(flagged)}: at least {HIGH_FLAGGED}% of assessed subjects have a value outside the limits."
         result.append(Finding("flagged", text, tuple(flagged)))
@@ -636,17 +708,16 @@ NO_FILE = "Missing output"
 NO_PROFILE = "Withheld. The cohort or a group with or without a result is too small."
 NO_HISTOGRAM = "Withheld. At least one group is too small to show."
 NO_RESULTS = "No usable results"
+ALL_EXCLUDED = "All values excluded by limits"
 MASK = '<span aria-label="Withheld">*</span>'
 
 
 def metric(entry: Entry, name: str) -> str:
     if entry.profile is None:
         return '<td class="weave-none"></td>'
-    if name == "flagged" and not entry.spec.has_limits:
-        return '<td class="weave-none">No limits</td>'
-    if name != "coverage" and entry.profile.coverage == 0:
-        return '<td class="weave-none">—</td>'
     lower = getattr(entry.profile, name)
+    if lower is None and entry.profile.coverage == 0:
+        return '<td class="weave-none">—</td>'
     if lower is None:
         return '<td class="weave-metric is-withheld">Withheld</td>'
     return f'<td class="weave-metric">{meter(lower)}{interval(lower)}</td>'
@@ -681,8 +752,7 @@ def render_histograms(entries: dict[str, Entry], heading: str, odd: tuple[str, .
         f'<table class="weave-hist" style="--top:{top}"><thead><tr><th scope="col" rowspan="2">Release</th>'
         f'<th scope="colgroup" colspan="{len(labels)}">{escape(heading)} <small>% of measured subjects</small></th>'
         '<th scope="col" rowspan="2">Coverage<small>of all subjects</small></th>'
-        '<th scope="col" rowspan="2">Repeated<small>of measured</small></th>'
-        '<th scope="col" rowspan="2">Flagged<small>of assessed</small></th></tr><tr>'
+        '<th scope="col" rowspan="2">Repeated<small>of measured</small></th></tr><tr>'
     ]
     parts.extend(f'<th scope="col" class="weave-bin">{escape(label)}</th>' for label in labels)
     parts.append("</tr></thead><tbody>")
@@ -691,7 +761,9 @@ def render_histograms(entries: dict[str, Entry], heading: str, odd: tuple[str, .
         if entry.missing or entry.profile is None or entry.profile.histogram is None:
             kind = "is-missing" if entry.missing else "is-withheld"
             text = NO_FILE if entry.missing else NO_PROFILE if entry.profile is None else NO_HISTOGRAM
-            if entry.profile and entry.profile.coverage == 0:
+            if entry.profile and entry.profile.values_excluded == 100:
+                kind, text = "is-excluded", ALL_EXCLUDED
+            elif entry.profile and entry.profile.coverage == 0:
                 kind, text = "weave-none", NO_RESULTS
             parts.append(f'<td class="weave-state {kind}" colspan="{len(labels)}"><span>{text}</span></td>')
         else:
@@ -706,7 +778,7 @@ def render_histograms(entries: dict[str, Entry], heading: str, odd: tuple[str, .
                         f'<td class="weave-bin" style="--lo:{low};--hi:{high}"><i class="weave-bar"></i>'
                         f"<span>{interval(value)}</span></td>"
                     )
-        parts.extend(metric(entry, name) for name in ("coverage", "repeated", "flagged"))
+        parts.extend(metric(entry, name) for name in ("coverage", "repeated"))
         parts.append("</tr>")
     parts.append("</tbody></table>")
     return "".join(parts)
@@ -725,7 +797,9 @@ def render_levels(entries: dict[str, Entry], heading: str, odd: tuple[str, ...])
                 if index == 0:
                     kind = "is-missing" if entry.missing else "is-withheld"
                     text = NO_FILE if entry.missing else "Withheld"
-                    if entry.profile and entry.profile.coverage == 0:
+                    if entry.profile and entry.profile.values_excluded == 100:
+                        kind, text = "is-excluded", ALL_EXCLUDED
+                    elif entry.profile and entry.profile.coverage == 0:
                         kind, text = "weave-none", NO_RESULTS
                     parts.append(f'<td class="weave-state {kind}" rowspan="{len(labels)}"><span>{text}</span></td>')
             elif label not in entry.spec.labels:
@@ -740,12 +814,38 @@ def render_levels(entries: dict[str, Entry], heading: str, odd: tuple[str, ...])
                 )
         parts.append("</tr>")
     parts.append("</tbody><tfoot>")
-    for name, note in (("coverage", "of all subjects"), ("repeated", "of measured"), ("flagged", "of assessed")):
+    for name, note in (("coverage", "of all subjects"), ("repeated", "of measured")):
         parts.append(f'<tr><th scope="row">{name.capitalize()} <small>{note}</small></th>')
         for entry in entries.values():
             parts.append(metric(entry, name))
         parts.append("</tr>")
     parts.append("</tfoot></table>")
+    return "".join(parts)
+
+
+def render_limits(entries: dict[str, Entry]) -> str:
+    """Keep the three limit rates together without widening the histogram."""
+    if not any(e.spec.has_limits for e in entries.values()):
+        return '<p class="weave-absent">No limits</p>'
+    parts = [
+        '<div class="weave-scroll"><table class="weave-levels weave-limits">'
+        '<caption>Effect of limits</caption><thead><tr><th scope="col">Release</th>'
+        '<th scope="col">Flagged<small>of assessed subjects</small></th>'
+        '<th scope="col">Values excluded<small>of measurements</small></th>'
+        '<th scope="col">Subjects lost<small>of assessed subjects</small></th></tr></thead><tbody>'
+    ]
+    for release, entry in entries.items():
+        parts.append(f'<tr><th scope="row">{escape(release)}</th>')
+        if entry.profile is None:
+            text = NO_FILE if entry.missing else "Withheld"
+            parts.append(f'<td class="weave-none" colspan="3">{text}</td>')
+        elif not entry.spec.has_limits or entry.profile.limits_unavailable:
+            text = "No limits" if not entry.spec.has_limits else "Limit data unavailable"
+            parts.append(f'<td class="weave-none" colspan="3">{text}</td>')
+        else:
+            parts.extend(metric(entry, name) for name in ("flagged", "values_excluded", "subjects_lost"))
+        parts.append("</tr>")
+    parts.append("</tbody></table></div>")
     return "".join(parts)
 
 
@@ -789,7 +889,9 @@ def render_concept(sources: dict[str, Entry], releases: list[str], prompts: list
     absent = [release for release in releases if release not in sources]
     if absent:
         parts.append(f'<p class="weave-absent">Not mapped in {escape(join_names(absent))}.</p>')
-    parts.append(render_rules({r: sources[r] for r in releases if r in sources}))
+    ordered = {r: sources[r] for r in releases if r in sources}
+    parts.append(render_limits(ordered))
+    parts.append(render_rules(ordered))
     return "".join(parts)
 
 
@@ -876,11 +978,15 @@ def render_overview(
                 coverage = edges(entry.profile.coverage)[0]
                 bars = entry.profile.histogram
                 state = "is-odd" if release in odd else ""
-                if bars is None:
+                if entry.profile.values_excluded == 100:
+                    state = "is-excluded"
+                elif bars is None:
                     state = "is-hidden" if entry.profile.coverage else "is-empty"
                 elif None in bars:
                     state += " is-partial"
                 drawing = sparkline(entry, list(labels[entry.spec.kind]), top) if bars else ""
+                if state == "is-excluded":
+                    drawing = f"<span>{ALL_EXCLUDED}</span>"
                 parts.append(
                     f'<td class="{state.strip()}" data-coverage="{coverage}" style="--lo:{coverage}">'
                     f"{drawing}<b>{interval(entry.profile.coverage).removesuffix('%')}</b></td>"

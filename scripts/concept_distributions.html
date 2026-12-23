@@ -31,6 +31,7 @@
     <ul class="legend">
       <li><i class="key"></i>Share of subjects per bin</li>
       <li><i class="key is-odd"></i>Differs by {{difference}}+ points</li>
+      <li><i class="is-excluded" aria-hidden="true">×</i> All values excluded</li>
       <li><i class="key is-withheld"></i>Withheld</li>
       <li><i class="key is-missing"></i>Missing output</li>
       <li><i class="key is-none"></i>Not mapped</li>
@@ -47,7 +48,7 @@
         <h3>How to read it</h3>
         <dl class="guide">
           <dt>Subjects</dt>
-          <dd>Each subject contributes once per concept across their full record. A subject is a distinct MEDS ID within
+          <dd>Each subject contributes once per distribution across their full record. A subject is a distinct MEDS ID within
             one release. One person may have multiple IDs.</dd>
           <dt>Distributions</dt>
           <dd>Each measured subject contributes their first usable value, first category or number of events.
@@ -61,8 +62,15 @@
           <dt>Repeated</dt>
           <dd>Share of measured subjects with several results.</dd>
           <dt>Flagged</dt>
-          <dd>Share of assessed subjects with at least one value outside the limits. “No limits” means the
-            concept has no configured bounds.</dd>
+          <dd>Share of assessed subjects with at least one excluded value. An assessed subject had at least
+            one measurement before limits. “No limits” means the concept has no configured bounds.
+            “Limit data unavailable” means the output lacks the numeric data or complete flags needed for these rates.</dd>
+          <dt>Values excluded</dt>
+          <dd>Share of all measurements excluded by limits. Every measurement counts. Originally missing
+            values are omitted. A × in the overview marks 100% excluded.</dd>
+          <dt>Subjects lost</dt>
+          <dd>Share of assessed subjects who lost every measurement for this concept. Each subject counts once.
+            A dash means the rate is unavailable, for example when there were no measurements.</dd>
           <dt><i class="key is-odd"></i>Highlighted releases</dt>
           <dd>The bands prove a gap of at least {{difference}} percentage points to other releases. Case mix, recording
             practice, a wrong unit or a wrong source item can cause one.</dd>

@@ -27,6 +27,7 @@
   const flags = {
     differs: "Differs between releases",
     coverage: "Uneven coverage",
+    excluded: "All values excluded",
     flagged: "Often outside the limits",
     missing: "Missing output",
     withheld: "Withheld",
@@ -45,7 +46,10 @@
   const notable = document.createElement("optgroup");
   notable.label = "Worth a closer look";
   for (const [key, label] of Object.entries(flags)) {
-    option(notable, key, label, row => row.dataset.prompts.split(" ").includes(key));
+    option(notable, key, label, row => {
+      const prompts = row.dataset.prompts.split(" ");
+      return prompts.includes(key) || (key === "flagged" && prompts.includes("excluded"));
+    });
   }
   filter.append(available, notable);
 

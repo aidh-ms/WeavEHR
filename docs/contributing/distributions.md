@@ -25,6 +25,9 @@ Share this file, never a restricted one, when you want feedback on the design.
 uv run --frozen python scripts/concept_distributions.py --demo --output preview.html
 ```
 
+Choose **All values excluded** under **Worth a closer look**. In the simulated
+heart rate example, limits excluded every measurement in Example B.
+
 ## Run inside the approved environment
 
 Use a read-only WeavEHR project with a completed default Concept step. The
@@ -90,7 +93,7 @@ Diagnostics omit local paths, observed values and raw reader errors.
 ### How subjects are counted
 
 For each release the reviewer counts distinct MEDS `subject_id` values across
-all available mapped concept files. This is the denominator for every concept
+all available mapped concept files. This is the coverage denominator for every concept
 in that release. A subject with only unusable values still counts. Subjects
 absent from every mapped output are outside the denominator, so changing the
 set of generated files can change coverage.
@@ -118,6 +121,8 @@ For categories, the category itself must be visible in both. The ranking
 includes gaps below the 20 percentage points needed for highlighting.
 Other filters find missing output, fully or partly withheld distributions,
 coverage that differs by at least 50 points and flag rates of at least 10%.
+The **All values excluded** filter finds concepts where at least one release
+lost every measurement to limits. A × in the shape view marks that release.
 These checks use the displayed bands alone. Review the underlying mappings
 before interpreting a difference.
 
@@ -163,23 +168,44 @@ inside the secure environment when investigating conversions.
   An event with a true `out_of_range` flag never contributes to coverage.
 - **Repeated** is the share of measured subjects with at least two usable
   observations, including repeats at the same timestamp.
-- **Flagged** uses subjects with a usable result or a true flag. A subject counts once
-  if any measurement was flagged. **No limits** means the concept has no configured
-  lower or upper bound. For concepts with bounds, the reviewer withholds this
-  statistic when Boolean flags are missing or incomplete. An output that already
-  replaced values with nulls cannot recover the original distribution.
 - **Not mapped** means that the release has no effective mapping for this
   concept or level. **Missing output** means that a mapping exists but the
   configured Parquet file is absent. **Withheld** means that a statistic did
   not pass screening or could not be assessed.
 - **0%** means the group is empty. **100%** means its complement is empty.
   **<5%** means a positive share below 5% that passed screening.
-  If coverage is 0%, there are no measured subjects. The page shows
-  **No usable results** in place of a distribution and dashes for unavailable rates.
+  At 0% coverage the distribution has no denominator. The page distinguishes
+  **All values excluded by limits** from **No usable results** when the flags
+  and subject support allow it. A dash means the rate is unavailable.
 - **An asterisk (`*`)** hides either a small positive bin or another bin needed to
   prevent subtraction. Other bars keep their original boundaries and use
   all measured subjects as the denominator. The visible bars need not add
   up to 100%.
+
+### Check the effect of limits
+
+The report uses the [Concept limit flags](../user_guide/concepts.md) in the existing
+outputs. A measurement is either a retained numeric value or an event with
+`out_of_range` set to true, even if its value is now null. Originally missing
+values do not count. An assessed subject had at least one such measurement
+before limits for this concept and release.
+
+| Metric | Numerator | Denominator |
+| --- | --- | --- |
+| Flagged | Subjects with at least one excluded measurement | Assessed subjects |
+| Values excluded | All excluded measurements, including repeats | All measurements before limits |
+| Subjects lost | Subjects whose every measurement was excluded | Assessed subjects |
+
+If every subject loses one of ten measurements, **Flagged** is 100%,
+**Values excluded** falls in the 10–15% band and **Subjects lost** is 0%.
+If every measurement is excluded, all three rates are 100% and a numeric
+concept has 0% coverage. An absent file or an empty denominator cannot
+trigger the warning.
+
+**No limits** means there are no configured bounds. **Limit data unavailable**
+indicates missing measurement data or incomplete Boolean flags, including
+when `apply_limits` was disabled. The report cannot recover values before filtering or
+measure upstream exclusions that left no flag in this concept's output.
 
 ### Interpret suppression conservatively
 
@@ -201,8 +227,13 @@ not establish anonymity, satisfy every agreement or provide differential privacy
 - Check the repeat rate against the visible bins and the hidden bins pooled
   together. Withhold it if an intersection contains 1–9 subject IDs or if it
   would reveal a masked single-event bin. Apply the same intersection check to
-  flags against the retained bins and repeat groups. Check flagged-only and
-  unassessed subjects separately.
+  flags against the retained bins and repeat groups. Screen subjects with only
+  retained values, only excluded values, both, or neither separately so
+  subtraction between the subject rates cannot expose a small group.
+- Withhold **Values excluded** for a mixed result when one ID supplies over
+  10% of the retained or excluded measurements. At 0% and 100% the percentage
+  is independent of the number of measurements per subject. The subject
+  checks still apply to both endpoints.
   These within-concept checks cannot cover linkage across concepts or releases.
 - Missing files, withheld results and absent mappings have different meanings.
   Exact endpoints reveal absence or universal presence. Review that information

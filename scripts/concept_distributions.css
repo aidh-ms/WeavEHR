@@ -55,6 +55,11 @@ button[aria-pressed="true"] { background: var(--chrome); border-color: var(--chr
 .weave-overview svg { display: block; width: 42px; height: 24px; margin: auto; fill: var(--mark, var(--data)); }
 .weave-overview svg text { fill: var(--ink); font-size: 10px; }
 .weave-overview:not(.is-coverage) td.is-empty::before { content: "0%"; color: var(--soft); }
+.weave-overview:not(.is-coverage) td.is-excluded { vertical-align: middle; padding-top: 0; }
+.weave-overview:not(.is-coverage) td.is-excluded::before, .legend .is-excluded {
+  content: "×"; font: bold 18px/1 system-ui, sans-serif; color: var(--odd-text);
+}
+.weave-overview.is-coverage td.is-excluded { outline: 2px solid var(--odd-text); outline-offset: -2px; }
 .weave-overview tbody tr { cursor: pointer; scroll-margin: 5rem 0 3rem; }
 .weave-overview tbody tr:hover > * { background-color: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
 .weave-overview tbody tr.is-current > * { background-color: color-mix(in srgb, var(--accent) 14%, var(--paper)); }

@@ -21,7 +21,7 @@ import yaml
 from tests.datasets.support import run_concepts
 from tests.steps.conftest import clean_registries as clean_registries
 from weavehr.config.inheritance import resolve_effective_configs
-from weavehr.steps.concept.config.concept import ConceptConfig
+from weavehr.steps.concept.config.concept import ConceptConfig, ConceptLimits
 
 if TYPE_CHECKING:
     from scripts.concept_distributions import Entry
@@ -67,10 +67,10 @@ def test_threshold_boundaries_and_small_cohort() -> None:
 
 def test_exact_endpoints_and_nonzero_shares_below_five_percent() -> None:
     empty = summarise(N_SUBJECTS, events(0).lazy(), HEART_RATE)
-    assert empty == review["Profile"](0, None, None, None)
+    assert empty == review["Profile"](0, None, None, None, limits_unavailable=True)
     full = events(N_SUBJECTS).with_columns(numeric_value=45.0, out_of_range=False)
     profile = summarise(N_SUBJECTS, full.lazy(), HEART_RATE)
-    assert profile == review["Profile"](100, 0, 0, (100, 0, 0, 0, 0, 0))
+    assert profile == review["Profile"](100, 0, 0, (100, 0, 0, 0, 0, 0), 0, 0)
     assert review["band"](0, 0) is None
     small = review["histogram_bands"]([0, 10, 290])
     assert small == (0, "<5", 95)
@@ -253,6 +253,110 @@ def test_aumc_mchc_in_g_dl_uses_the_configured_breaks(tmp_path: Path) -> None:
     entry = review["read_source"](release, Path(root))[code]
     assert entry.spec.cuts == (30, 32, 33, 34, 36)
     assert entry.profile.histogram == (15,) * 6
+
+
+@pytest.mark.parametrize(("invalid", "excluded"), [(1, 5), (8, 40)])
+def test_exclusion_rate_counts_measurements_while_flagged_counts_subjects(invalid: int, excluded: int) -> None:
+    rows = pl.concat([events(200)] * 10).with_columns(
+        numeric_value=pl.when((pl.col("subject_id") < 100) & (pl.int_range(pl.len()) < 200 * invalid))
+        .then(400.0)
+        .otherwise(80.0)
+    )
+    limited = ConceptLimits(min=0, max=300).apply(rows.lazy())
+    profile = summarise(200, limited, HEART_RATE)
+    assert profile.coverage == 100 and profile.flagged == 50
+    assert profile.values_excluded == excluded and profile.subjects_lost == 0
+
+
+def test_originally_missing_measurements_are_outside_both_denominators() -> None:
+    # 180 kept, 120 excluded, 60 subjects with both and 60 with no remaining measurement.
+    lost_or_mixed = events().tail(120).with_columns(numeric_value=400.0)
+    missing = events(N_SUBJECTS).with_columns(numeric_value=pl.lit(None, dtype=pl.Float64))
+    rows = pl.concat([events(180), lost_or_mixed, missing])
+    profile = summarise(N_SUBJECTS, ConceptLimits(max=300).apply(rows.lazy()), HEART_RATE)
+    assert (profile.coverage, profile.flagged, profile.values_excluded, profile.subjects_lost) == (60, 50, 40, 25)
+
+
+def test_complete_loss_is_visible_in_the_restricted_report(tmp_path: Path, offline: None) -> None:
+    release, root = project(tmp_path)
+    path = Path(root) / "datasets" / release / "concept/data/heart_rate/1.0.0.parquet"
+    rows = events().with_columns(numeric_value=400.0)
+    limited = ConceptLimits(min=0, max=300).apply(rows.lazy())
+    assert summarise(N_SUBJECTS, limited, HEART_RATE) == review["Profile"](0, None, 100, None, 100, 100)
+    limited.collect().write_parquet(path)
+    output = tmp_path / "loss.restricted.html"
+    write_review([[release, root]], output)
+    html = output.read_text()
+    overview = html.split('<tr data-name="heart_rate"')[1].split("</tr>")[0]
+    assert 'data-prompts="excluded"' in overview and 'class="is-excluded"' in overview
+    panel = html.split('<article id="heart_rate">')[1].split("</article>")[0]
+    assert "All values excluded by limits" in panel and "No usable results" not in panel
+    assert "Values excluded" in panel and "Subjects lost" in panel
+    assert panel.count('style="--lo:100;--hi:100"></i>100%') == 3
+    assert 'class="weave-bar"' not in panel and "PRIVATE" not in html
+
+
+def test_absent_or_incomplete_limits_never_imply_zero_or_complete_loss() -> None:
+    rows = events().with_columns(numeric_value=pl.lit(None, dtype=pl.Float64))
+    for data in (
+        rows.lazy(),
+        ConceptLimits().apply(rows.lazy()),
+        ConceptLimits(max=300).apply(rows.lazy(), enabled=False),
+        rows.lazy().with_columns(out_of_range=pl.when(pl.col("subject_id") > 0).then(True)),
+    ):
+        profile = summarise(N_SUBJECTS, data, HEART_RATE)
+        assert profile.coverage == 0 and profile.flagged is profile.values_excluded is profile.subjects_lost is None
+        html = review["render"]({CODE: {"A": review["Entry"](HEART_RATE, profile)}})
+        assert "Limit data unavailable" in html and "All values excluded" not in html
+    missing = summarise(N_SUBJECTS, ConceptLimits(max=300).apply(rows.lazy()), HEART_RATE)
+    assert missing == review["Profile"](0, None, None, None)
+
+
+def test_many_exclusions_from_few_subjects_do_not_unlock_a_warning_or_rate() -> None:
+    profiles = []
+    for n in (1, 9, 10):
+        limited = ConceptLimits(max=30).apply(pl.concat([events(n)] * 100).lazy())
+        profiles.append(summarise(N_SUBJECTS, limited, HEART_RATE))
+    assert profiles[0] == profiles[1] == review["Profile"](0, None, None, None)
+    assert profiles[2].values_excluded == profiles[2].subjects_lost == 100
+    assert review["findings"]({"A": review["Entry"](HEART_RATE, profiles[0])}, {}) == []
+
+
+def test_measurement_weighting_protects_dominant_subjects_and_small_intersections() -> None:
+    base = events().with_columns(numeric_value=80.0)
+    bad = base.head(60).with_columns(numeric_value=400.0)
+    limits = ConceptLimits(max=300)
+    dominated = pl.concat([base, bad, *([bad.head(1)] * 100)])
+    profile = summarise(N_SUBJECTS, limits.apply(dominated.lazy()), HEART_RATE)
+    assert profile.values_excluded is None and profile.flagged == 25 and profile.subjects_lost == 0
+    # Subtracting subjects lost from subjects flagged could isolate one mixed subject.
+    mixed = pl.concat([base.slice(59), bad])
+    profile = summarise(N_SUBJECTS, limits.apply(mixed.lazy()), HEART_RATE)
+    assert profile.flagged is profile.values_excluded is profile.subjects_lost is None
+
+
+def test_coded_events_do_not_count_as_nonmissing_numeric_measurements() -> None:
+    spec = review["Distribution"]("infusion", "1.0.0", ("infusion//a", "infusion//b"), "level")
+    rows = events().with_columns(
+        code=pl.lit(spec.codes[0]),
+        numeric_value=pl.when(pl.col("subject_id") < 60).then(-1.0).when(pl.col("subject_id") < 120).then(1.0),
+    )
+    profile = summarise(N_SUBJECTS, ConceptLimits(min=0).apply(rows.lazy()), spec)
+    assert profile.coverage == 60 and profile.flagged == profile.subjects_lost == profile.values_excluded == 50
+    html = review["render"]({"infusion": {"A": review["Entry"](spec, profile)}})
+    assert "First category" in html and "Values excluded" in html and "Subjects lost" in html
+    # Only one subject now lacks any unflagged event, despite unchanged numeric measurements.
+    additional = rows.slice(1, 59).with_columns(numeric_value=pl.lit(None, dtype=pl.Float64))
+    sparse = pl.concat([rows, additional])
+    profile = summarise(N_SUBJECTS, ConceptLimits(min=0).apply(sparse.lazy()), spec)
+    assert profile.flagged is profile.values_excluded is profile.subjects_lost is None
+
+
+def test_nearly_complete_exclusion_with_a_remaining_value_does_not_trigger_total_loss() -> None:
+    data = pl.concat([events()] + [events().with_columns(numeric_value=400.0)] * 19)
+    profile = summarise(N_SUBJECTS, ConceptLimits(max=300).apply(data.lazy()), HEART_RATE)
+    assert profile.flagged == 100 and profile.values_excluded == 95 and profile.subjects_lost == 0
+    assert "All values excluded" not in review["render"]({CODE: {"A": review["Entry"](HEART_RATE, profile)}})
 
 
 def test_creatinine_aki_report_keeps_later_rises_even_after_recovery(tmp_path: Path, offline: None) -> None:
@@ -609,7 +713,9 @@ def test_only_configured_versions_contribute_to_coverage(tmp_path: Path, offline
     entries = review["read_source"](release, Path(root))
     assert entries[CODE].profile.coverage == 80
     assert not entries["systolic_blood_pressure//mmHg"].missing
-    assert entries["systolic_blood_pressure//mmHg"].profile == review["Profile"](0, None, None, None)
+    assert entries["systolic_blood_pressure//mmHg"].profile == review["Profile"](
+        0, None, None, None, limits_unavailable=True
+    )
     assert entries["creatinine//mg/dL"].missing
 
 

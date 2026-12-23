@@ -1,5 +1,5 @@
 /* Anthracite, petrol and magenta follow the University of Münster palette.
-   Grey carries the data, so magenta always marks a release that differs. */
+   Magenta marks differences between releases and complete loss to limits. */
 .weave-ui {
   --data: #8b8b86;
   --accent: #006e89;
@@ -119,6 +119,10 @@
 .weave-ui .weave-hist .weave-state { height: 66px; }
 .weave-state > span { background: var(--paper); padding: .15em .4em; display: inline-block; max-width: 28em; }
 .weave-state.is-withheld { background: var(--hatch); }
+.weave-state.is-excluded, .weave-findings .is-excluded { color: var(--odd-text); font-weight: 600; }
+.weave-ui .weave-limits caption { text-align: left; font-weight: 600; font-style: normal; margin: 1em 0 .4em; }
+.weave-limits th small { display: block; }
+.weave-ui .weave-limits td { vertical-align: middle; }
 .weave-state.is-missing { outline: 1.5px dashed var(--soft); outline-offset: -4px; }
 .weave-ui .weave-levels tfoot tr:first-child > * { border-top: 1.5px solid var(--soft); }
 .weave-ui .weave-absent { color: var(--soft); margin: .8em 0; }

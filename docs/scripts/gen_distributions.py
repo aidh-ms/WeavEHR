@@ -83,9 +83,15 @@ actual WeavEHR configurations. No patient-derived statistics are published here.
 
 ## Compare two simulated cohorts
 
-Each subject contributes their first usable value. Coverage is the share of
-subjects with a usable value. Repeated is the share of measured subjects with
-at least two values. Flagged is the share of assessed subjects with a limit violation.
+Each subject contributes their first usable value. **Coverage** is the share of
+subjects with a usable value. **Repeated** is the share of measured subjects with
+at least two usable values.
+
+Under **Effect of limits**, **Flagged** counts subjects who lost at least one
+measurement, **Values excluded** counts the measurements removed, and
+**Subjects lost** counts subjects who lost every measurement for that concept.
+All three are percentages. Open **Heart rate** to see a simulated case where
+limits excluded every value in Example B.
 
 """
         + demo
