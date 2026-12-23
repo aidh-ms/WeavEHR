@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / "configs"
 ICU = ("aumc", "eicu-crd", "hirid", "mimic-iii", "mimic-iv", "nwicu", "sic")
 COUNT_ONLY = {"patient_race", "patient_sex", "patient_admission_type", "discharge_note", "radiology_note"}
+AKI_TITLES = {"aki": "AKI", "aki_creatinine": "AKI by creatinine", "aki_urine_output": "AKI by urine output"}
 MIN_CELL_SIZE = 10
 MIN_COHORT = 200
 BAND = 5
@@ -60,11 +61,14 @@ class Distribution:
     code: str
     version: str
     codes: tuple[str, ...]
-    kind: Literal["value", "level", "count"]
+    kind: Literal["value", "level", "count", "stage"]
     cuts: tuple[float, ...] = ()
+    has_limits: bool = True
 
     @property
     def labels(self) -> tuple[str, ...]:
+        if self.kind == "stage":
+            return ("0", "1", "2", "3")
         if self.kind == "level":
             return tuple(c.removeprefix(self.code + "//") if c != self.code else "Unspecified" for c in self.codes)
         if self.kind == "count":
@@ -91,23 +95,26 @@ def distribution(concept: ConceptConfig, dataset: str, version: str) -> Distribu
 
     codes = tuple(concept.level_code(level) for level in [*concept.levels, None] if level in levels)
     code = concept.code
+    lo, hi = concept.limits.min, concept.limits.max
+    has_limits = lo is not None or hi is not None
+    if concept.name in AKI_TITLES:
+        return Distribution(code, concept.version, codes, "stage", has_limits=has_limits)
     if concept.name in COUNT_ONLY:
-        return Distribution(code, concept.version, codes, "count", (2, 3, 5))
+        return Distribution(code, concept.version, codes, "count", (2, 3, 5), has_limits)
     if len(codes) > 1:
-        return Distribution(code, concept.version, codes, "level")
+        return Distribution(code, concept.version, codes, "level", has_limits=has_limits)
     if numeric and not concept.levels:
         # Future numeric concepts get fixed breaks even before a tailored scale is available.
         cuts = BINS.get(code)
         if cuts is None:
-            lo, hi = concept.limits.min, concept.limits.max
             cuts = (
                 [lo + (hi - lo) * i / 5 for i in range(1, 5)]
                 if lo is not None and hi is not None and lo < hi
                 else [1, 10, 100]
             )
-        return Distribution(code, concept.version, codes, "value", tuple(cuts))
+        return Distribution(code, concept.version, codes, "value", tuple(cuts), has_limits)
     # Single-level mappings and positive markers have no variation in their codes.
-    return Distribution(code, concept.version, codes, "count", (2, 3, 5))
+    return Distribution(code, concept.version, codes, "count", (2, 3, 5), has_limits)
 
 
 @cache
@@ -183,7 +190,7 @@ def subject_count(files: list[pl.LazyFrame]) -> int:
 
 
 def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Profile | None:
-    """Give each subject one first result, level or event count across their full record."""
+    """Reduce each subject's full record to one result, peak AKI stage, level or event count."""
     if n_subjects < MIN_COHORT:
         return None
     schema = events.collect_schema()
@@ -195,7 +202,7 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
 
     # Only configured codes can become labels. Never read free text or extension columns.
     code = pl.col("code")
-    if spec.kind == "value":
+    if spec.kind in {"value", "stage"}:
         if "numeric_value" not in schema or not schema["numeric_value"].is_numeric():
             raise ReviewError("The numeric_value column must be present and have a numeric type.")
         value = pl.col("numeric_value")
@@ -205,17 +212,22 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
         value = pl.lit(1)
 
     valid = pl.col("value").is_finite() & ~pl.col("flag").fill_null(False)
-    first = (
-        pl.lit(None)
-        if spec.kind == "count"
-        else pl.when(valid).then(pl.col("value")).sort_by("time", "value", nulls_last=True).drop_nulls().first()
-    )
+    usable = pl.when(valid).then(pl.col("value"))
+    mismatch = (~code.is_in(spec.codes)).fill_null(True)
+    if spec.kind == "stage":
+        # The first creatinine is its own baseline. A subsequent rise can disappear again before the last result.
+        result = usable.max()
+        mismatch = mismatch | (valid & ~pl.col("value").cast(pl.Float64).is_in([0.0, 1.0, 2.0, 3.0]))
+    elif spec.kind == "count":
+        result = pl.lit(None)
+    else:
+        result = usable.sort_by("time", "value", nulls_last=True).drop_nulls().first()
     observed = (
         events.select("subject_id", "time", "code", value.alias("value"), flag.alias("flag"))
         .group_by("subject_id")
         .agg(
-            (~code.is_in(spec.codes)).fill_null(True).any().alias("mismatch"),
-            first.alias("first"),
+            mismatch.any().alias("mismatch"),
+            result.alias("result"),
             valid.sum().alias("n"),
             pl.col("flag").any().alias("flagged"),
             pl.col("flag").is_not_null().all().alias("checked"),
@@ -223,16 +235,18 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
         .collect(engine="streaming")
     )
     if observed["mismatch"].any():
+        if spec.kind == "stage":
+            raise ReviewError("Expected the configured AKI code and integer stages from 0 to 3.")
         raise ReviewError("Unexpected code, unit or level. Check that the mappings match the Concept outputs.")
     measured = observed.filter(pl.col("n") > 0)
     coverage = band(measured.height, n_subjects)
     if coverage is None:
         return None
 
-    if spec.kind == "level":
-        indices = measured["first"]
+    if spec.kind in {"level", "stage"}:
+        indices = measured["result"].cast(pl.UInt32)
     else:
-        target = pl.col("n" if spec.kind == "count" else "first")
+        target = pl.col("n" if spec.kind == "count" else "result")
         indices = measured.select(
             pl.sum_horizontal([(target >= edge).cast(pl.UInt32) for edge in spec.cuts])
         ).to_series()
@@ -259,7 +273,8 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
     unassessed = n_subjects - checked.height
     flagged = None
     if (
-        checked["checked"].all()
+        spec.has_limits
+        and checked["checked"].all()
         and not any(0 < size < MIN_CELL_SIZE for size in (flagged_only, unassessed))
         and strata.group_by(*keys, "flagged").len()["len"].ge(MIN_CELL_SIZE).all()
     ):
@@ -396,8 +411,8 @@ def render(profiles: Profiles, *, navigate: bool = False) -> str:
         parts.append("</nav>")
     for index, (code, sources) in enumerate(profiles.items()):
         name, _, unit = code.partition("//")
-        title = name.replace("_", " ").capitalize()
-        if unit:
+        title = AKI_TITLES.get(name, name.replace("_", " ").capitalize())
+        if unit and name not in AKI_TITLES:
             title += f" · {unit}"
         if all(entry.missing for entry in sources.values()):
             title += " · Missing output"
@@ -416,11 +431,14 @@ def render(profiles: Profiles, *, navigate: bool = False) -> str:
             elif entry.profile is None:
                 parts.append('<td colspan="3">Withheld</td>')
             else:
-                for value in (entry.profile.coverage, entry.profile.repeated, entry.profile.flagged):
+                for value in (entry.profile.coverage, entry.profile.repeated):
                     parts.append(f"<td>{interval(value)}</td>")
+                flagged = interval(entry.profile.flagged) if entry.spec.has_limits else "No limits"
+                parts.append(f"<td>{flagged}</td>")
             parts.append("</tr>")
         parts.append("</tbody></table>")
         headings = {
+            "stage": "Highest recorded AKI stage per subject",
             "value": f"First value ({unit})" if unit else "First value",
             "level": "First category",
             "count": "Events per subject",
@@ -477,7 +495,8 @@ def review_html(sources: list[list[str]]) -> str:
         "within one release. One person may have multiple IDs.</p>"
         "<p>Coverage is the share of subjects across all available mapped concept files with a usable result. "
         "Repeated is the share of measured subjects with multiple results. Flagged is the share of assessed subjects "
-        "with a limit violation. Each histogram uses one first value, first category or event count per measured subject. "
+        "with a limit violation. AKI panels use the highest recorded stage per subject. Other panels use the first "
+        "usable value, first category or event count. "
         "Bands include the lower edge and exclude the upper edge. Bar length shows the lower edge.</p>"
         f"{render(ordered, navigate=True)}</main></html>"
     )

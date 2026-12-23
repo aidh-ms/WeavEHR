@@ -1,7 +1,4 @@
 # Display breaks in harmonised units. Both tails are open. These are not clinical reference limits.
-aki//points: [1, 2, 3]
-aki_creatinine//points: [1, 2, 3]
-aki_urine_output//points: [1, 2, 3]
 alanine_aminotransferase//IU/L: [15, 30, 60, 120, 300]
 albumin//g/dL: [2, 2.5, 3, 3.5, 4]
 alkaline_phosphatase//IU/L: [50, 80, 120, 200, 400]

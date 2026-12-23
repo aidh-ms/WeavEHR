@@ -99,15 +99,23 @@ See [identity and time](../reference/dataset-notes.md).
 Use the letter links or find the concept by name, then expand it to compare
 releases. After counting subjects, the script scans one harmonised Parquet
 file at a time, using the configured concept version. Missing or noninteger
-IDs and unexpected codes, units or levels stop the review. Dated observations
-come first. Undated observations still count and can supply the first usable
-value when no dated value is usable.
+IDs and unexpected codes, units, levels or AKI stages stop the review.
+For first values and categories, dated observations take precedence.
+Undated observations still count and can supply the first usable value
+when no dated value is usable.
 
 | Histogram | What each measured subject contributes |
 | --- | --- |
-| First value | First finite, unflagged number in the harmonised unit, including scores and rates. A tie uses the smaller value. |
+| Highest recorded AKI stage per subject | Highest usable stage (0, 1, 2 or 3) across the entire record, separately for each of the three AKI concepts. |
+| First value | First finite, unflagged number in the harmonised unit, including other scores and rates. A tie uses the smaller value. |
 | First category | First unflagged event's configured level. A tie uses the first level in declaration order. This can distinguish an antibiotic order from an administration. |
 | Events per subject | Number of unflagged occurrences, grouped into 1, 2, 3–4 or 5+. Used for markers, single-level mappings, notes, admission type, sex and race. No text or demographic category is displayed. |
+
+The [AKI calculation](../reference/clinical/aki.md) uses the first creatinine
+reading as its initial baseline. A subject with stages 0, 2 and 0 contributes
+once to stage 2, even after recovery. The reviewer takes the maximum of the
+recorded stages, never the maximum creatinine concentration. Longer records
+can give more opportunities to observe a higher stage.
 
 Only levels defined by the mapping can label a category. The reviewer never
 reads `text_value`. A source mapping just one category shows event counts
@@ -126,10 +134,10 @@ inside the secure environment when investigating conversions.
 - **Repeated** is the share of measured subjects with at least two usable
   observations, including repeats at the same timestamp.
 - **Flagged** uses subjects with a usable result or a true flag. A subject counts once
-  if any measurement was flagged. Without complete Boolean limit flags the
-  statistic is withheld. This includes outputs produced without a flag column.
-  An output that already replaced values with nulls
-  cannot recover the original distribution.
+  if any measurement was flagged. **No limits** means the concept has no configured
+  lower or upper bound. For concepts with bounds, the reviewer withholds this
+  statistic when Boolean flags are missing or incomplete. An output that already
+  replaced values with nulls cannot recover the original distribution.
 - **Not mapped** means that the release has no effective mapping for this
   concept or level. **Missing output** means that a mapping exists but the
   configured Parquet file is absent. **Withheld** means that a statistic did

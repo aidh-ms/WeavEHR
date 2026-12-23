@@ -13,6 +13,8 @@ import polars as pl
 import pytest
 import yaml
 
+from tests.datasets.support import run_concepts
+from tests.steps.conftest import clean_registries as clean_registries
 from weavehr.config.inheritance import resolve_effective_configs
 from weavehr.steps.concept.config.concept import ConceptConfig
 
@@ -217,6 +219,55 @@ def test_aumc_mchc_in_g_dl_uses_the_configured_breaks(tmp_path: Path) -> None:
     entry = review["read_source"](release, Path(root))[code]
     assert entry.spec.cuts == (30, 32, 33, 34, 36)
     assert entry.profile.histogram == (15,) * 6
+
+
+def test_creatinine_aki_report_keeps_later_rises_even_after_recovery(tmp_path: Path, offline: None) -> None:
+    # Each trajectory starts and ends at the same creatinine. Only the middle measurement distinguishes stages.
+    rows = [
+        {
+            "subject_id": subject,
+            "time": START + timedelta(hours=hour),
+            "code": "MEASUREMENT//3020564//synthetic",
+            "numeric_value": value,
+        }
+        for subject in range(240)
+        for hour, value in [(0, 100.0), (24, [100.0, 160.0, 240.0, 330.0][subject % 4]), (36, 100.0)]
+    ]
+    rows.extend(
+        {"subject_id": i, "time": START, "code": "MEASUREMENT//3027018//synthetic", "numeric_value": 80.0}
+        for i in range(240, N_SUBJECTS)
+    )
+    outputs = run_concepts(
+        tmp_path,
+        dataset="aumc",
+        version="1.5.0",
+        concepts=["creatinine", "heart_rate", "aki_creatinine"],
+        sources={"measurement/MEASUREMENT": rows},
+    )
+    assert outputs["aki_creatinine"].filter(pl.col("time") == START)["numeric_value"].to_list() == [0.0] * 240
+    sources = review["discover_sources"](tmp_path / "run_concepts/project")
+    output = tmp_path / "aki.restricted.html"
+    write_review(sources, output)
+    panel = output.read_text().split("<summary>AKI by creatinine</summary>")[1].split("</details>")[0]
+    assert "Highest recorded AKI stage per subject" in panel and "No limits" in panel
+    assert panel.count("25–30%") == 4 and "80–85%" in panel
+    assert all(f'<th scope="row">{stage}</th>' in panel for stage in range(4))
+
+
+@pytest.mark.parametrize("name", ["aki", "aki_creatinine", "aki_urine_output"])
+def test_aki_peak_uses_each_subject_once_and_checks_the_stage_domain(name: str) -> None:
+    spec = next(s for s in review["mapped_concepts"]("mimic-iv/3.1") if s.code == f"{name}//points")
+    base = events().with_columns(code=pl.lit(spec.code), numeric_value=0.0, out_of_range=False)
+    peak = base.with_columns(
+        time=pl.lit(START + timedelta(days=2)), numeric_value=(pl.col("subject_id") % 4).cast(pl.Float64)
+    )
+    flagged = base.with_columns(numeric_value=3.0, out_of_range=True)
+    invalid = base.with_columns(numeric_value=float("inf"))
+    rows = pl.concat([flagged, invalid, peak, peak.head(60), base])
+    profile = summarise(N_SUBJECTS, rows.lazy(), spec)
+    assert profile.histogram == (25, 25, 25, 25)
+    with pytest.raises(ValueError, match="integer stages"):
+        summarise(N_SUBJECTS, pl.concat([base.with_columns(numeric_value=1.5), peak]).lazy(), spec)
 
 
 @pytest.mark.parametrize("legacy", [True, False])
