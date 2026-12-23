@@ -27,15 +27,17 @@ entering the offline environment.
 
 ### Review every ICU database in one project
 
-Run this from the repository root with the paths for your project. Keep
-temporary files, logs and reports in restricted storage outside any checkout.
+Run this from the repository root. Replace `/secure/project` with the project
+root that contains `datasets/`. Use an existing, approved private directory
+outside any Git checkout in place of `/secure/review`. Create a fresh folder
+for each run to keep earlier reports intact.
 
 ```sh
 umask 077
-export POLARS_TEMP_DIR=/secure/tmp
-uv run --frozen --offline python scripts/concept_distributions.py \
+REVIEW=$(mktemp -d /secure/review/run.XXXXXX) &&
+POLARS_TEMP_DIR="$REVIEW" uv run --frozen --offline python scripts/concept_distributions.py \
     --project /secure/project \
-    --output /secure/review/icu-concepts.restricted.html
+    --output "$REVIEW/icu-concepts.restricted.html"
 ```
 
 The command selects the latest completed, configured release of each ICU
@@ -66,6 +68,17 @@ For either command, use a new name ending in `.restricted.html` in an existing
 private directory. Open the self-contained HTML locally. It contains restricted
 statistics even after suppression. Never upload it to GitHub, CI, an issue,
 a shared preview or a public file store.
+
+### If the review stops
+
+The script checks both report destinations before opening concept files.
+If either report already exists, use a fresh directory or a different base
+name. Git worktrees and links to a checkout also count as locations inside Git.
+
+If no completed releases are found, check the project root and the default
+Concept step's `.complete` marker. For a schema, code or unit error, check the
+indicated release against the checkout that produced the Concept files.
+Diagnostics omit local paths, observed values and raw reader errors.
 
 ### How subjects are counted
 

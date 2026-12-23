@@ -231,7 +231,52 @@ def test_cli_does_not_log_private_paths_on_failure(tmp_path: Path, offline: None
     ]
     result = subprocess.run(cmd, capture_output=True)
     assert result.returncode != 0
+    assert b"No completed Concept step for mimic-iv/3.1" in result.stderr
     assert not result.stdout and b"PRIVATE" not in result.stderr and b"Traceback" not in result.stderr
+    cmd[3] = "PRIVATE_RELEASE"
+    result = subprocess.run(cmd, capture_output=True)
+    assert result.returncode != 0 and b"Unsupported --source release" in result.stderr
+    assert b"PRIVATE" not in result.stderr and b"Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("destination", "diagnostic"),
+    [
+        ("missing/icu.restricted.html", "directory does not exist"),
+        ("checkout/icu.restricted.html", "inside a Git checkout"),
+        ("icu.html", "ending in .restricted.html"),
+        ("existing.restricted.html", "main report already exists"),
+        ("icu.restricted.html", "separate MIMIC-III report already exists"),
+    ],
+)
+def test_cli_checks_destinations_before_reading_concepts(
+    tmp_path: Path, offline: None, destination: str, diagnostic: str
+) -> None:
+    release, root = project(tmp_path)
+    project(tmp_path, release="mimic-iii/1.4")
+    (Path(root) / "datasets" / release / "concept/data/heart_rate/1.0.0.parquet").write_bytes(b"PRIVATE_BAD_FILE")
+    folder = tmp_path / "PRIVATE_OUTPUT"
+    (folder / "checkout").mkdir(parents=True)
+    (folder / "checkout/.git").touch()
+    existing = [folder / "existing.restricted.html", folder / "icu.mimic-iii.restricted.html"]
+    for path in existing:
+        path.write_text("untouched")
+    cmd = [sys.executable, str(SCRIPT), "--project", root, "--output", str(folder / destination)]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    assert result.returncode == 2 and diagnostic in result.stderr
+    assert not result.stdout and "PRIVATE" not in result.stderr and "Traceback" not in result.stderr
+    assert set(folder.rglob("*.html")) == set(existing)
+    assert all(path.read_text() == "untouched" for path in existing)
+
+
+def test_unwritable_destination_fails_before_reading_sources(
+    tmp_path: Path, offline: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "access", lambda *_args: False)
+    output = tmp_path / "PRIVATE.restricted.html"
+    with pytest.raises(ValueError, match="directory is not writable"):
+        write_review([["PRIVATE", "PRIVATE"]], output)
+    assert not output.exists()
 
 
 def test_demo_is_deterministic_and_does_not_open_a_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -405,12 +450,34 @@ def test_only_configured_versions_contribute_to_coverage(tmp_path: Path, offline
     assert entries["creatinine//mg/dL"].missing
 
 
-def test_no_private_output_or_error_details_for_null_subject(tmp_path: Path, offline: None) -> None:
+@pytest.mark.parametrize(
+    ("problem", "diagnostic"),
+    [
+        ("null", "null subject_id"),
+        ("missing", "integer subject_id"),
+        ("corrupt", "Cannot read the Concept Parquet output"),
+        ("unit", "heart_rate. Unexpected code, unit or level"),
+        ("schema", "heart_rate. The numeric_value column"),
+    ],
+)
+def test_cli_names_failed_check_without_private_details(
+    tmp_path: Path, offline: None, problem: str, diagnostic: str
+) -> None:
     release, root = project(tmp_path)
     path = Path(root) / "datasets" / release / "concept/data/heart_rate/1.0.0.parquet"
-    events().with_columns(subject_id=pl.lit(None, dtype=pl.Int64)).write_parquet(path)
+    if problem == "null":
+        events().with_columns(subject_id=pl.lit(None, dtype=pl.Int64)).write_parquet(path)
+    elif problem == "missing":
+        events().rename({"subject_id": "PRIVATE_ID"}).write_parquet(path)
+    elif problem == "corrupt":
+        path.write_bytes(b"PRIVATE_BAD_FILE")
+    elif problem == "unit":
+        events().with_columns(code=pl.lit("PRIVATE_CODE")).write_parquet(path)
+    else:
+        events().rename({"numeric_value": "PRIVATE_VALUE"}).write_parquet(path)
     output = tmp_path / "PRIVATE.restricted.html"
     cmd = [sys.executable, str(SCRIPT), "--project", root, "--output", str(output)]
-    result = subprocess.run(cmd, capture_output=True)
-    assert result.returncode != 0 and not output.exists()
-    assert not result.stdout and b"PRIVATE" not in result.stderr and b"Traceback" not in result.stderr
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    assert result.returncode == 2 and not output.exists()
+    assert release in result.stderr and diagnostic in result.stderr
+    assert not result.stdout and "PRIVATE" not in result.stderr and "Traceback" not in result.stderr

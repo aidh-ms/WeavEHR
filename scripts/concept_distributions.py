@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
@@ -15,6 +16,8 @@ import polars as pl
 import yaml
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from weavehr.steps.concept.config.concept import ConceptConfig
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +30,27 @@ BAND = 5
 
 # These display presets never determine which concepts are read.
 BINS: dict[str, list[float]] = yaml.safe_load(Path(__file__).with_name("concept_distribution_bins.yml").read_text())
+
+
+class ReviewError(ValueError):
+    """A CLI diagnostic containing only static instructions and names from the shipped configuration."""
+
+
+class ReportExistsError(FileExistsError):
+    """Identify a conflicting report without exposing its path."""
+
+
+@contextmanager
+def reading(label: str) -> Generator[None]:
+    """Add configured context without exposing reader exceptions, local paths or observed values."""
+    try:
+        yield
+    except ReviewError as exc:
+        raise ReviewError(f"{label}. {exc}") from None
+    except (OSError, ValueError, TypeError, KeyError, pl.exceptions.PolarsError):
+        raise ReviewError(
+            f"{label}. Cannot read the Concept Parquet output. Check permissions and file integrity."
+        ) from None
 
 
 @dataclass(frozen=True)
@@ -91,10 +115,10 @@ def mapped_concepts(release: str) -> tuple[Distribution, ...]:
     """Resolve this checkout's mappings without changing the project's global registries."""
     from weavehr.steps.concept.config.concept import ConceptConfig
 
-    dataset, version = release.split("/")
+    dataset, _, version = release.partition("/")
     root = CONFIGS / "datasets" / dataset / version
     if dataset not in ICU or not all(p.isascii() and p.isdecimal() for p in version.split(".")) or not root.is_dir():
-        raise ValueError("Unsupported release")
+        raise ReviewError("Unsupported --source release. Use a configured ICU dataset/version.")
     specs = []
     for path in sorted((CONFIGS / "concepts").rglob("*.*")):
         if path.suffix.lower() not in {".yml", ".yaml"} or not path.is_file():
@@ -126,12 +150,14 @@ def subject_count(files: list[pl.LazyFrame]) -> int:
     """Count the union of subject IDs across one release, including subjects with only unusable values."""
     if not files:
         return 0
-    if any(not events.collect_schema()["subject_id"].is_integer() for events in files):
-        raise ValueError("Expected integer subject IDs")
+    for events in files:
+        dtype = events.collect_schema().get("subject_id")
+        if dtype is None or not dtype.is_integer():
+            raise ReviewError("Each mapped Concept file needs an integer subject_id column.")
     ids = pl.concat([events.select(pl.col("subject_id").cast(pl.Int64)) for events in files], parallel=False)
     subjects = ids.unique().collect(engine="streaming")
     if subjects["subject_id"].null_count():
-        raise ValueError("Missing subject ID")
+        raise ReviewError("A mapped Concept file contains a null subject_id. Check the Concept outputs.")
     return subjects.height
 
 
@@ -140,17 +166,17 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
     if n_subjects < MIN_COHORT:
         return None
     schema = events.collect_schema()
-    if schema["time"] != pl.Datetime("us") or schema["code"] != pl.String:
-        raise ValueError("Unexpected event schema")
+    if schema.get("time") != pl.Datetime("us") or schema.get("code") != pl.String:
+        raise ReviewError("Expected time as a microsecond datetime and code as a string.")
     flag = pl.col("out_of_range") if "out_of_range" in schema else pl.lit(None, dtype=pl.Boolean)
     if schema.get("out_of_range", pl.Boolean) != pl.Boolean:
-        raise ValueError("Expected a Boolean limit flag")
+        raise ReviewError("Expected a Boolean out_of_range column.")
 
     # Only configured codes can become labels. Never read free text or extension columns.
     code = pl.col("code")
     if spec.kind == "value":
-        if not schema["numeric_value"].is_numeric():
-            raise ValueError("Expected numeric measurements")
+        if "numeric_value" not in schema or not schema["numeric_value"].is_numeric():
+            raise ReviewError("The numeric_value column must be present and have a numeric type.")
         value = pl.col("numeric_value")
     elif spec.kind == "level":
         value = code.replace_strict(dict(zip(spec.codes, range(len(spec.codes)))), default=None, return_dtype=pl.UInt32)
@@ -176,7 +202,7 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
         .collect(engine="streaming")
     )
     if observed["mismatch"].any():
-        raise ValueError("Unexpected code, unit or level")
+        raise ReviewError("Unexpected code, unit or level. Check that the mappings match the Concept outputs.")
     measured = observed.filter(pl.col("n") > 0)
     coverage = band(measured.height, n_subjects)
     if coverage is None:
@@ -257,16 +283,16 @@ def read_source(release: str, project: Path) -> dict[str, Entry]:
     """Scan just the ID columns for coverage, then review each mapped concept separately."""
     specs = mapped_concepts(release)
     if not specs:
-        raise ValueError("No configured mappings")
+        raise ReviewError(f"No configured mappings for {release}.")
     datasets = project / "datasets"
     step = datasets / release / "concept"
     legacy = datasets / "concept"
     if step.exists() and legacy.exists():
-        raise ValueError("Mixed project layouts")
+        raise ReviewError(f"{release} has both legacy and release-specific Concept directories. Use one layout.")
     if not step.exists():
         step = legacy
     if not (step / ".complete").is_file():
-        raise ValueError("Incomplete project")
+        raise ReviewError(f"No completed Concept step for {release}. Check the project and release.")
     files = {}
     for spec in specs:
         name = spec.code.partition("//")[0]
@@ -276,15 +302,19 @@ def read_source(release: str, project: Path) -> dict[str, Entry]:
             else Path(name) / f"{spec.version}.parquet"
         )
         path = step / "data" / relative
-        if path.is_file():
-            files[spec.code] = pl.scan_parquet(path, glob=False)
-    n_subjects = subject_count(list(files.values()))
-    return {
-        spec.code: Entry(spec, summarise(n_subjects, files[spec.code], spec))
-        if spec.code in files
-        else Entry(spec, None, missing=True)
-        for spec in specs
-    }
+        with reading(f"{release} / {name}"):
+            if path.is_file():
+                files[spec.code] = pl.scan_parquet(path, glob=False)
+    with reading(f"{release} / subject_id"):
+        n_subjects = subject_count(list(files.values()))
+    entries = {}
+    for spec in specs:
+        if spec.code not in files:
+            entries[spec.code] = Entry(spec, None, missing=True)
+            continue
+        with reading(f"{release} / {spec.code.partition('//')[0]}"):
+            entries[spec.code] = Entry(spec, summarise(n_subjects, files[spec.code], spec))
+    return entries
 
 
 def interval(lower: int | None) -> str:
@@ -370,10 +400,6 @@ def render(profiles: Profiles, *, navigate: bool = False) -> str:
     return "".join(parts)
 
 
-class DiscoveryError(ValueError):
-    """Only configured release names and static instructions may appear in discovery errors."""
-
-
 def discover_sources(project: Path) -> list[list[str]]:
     """Select the newest completed release of each ICU database in a shared project."""
     sources = []
@@ -390,7 +416,7 @@ def discover_sources(project: Path) -> list[list[str]]:
                 sources.append([release, str(project)])
                 break
     if not sources:
-        raise DiscoveryError("No completed ICU releases found. Check --project and the default Concept step.")
+        raise ReviewError("No completed ICU releases found. Check --project and the default Concept step.")
     return sources
 
 
@@ -401,7 +427,7 @@ def review_html(sources: list[list[str]]) -> str:
     for release, project in sources:
         name = release.partition("/")[0]
         if name in seen or (name.startswith("mimic-") and any(other.startswith("mimic-") for other in seen)):
-            raise ValueError("One release per database family")
+            raise ReviewError("Select one --source release per database family.")
         seen.add(name)
         for code, profile in read_source(release, Path(project)).items():
             profiles.setdefault(code, {})[release] = profile
@@ -426,27 +452,44 @@ def review_html(sources: list[list[str]]) -> str:
 def write_review(sources: list[list[str]], output: Path) -> None:
     """Check all destinations and build all reports before writing any new private files."""
     if "CI" in os.environ or "GITHUB_ACTIONS" in os.environ:
-        raise ValueError("Offline use only")
-    output = output.parent.resolve(strict=True) / output.name
+        raise ReviewError("Offline use only")
     suffix = ".restricted.html"
-    if (
-        not output.name.endswith(suffix)
-        or output.is_relative_to(ROOT)
-        or any((p / ".git").exists() for p in output.parents)
-    ):
-        raise ValueError("Use a private directory outside the repository")
+    if not output.name.endswith(suffix):
+        raise ReviewError("Choose a new --output filename ending in .restricted.html.")
+    try:
+        parent = output.parent.resolve(strict=True)
+    except (FileNotFoundError, NotADirectoryError):
+        raise ReviewError(
+            "The --output directory does not exist. Create a private directory outside Git first."
+        ) from None
+    except OSError:
+        raise ReviewError("Cannot access the --output directory. Check its permissions.") from None
+    if not parent.is_dir():
+        raise ReviewError("The parent of --output must be a directory.")
+    output = parent / output.name
+    if output.is_relative_to(ROOT) or any((p / ".git").exists() for p in output.parents):
+        raise ReviewError("--output is inside a Git checkout. Use a private directory outside Git.")
+    if not os.access(parent, os.W_OK | os.X_OK):
+        raise ReviewError("The --output directory is not writable. Choose a writable private directory outside Git.")
     batches = {output: sources}
     names = {source[0].partition("/")[0] for source in sources}
     if {"mimic-iii", "mimic-iv"} <= names:
         extra = output.with_name(output.name.removesuffix(suffix) + ".mimic-iii" + suffix)
         batches[output] = [s for s in sources if not s[0].startswith("mimic-iii/")]
         batches[extra] = [s for s in sources if s[0].startswith("mimic-iii/")]
-    if any(path.exists() or path.is_symlink() for path in batches):
-        raise FileExistsError("Choose new report names")
+    for path in batches:
+        if path.exists() or path.is_symlink():
+            label = "The main report" if path == output else "The separate MIMIC-III report"
+            raise ReportExistsError(f"{label} already exists. Choose a new --output name.")
     reports = {path: review_html(batch) for path, batch in batches.items()}
     for path, report in reports.items():
-        with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as file:
-            file.write(report)
+        try:
+            with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as file:
+                file.write(report)
+        except FileExistsError:
+            raise ReportExistsError("A report already exists. Choose a new --output name.") from None
+        except OSError:
+            raise ReviewError("Cannot write the report. Check --output permissions and free space.") from None
 
 
 def main() -> None:
@@ -482,11 +525,11 @@ def main() -> None:
     try:
         sources = discover_sources(args.project) if args.project else args.source
         write_review(sources, args.output)
-    except DiscoveryError as exc:
+    except (ReviewError, ReportExistsError) as exc:
         parser.error(str(exc))
     except (OSError, ValueError, TypeError, KeyError, pl.exceptions.PolarsError):
         # Exceptions from readers may contain patient values or local paths.
-        parser.error("Review stopped. Check concept files, releases and the new *.restricted.html destination.")
+        parser.error("Cannot load the project or mappings. Check the project and the WeavEHR checkout.")
 
 
 if __name__ == "__main__":
