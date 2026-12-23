@@ -150,6 +150,21 @@ def project(tmp_path: Path, legacy: bool = False, release: str = "mimic-iv/3.1",
     return [release, str(data)]
 
 
+def test_aumc_mchc_in_g_dl_uses_the_configured_breaks(tmp_path: Path) -> None:
+    release, root = project(tmp_path, release="aumc/1.5.0")
+    name = "mean_corpuscular_hemoglobin_concentration"
+    code = f"{name}//g/dL"
+    path = Path(root) / "datasets" / release / "concept/data" / name / "1.0.0.parquet"
+    path.parent.mkdir()
+    events().with_columns(
+        code=pl.lit(code),
+        numeric_value=pl.Series([29.0, 31.0, 32.5, 33.5, 35.0, 37.0] * 40),
+    ).write_parquet(path)
+    entry = review["read_source"](release, Path(root))[code]
+    assert entry.spec.cuts == (30, 32, 33, 34, 36)
+    assert entry.profile.histogram == (15,) * 6
+
+
 @pytest.mark.parametrize("legacy", [True, False])
 def test_offline_review_cli_is_local_exclusive_and_contains_only_bands(
     tmp_path: Path, offline: None, legacy: bool
