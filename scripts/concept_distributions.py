@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import cache
 from html import escape
 from pathlib import Path
@@ -116,28 +116,28 @@ class Profile:
 
 
 def band(count: int, total: int) -> int | None:
-    """Return a five-point lower bound only if the cell and its complement have enough index stays."""
+    """Return a five-point lower bound only if the cell and its complement have enough subjects."""
     if min(count, total - count) < MIN_CELL_SIZE:
         return None
     return (100 * count // total // BAND) * BAND
 
 
-def validate_stays(stays: pl.DataFrame) -> None:
-    """Require one index stay per patient key and an unambiguous MEDS join."""
-    for key in ("person_id", "subject_id"):
-        col = stays[key]
-        if not col.dtype.is_integer() or col.null_count() or col.n_unique() != stays.height:
-            raise ValueError("Expected distinct integer identifiers")
-    if any(stays[key].dtype != pl.Datetime("us") or stays[key].null_count() for key in ("start", "end")):
-        raise ValueError("Invalid stay timestamps")
-    if (stays["start"] >= stays["end"]).any():
-        raise ValueError("Empty or reversed stay")
+def subject_count(files: list[pl.LazyFrame]) -> int:
+    """Count the union of subject IDs across one release, including subjects with only unusable values."""
+    if not files:
+        return 0
+    if any(not events.collect_schema()["subject_id"].is_integer() for events in files):
+        raise ValueError("Expected integer subject IDs")
+    ids = pl.concat([events.select(pl.col("subject_id").cast(pl.Int64)) for events in files], parallel=False)
+    subjects = ids.unique().collect(engine="streaming")
+    if subjects["subject_id"].null_count():
+        raise ValueError("Missing subject ID")
+    return subjects.height
 
 
-def summarise(stays: pl.DataFrame, events: pl.LazyFrame, spec: Distribution) -> Profile | None:
-    """Use one first result, level or event count per index stay in [start, end)."""
-    validate_stays(stays)
-    if stays.height < MIN_COHORT:
+def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Profile | None:
+    """Give each subject one first result, level or event count across their full record."""
+    if n_subjects < MIN_COHORT:
         return None
     schema = events.collect_schema()
     if schema["time"] != pl.Datetime("us") or schema["code"] != pl.String:
@@ -146,7 +146,7 @@ def summarise(stays: pl.DataFrame, events: pl.LazyFrame, spec: Distribution) -> 
     if schema.get("out_of_range", pl.Boolean) != pl.Boolean:
         raise ValueError("Expected a Boolean limit flag")
 
-    # Project away free text and extensions before joining. Only configured codes can become labels.
+    # Only configured codes can become labels. Never read free text or extension columns.
     code = pl.col("code")
     if spec.kind == "value":
         if not schema["numeric_value"].is_numeric():
@@ -161,12 +161,10 @@ def summarise(stays: pl.DataFrame, events: pl.LazyFrame, spec: Distribution) -> 
     first = (
         pl.lit(None)
         if spec.kind == "count"
-        else pl.when(valid).then(pl.col("value")).sort_by("time", "value").drop_nulls().first()
+        else pl.when(valid).then(pl.col("value")).sort_by("time", "value", nulls_last=True).drop_nulls().first()
     )
     observed = (
         events.select("subject_id", "time", "code", value.alias("value"), flag.alias("flag"))
-        .join(stays.lazy().select("subject_id", "start", "end"), on="subject_id")
-        .filter(pl.col("time").is_between("start", "end", closed="left"))
         .group_by("subject_id")
         .agg(
             (~code.is_in(spec.codes)).fill_null(True).any().alias("mismatch"),
@@ -180,7 +178,7 @@ def summarise(stays: pl.DataFrame, events: pl.LazyFrame, spec: Distribution) -> 
     if observed["mismatch"].any():
         raise ValueError("Unexpected code, unit or level")
     measured = observed.filter(pl.col("n") > 0)
-    coverage = band(measured.height, stays.height)
+    coverage = band(measured.height, n_subjects)
     if coverage is None:
         return None
 
@@ -194,7 +192,7 @@ def summarise(stays: pl.DataFrame, events: pl.LazyFrame, spec: Distribution) -> 
         ).to_series()
     bars = [band(int((indices == i).sum()), measured.height) for i in range(len(spec.labels))]
     histogram = None if None in bars else tuple(b for b in bars if b is not None)
-    # Subtracting two well-supported measures can still isolate a few stays.
+    # Subtracting two well-supported measures can still isolate a few subjects.
     strata = measured.with_columns(indices.alias("bin"), (pl.col("n") > 1).alias("repeat"))
     keys = ["bin"] if histogram else []
     repeated = band(int(strata["repeat"].sum()), measured.height)
@@ -206,7 +204,7 @@ def summarise(stays: pl.DataFrame, events: pl.LazyFrame, spec: Distribution) -> 
 
     checked = observed.filter((pl.col("n") > 0) | pl.col("flagged"))
     flagged_only = checked.height - measured.height
-    unassessed = stays.height - checked.height
+    unassessed = n_subjects - checked.height
     flagged = None
     if (
         checked["checked"].all()
@@ -232,9 +230,7 @@ type Profiles = dict[str, dict[str, Entry]]
 def synthetic() -> Profiles:
     """Construct two artificial sources without reading any files, credentials or runtime configuration."""
     start = datetime(2000, 1, 1)
-    stays = pl.DataFrame({"person_id": range(10000), "subject_id": range(10000)}).with_columns(
-        start=pl.lit(start), end=pl.lit(start + timedelta(days=1))
-    )
+    n_subjects = 10000
     result = {}
     for code in ("creatinine//mg/dL", "heart_rate//bpm", "calcium_ionized//mmol/L"):
         cuts = BINS[code]
@@ -245,36 +241,23 @@ def synthetic() -> Profiles:
             pool = [float(v) for i, v in enumerate(values) for _ in range(weights[i - offset])]
             if code == "calcium_ionized//mmol/L" and offset:
                 pool = pool[1:]
-            ids = [*range(size), *range(size // (2 + offset))]
-            events = pl.DataFrame(
-                {"subject_id": ids, "numeric_value": [pool[i % len(pool)] for i in ids]}
-            ).with_columns(
+            ids = [*range(n_subjects), *range(size // (2 + offset))]
+            measurements = [pool[i % len(pool)] if i < size else None for i in ids]
+            events = pl.DataFrame({"subject_id": ids, "numeric_value": measurements}).with_columns(
                 time=pl.lit(start),
                 code=pl.lit(code),
-                out_of_range=(pl.col("subject_id") % (6 + 250 * offset) == 0) & (pl.int_range(pl.len()) >= size),
+                out_of_range=(pl.col("subject_id") % (6 + 250 * offset) == 0) & (pl.int_range(pl.len()) >= n_subjects),
             )
             spec = Distribution(code, "1.0.0", (code,), "value", tuple(cuts))
-            result[code][label] = Entry(spec, summarise(stays, events.lazy(), spec))
+            result[code][label] = Entry(spec, summarise(n_subjects, events.lazy(), spec))
     return result
 
 
-def read_source(release: str, project: Path, cohort: Path) -> dict[str, Entry]:
-    """Review only configured concept versions for this release, one Parquet file at a time."""
+def read_source(release: str, project: Path) -> dict[str, Entry]:
+    """Scan just the ID columns for coverage, then review each mapped concept separately."""
     specs = mapped_concepts(release)
-    dataset, version = release.split("/")
-    columns = ["dataset", "version", "subject_id", "start", "end"]
-    if dataset != "hirid":
-        columns.append("person_id")
-    stays = pl.read_parquet(cohort, columns=columns, glob=False)
-    if (
-        not stays.height
-        or stays["dataset"].unique().to_list() != [dataset]
-        or stays["version"].unique().to_list() != [version]
-    ):
-        raise ValueError("Cohort belongs to another release")
-    if dataset == "hirid":
-        # HiRID assigns a fresh patientid (MEDS subject_id) to each ICU admission.
-        stays = stays.with_columns(person_id=pl.col("subject_id"))
+    if not specs:
+        raise ValueError("No configured mappings")
     datasets = project / "datasets"
     step = datasets / release / "concept"
     legacy = datasets / "concept"
@@ -284,8 +267,7 @@ def read_source(release: str, project: Path, cohort: Path) -> dict[str, Entry]:
         step = legacy
     if not (step / ".complete").is_file():
         raise ValueError("Incomplete project")
-    validate_stays(stays)
-    profiles = {}
+    files = {}
     for spec in specs:
         name = spec.code.partition("//")[0]
         relative = (
@@ -294,13 +276,15 @@ def read_source(release: str, project: Path, cohort: Path) -> dict[str, Entry]:
             else Path(name) / f"{spec.version}.parquet"
         )
         path = step / "data" / relative
-        if not path.is_file():
-            profiles[spec.code] = Entry(spec, None, missing=True)
-            continue
-        profiles[spec.code] = Entry(spec, summarise(stays, pl.scan_parquet(path, glob=False), spec))
-    if not profiles:
-        raise ValueError("No configured mappings")
-    return profiles
+        if path.is_file():
+            files[spec.code] = pl.scan_parquet(path, glob=False)
+    n_subjects = subject_count(list(files.values()))
+    return {
+        spec.code: Entry(spec, summarise(n_subjects, files[spec.code], spec))
+        if spec.code in files
+        else Entry(spec, None, missing=True)
+        for spec in specs
+    }
 
 
 def interval(lower: int | None) -> str:
@@ -375,7 +359,7 @@ def render(profiles: Profiles, *, navigate: bool = False) -> str:
         headings = {
             "value": f"First value ({unit})" if unit else "First value",
             "level": "First category",
-            "count": "Events per stay",
+            "count": "Events per subject",
         }
         for kind, heading in headings.items():
             entries = {s: e for s, e in sources.items() if not e.missing and e.spec.kind == kind}
@@ -390,7 +374,7 @@ class DiscoveryError(ValueError):
     """Only configured release names and static instructions may appear in discovery errors."""
 
 
-def discover_sources(project: Path, index_dir: Path) -> list[list[str]]:
+def discover_sources(project: Path) -> list[list[str]]:
     """Select the newest completed release of each ICU database in a shared project."""
     sources = []
     datasets = project / "datasets"
@@ -403,10 +387,7 @@ def discover_sources(project: Path, index_dir: Path) -> list[list[str]]:
             if (legacy / ".complete").is_file():
                 ready = ready or any((legacy / "data").glob(f"*/*/{release}.parquet"))
             if ready:
-                index = index_dir / f"{release}.parquet"
-                if not index.is_file():
-                    raise DiscoveryError(f"Missing index. Expected {release}.parquet under --index-dir.")
-                sources.append([release, str(project), str(index)])
+                sources.append([release, str(project)])
                 break
     if not sources:
         raise DiscoveryError("No completed ICU releases found. Check --project and the default Concept step.")
@@ -417,19 +398,13 @@ def review_html(sources: list[list[str]]) -> str:
     """Build one restricted comparison without combining overlapping releases."""
     profiles: Profiles = {}
     seen = set()
-    for release, project, cohort in sources:
+    for release, project in sources:
         name = release.partition("/")[0]
         if name in seen or (name.startswith("mimic-") and any(other.startswith("mimic-") for other in seen)):
             raise ValueError("One release per database family")
         seen.add(name)
-        for code, profile in read_source(release, Path(project), Path(cohort)).items():
+        for code, profile in read_source(release, Path(project)).items():
             profiles.setdefault(code, {})[release] = profile
-    hirid_note = ""
-    if "hirid" in seen:
-        hirid_note = (
-            "<p>HiRID counts each patientid as a separate patient. Readmissions receive new IDs, "
-            "so suppression thresholds count ICU admissions in HiRID.</p>"
-        )
     css = (ROOT / "docs/assets/css/distributions.css").read_text()
     ordered = dict(sorted(profiles.items(), key=lambda item: item[0].lower()))
     return (
@@ -438,10 +413,11 @@ def review_html(sources: list[list[str]]) -> str:
         "<title>Restricted concept review</title><style>body{font:16px/1.5 system-ui;max-width:65rem;margin:2rem auto;"
         f"padding:0 1rem}}{css}</style><main><h1>Restricted concept review</h1>"
         "<p><strong>Keep inside the approved environment. Do not publish or commit.</strong></p>"
-        f"{hirid_note}"
-        "<p>One index ICU stay per patient key. Coverage is the share with a usable result. Repeated is the share of "
-        "measured stays with multiple results. Flagged is the share of assessed stays with a limit violation. "
-        "Each histogram uses one first value, first category or event count per measured stay. "
+        "<p>Each subject contributes once per concept across their full record. A subject is a distinct MEDS ID "
+        "within one release. One person may have multiple IDs.</p>"
+        "<p>Coverage is the share of subjects across all available mapped concept files with a usable result. "
+        "Repeated is the share of measured subjects with multiple results. Flagged is the share of assessed subjects "
+        "with a limit violation. Each histogram uses one first value, first category or event count per measured subject. "
         "Bands include the lower edge and exclude the upper edge. Bar length shows the lower edge.</p>"
         f"{render(ordered, navigate=True)}</main></html>"
     )
@@ -479,19 +455,13 @@ def main() -> None:
     mode.add_argument("--demo", action="store_true", help="Print synthetic HTML for the documentation")
     mode.add_argument(
         "--source",
-        nargs=3,
+        nargs=2,
         action="append",
-        metavar=("DATASET/VERSION", "PROJECT", "INDEX_STAYS"),
+        metavar=("DATASET/VERSION", "PROJECT"),
         help="Review every mapped concept for a specific release. May be repeated.",
     )
     mode.add_argument(
         "--project", type=Path, help="Review all mapped concepts in each ICU database's latest completed release"
-    )
-    parser.add_argument(
-        "--index-dir", type=Path, help="With --project, read DATASET/VERSION.parquet under this directory"
-    )
-    parser.add_argument(
-        "--verified-person-keys", action="store_true", help="Confirm person linkage for all sources except HiRID"
     )
     parser.add_argument(
         "--output", type=Path, help="New *.restricted.html outside Git. Batch runs separate overlapping MIMIC releases."
@@ -501,28 +471,22 @@ def main() -> None:
     except argparse.ArgumentError:
         parser.error("Invalid arguments. See --help for the supported options.")
     if args.demo:
-        if args.output or args.verified_person_keys or args.index_dir:
+        if args.output:
             parser.error("The demo takes no additional options")
         print(render(synthetic()))
         return
     if not args.output:
         parser.error("Local review requires --output")
-    if bool(args.project) != bool(args.index_dir):
-        parser.error("--project and --index-dir must be used together")
     if "CI" in os.environ or "GITHUB_ACTIONS" in os.environ:
         parser.error("Offline use only")
     try:
-        sources = discover_sources(args.project, args.index_dir) if args.project else args.source
-        if not args.verified_person_keys and any(not release.startswith("hirid/") for release, _, _ in sources):
-            parser.error("Sources other than HiRID require --verified-person-keys")
+        sources = discover_sources(args.project) if args.project else args.source
         write_review(sources, args.output)
     except DiscoveryError as exc:
         parser.error(str(exc))
     except (OSError, ValueError, TypeError, KeyError, pl.exceptions.PolarsError):
         # Exceptions from readers may contain patient values or local paths.
-        parser.error(
-            "Review stopped. Check linkage, schemas, releases, index files and the new *.restricted.html destination."
-        )
+        parser.error("Review stopped. Check concept files, releases and the new *.restricted.html destination.")
 
 
 if __name__ == "__main__":

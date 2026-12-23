@@ -27,35 +27,28 @@ entering the offline environment.
 
 ### Review every ICU database in one project
 
-Prepare [one index of stays per release](#define-the-denominator-first) in
-restricted storage outside any checkout. Keep temporary files, logs and
-reports there too. Under the index directory, use the relative path
-`<dataset>/<version>.parquet`, for example `hirid/1.1.1.parquet` and
-`mimic-iv/3.1.parquet`.
-
-Run this from the repository root with the paths for your project.
+Run this from the repository root with the paths for your project. Keep
+temporary files, logs and reports in restricted storage outside any checkout.
 
 ```sh
 umask 077
 export POLARS_TEMP_DIR=/secure/tmp
 uv run --frozen --offline python scripts/concept_distributions.py \
     --project /secure/project \
-    --index-dir /secure/indices \
-    --verified-person-keys \
     --output /secure/review/icu-concepts.restricted.html
 ```
 
 The command selects the latest completed, configured release of each ICU
 database in the project. It checks every effective mapping, including inherited
-ones. A missing index for a selected release stops the run. If MIMIC-III and
+ones. The concept files supply the subject IDs directly. If MIMIC-III and
 MIMIC-IV are both present, the main report includes MIMIC-IV and a second file,
 `icu-concepts.mimic-iii.restricted.html`, contains MIMIC-III alone.
 
 ### Select releases or use separate projects
 
-Use one or more `--source` arguments instead of `--project` and `--index-dir`.
-Each takes a configured database/release, a project directory and its index
-file. Every mapped concept is included automatically. Select at most one
+Use one or more `--source` arguments instead of `--project`.
+Each takes a configured database/release and a project directory.
+Every mapped concept is included automatically. Select at most one
 release per database. As in project mode, MIMIC-III is written separately
 when both MIMIC databases are requested.
 
@@ -63,10 +56,9 @@ when both MIMIC databases are requested.
 umask 077
 export POLARS_TEMP_DIR=/secure/tmp
 uv run --frozen --offline python scripts/concept_distributions.py \
-    --verified-person-keys \
-    --source mimic-iv/3.1 /secure/mimic/project /secure/mimic/index.parquet \
-    --source aumc/1.5.0 /secure/aumc/project /secure/aumc/index.parquet \
-    --source hirid/1.1.1 /secure/hirid/project /secure/hirid/index.parquet \
+    --source mimic-iv/3.1 /secure/mimic/project \
+    --source aumc/1.5.0 /secure/aumc/project \
+    --source hirid/1.1.1 /secure/hirid/project \
     --output /secure/review/icu-concepts.restricted.html
 ```
 
@@ -75,47 +67,34 @@ private directory. Open the self-contained HTML locally. It contains restricted
 statistics even after suppression. Never upload it to GitHub, CI, an issue,
 a shared preview or a public file store.
 
-### Define the denominator first
+### How subjects are counted
 
-Choose one eligible ICU stay per patient key using a prespecified rule, for
-example the first eligible stay when ordering is reliable. Include stays
-without measurements. Resolve ambiguous or overlapping windows before the run.
-The index needs these fields on each row.
+For each release the reviewer counts distinct MEDS `subject_id` values across
+all available mapped concept files. This is the denominator for every concept
+in that release. A subject with only unusable values still counts. Subjects
+absent from every mapped output are outside the denominator, so changing the
+set of generated files can change coverage.
 
-| Field | Contract |
-| --- | --- |
-| `dataset`, `version` | Separate strings matching the requested release |
-| `person_id` | Unique integer linking a person's admissions within the source. Omit for HiRID. |
-| `subject_id` | Unique integer MEDS subject for the selected stay |
-| `start`, `end` | Non-null, timezone-naive microsecond datetimes on the same clock as the events, with start before end |
-
-**HiRID** counts each `patientid` as a separate patient. Use one row per
-`subject_id`, which already contains `patientid`. The script ignores any
-`person_id` column. A HiRID-only run needs no `--verified-person-keys` flag.
-Readmissions receive new IDs, so the thresholds below count ICU admissions
-and cannot establish how many distinct people contributed.
-
-**All other sources** require `person_id` and `--verified-person-keys`, including
-in a mixed report with HiRID. Verify linkage within each authorised source
-before setting the flag. The script checks uniqueness and completeness only.
-For example, eICU uses a hospital admission as the MEDS subject. Skip a source
-if you cannot verify its person key. Never try to identify people or link
-identities across databases. See [identity and time](../reference/dataset-notes.md).
+Each subject contributes once per histogram across their full record. The
+reviewer uses no stay boundaries or additional linkage. Each HiRID `patientid`
+counts separately, as does each eICU `patienthealthsystemstayid`. A person
+can have several IDs. The same ID in two databases counts independently.
+See [identity and time](../reference/dataset-notes.md).
 
 ### Read the results
 
 Use the letter links or find the concept by name, then expand it to compare
-releases. The script scans one harmonised Parquet file at a time, using the
-concept version from the configuration. An unexpected in-stay code, unit or
-level stops the run. All results use events at or after the index stay's
-start and strictly before its end. Events outside this window, including
-demographics recorded before ICU admission, do not contribute.
+releases. After counting subjects, the script scans one harmonised Parquet
+file at a time, using the configured concept version. Missing or noninteger
+IDs and unexpected codes, units or levels stop the review. Dated observations
+come first. Undated observations still count and can supply the first usable
+value when no dated value is usable.
 
-| Histogram | What each measured stay contributes |
+| Histogram | What each measured subject contributes |
 | --- | --- |
 | First value | First finite, unflagged number in the harmonised unit, including scores and rates. A tie uses the smaller value. |
 | First category | First unflagged event's configured level. A tie uses the first level in declaration order. This can distinguish an antibiotic order from an administration. |
-| Events per stay | Number of unflagged occurrences, grouped into 1, 2, 3–4 or 5+. Used for markers, single-level mappings, notes, admission type, sex and race. No text or demographic category is displayed. |
+| Events per subject | Number of unflagged occurrences, grouped into 1, 2, 3–4 or 5+. Used for markers, single-level mappings, notes, admission type, sex and race. No text or demographic category is displayed. |
 
 Only levels defined by the mapping can label a category. The reviewer never
 reads `text_value`. A source mapping just one category shows event counts
@@ -129,11 +108,11 @@ configured limits, with open tails. Without two distinct limits the breaks
 are 1, 10 and 100. Inspect all measurements and the pre-limit output separately
 inside the secure environment when investigating conversions.
 
-- **Coverage** is the share of all index stays with a usable result or event.
+- **Coverage** is the share of subjects with a usable result or event for this concept.
   An event with a true `out_of_range` flag never contributes to coverage.
-- **Repeated** is the share of measured stays with at least two usable
+- **Repeated** is the share of measured subjects with at least two usable
   observations, including repeats at the same timestamp.
-- **Flagged** uses stays with a usable result or a true flag. A stay counts once
+- **Flagged** uses subjects with a usable result or a true flag. A subject counts once
   if any measurement was flagged. Without complete Boolean limit flags the
   statistic is withheld. This includes outputs produced without a flag column.
   An output that already replaced values with nulls
@@ -148,16 +127,17 @@ inside the secure environment when investigating conversions.
 These are proposed screening defaults for a **restricted review**. They do
 not establish anonymity, satisfy every agreement or provide differential privacy.
 
-- Require at least 200 distinct patient keys in the cohort. Require 20 keys
+- Require at least 200 distinct subject IDs in the release. Require 20 IDs
   in each reported cell and its complement. Withhold the full source/concept
-  profile if coverage fails, including zero and near-complete coverage.
+  profile if coverage fails. For example, if every subject has a usable
+  value, the complement is empty and the profile is withheld.
 - Withhold the entire histogram if any bin fails, including an empty bin.
   Coarsen eligible percentages to five-point bands before rendering. No exact
   counts, population totals, observed extrema, individual values, quantiles,
   source strings from records, dates, sites or subgroups go into the report.
 - Withhold the repeat rate if its intersections with displayed bins include
-  a group of 1–19 patient keys. Apply the same check to flags against the retained
-  bins and repeat groups. Check flagged-only and unassessed stays separately.
+  a group of 1–19 subject IDs. Apply the same check to flags against the retained
+  bins and repeat groups. Check flagged-only and unassessed subjects separately.
   These within-concept checks cannot cover linkage across concepts or releases.
 - Missing files, withheld results and absent mappings have different meanings.
   An empty result and a small nonempty result share the same withheld state.
@@ -174,7 +154,8 @@ not establish anonymity, satisfy every agreement or provide differential privacy
 
 ## Before any empirical publication
 
-A separate reviewed change would be needed. Check each signed agreement and
+A separate reviewed change would be needed. Subject counts alone cannot
+establish support in distinct people across all databases. Check each signed agreement and
 the permitted form of dissemination with the data custodian. Check the proposed
 output **together** with public denominators, papers, mapping details, past
 releases, other concepts and overlapping database populations. Review small

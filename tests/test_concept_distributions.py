@@ -22,13 +22,7 @@ write_review = review["write_review"]
 CODE = "heart_rate//bpm"
 HEART_RATE = review["Distribution"](CODE, "1.0.0", (CODE,), "value", tuple(review["BINS"][CODE]))
 START = datetime(2001, 1, 1)
-END = START + timedelta(days=1)
-
-
-def stays(n: int = 300) -> pl.DataFrame:
-    return pl.DataFrame({"person_id": range(1000, 1000 + n), "subject_id": range(n)}).with_columns(
-        dataset=pl.lit("mimic-iv"), version=pl.lit("3.1"), start=pl.lit(START), end=pl.lit(END)
-    )
+N_SUBJECTS = 300
 
 
 def events(n: int = 240) -> pl.DataFrame:
@@ -50,36 +44,35 @@ def test_codes_units_and_fixed_breaks_match_shipped_definitions() -> None:
 
 @pytest.mark.parametrize("n", [0, 1, 19, 281, 299, 300])
 def test_rare_and_complementary_coverage_produce_the_same_output(n: int) -> None:
-    assert summarise(stays(), events(n).lazy(), HEART_RATE) is None
+    assert summarise(N_SUBJECTS, events(n).lazy(), HEART_RATE) is None
 
 
 def test_threshold_boundaries_and_small_cohort() -> None:
-    assert summarise(stays(199), events(100).lazy(), HEART_RATE) is None
-    assert summarise(stays(200), events(20).lazy(), HEART_RATE).coverage == 10
-    assert summarise(stays(200), events(180).lazy(), HEART_RATE).coverage == 90
+    assert summarise(199, events(100).lazy(), HEART_RATE) is None
+    assert summarise(200, events(20).lazy(), HEART_RATE).coverage == 10
+    assert summarise(200, events(180).lazy(), HEART_RATE).coverage == 90
 
 
-def test_each_person_votes_once_even_with_many_records_and_time_ties() -> None:
+def test_each_subject_votes_once_even_with_many_records_and_time_ties() -> None:
     original = events()
     extra = events(1).with_columns(numeric_value=pl.lit(987654.0))
     repeated = pl.concat([extra] * 100 + [original])
-    profile = summarise(stays(), repeated.lazy(), HEART_RATE)
-    assert profile == summarise(stays(), original.lazy(), HEART_RATE)
+    profile = summarise(N_SUBJECTS, repeated.lazy(), HEART_RATE)
+    assert profile == summarise(N_SUBJECTS, original.lazy(), HEART_RATE)
     assert profile.histogram == (15, 15, 15, 15, 15, 15)
     assert profile.repeated is profile.flagged is None
 
 
-def test_order_nulls_limits_and_half_open_stay_window() -> None:
+def test_order_nulls_and_limits_across_the_full_record() -> None:
     base = events().with_columns(out_of_range=pl.lit(False))
     flagged = base.head(30).with_columns(out_of_range=pl.lit(True), numeric_value=pl.lit(None, dtype=pl.Float64))
-    late = base.head(60).with_columns(time=pl.lit(START + timedelta(seconds=1)), numeric_value=pl.lit(1.0))
+    late = base.head(60).with_columns(time=pl.lit(START + timedelta(days=730)), numeric_value=pl.lit(1.0))
     invalid = [base.with_columns(numeric_value=pl.lit(x, dtype=pl.Float64)) for x in (None, float("inf"), float("nan"))]
-    outside = [base.with_columns(time=pl.lit(t)) for t in (START - timedelta(seconds=1), END)]
-    data = pl.concat([flagged, late, *invalid, *outside, base])
-    profile = summarise(stays(), data.lazy(), HEART_RATE)
+    data = pl.concat([flagged, late, *invalid, base])
+    profile = summarise(N_SUBJECTS, data.lazy(), HEART_RATE)
     assert (profile.coverage, profile.repeated, profile.flagged) == (80, None, None)
     assert profile.histogram == (15,) * 6
-    assert summarise(stays(), base.with_columns(out_of_range=pl.lit(True)).lazy(), HEART_RATE) is None
+    assert summarise(N_SUBJECTS, base.with_columns(out_of_range=pl.lit(True)).lazy(), HEART_RATE) is None
 
 
 def test_rare_tail_withholds_all_bars_including_the_hidden_markup() -> None:
@@ -89,25 +82,45 @@ def test_rare_tail_withholds_all_bars_including_the_hidden_markup() -> None:
         .otherwise(pl.col("numeric_value").clip(upper_bound=110))
         .alias("numeric_value")
     )
-    profile = summarise(stays(), sparse.lazy(), HEART_RATE)
+    profile = summarise(N_SUBJECTS, sparse.lazy(), HEART_RATE)
     assert profile.histogram is None
     html = review["render"]({CODE: {"Example": review["Entry"](HEART_RATE, profile)}})
     assert "Withheld" in html
     assert all(t not in html for t in ("PRIVATE_RECORD", "987654", "weave-bar", "width:", "240", "2001-01-01"))
 
 
-@pytest.mark.parametrize("key", ["subject_id", "person_id"])
-def test_missing_or_unlinked_people_fail_closed(key: str) -> None:
-    for bad in (pl.lit(1), pl.lit(None), pl.lit(" ")):
-        with pytest.raises(ValueError):
-            summarise(stays().with_columns(bad.alias(key)), events().lazy(), HEART_RATE)
+def test_first_measurement_uses_the_full_record_and_keeps_undated_subjects() -> None:
+    base = events()
+    # Half of the subjects have only an undated value. Dated observations win over undated ones.
+    undated = base.with_columns(time=pl.lit(None, dtype=pl.Datetime("us")))
+    old = base.head(120).with_columns(time=pl.lit(START - timedelta(days=365)))
+    extra = undated.head(120).with_columns(numeric_value=pl.lit(0.0))
+    later = base.head(120).with_columns(time=pl.lit(START + timedelta(days=730)), numeric_value=pl.lit(123.0))
+    data = pl.concat([extra, later, undated.tail(120), old])
+    profile = summarise(N_SUBJECTS, data.lazy(), HEART_RATE)
+    assert profile.coverage == 80 and profile.histogram == (15,) * 6 and profile.repeated == 50
 
 
-def test_wrong_unit_and_reversed_window_are_rejected() -> None:
+def test_subject_count_uses_distinct_ids_across_files_including_invalid_values() -> None:
+    count = review["subject_count"]
+    more = events(120).with_columns(
+        subject_id=pl.col("subject_id").cast(pl.Int32) + 180, numeric_value=pl.lit(None, dtype=pl.Float64)
+    )
+    assert count([events().lazy(), events().lazy(), more.lazy()]) == N_SUBJECTS
+    assert count([events(0).lazy()]) == count([]) == 0
+    duplicates = pl.concat([events(199)] * 4).lazy()
+    assert summarise(count([duplicates]), duplicates, HEART_RATE) is None
+
+
+@pytest.mark.parametrize("bad", [pl.lit(None, dtype=pl.Int64), pl.lit("PRIVATE"), pl.lit(1.5)])
+def test_missing_or_invalid_subject_ids_fail_closed(bad: pl.Expr) -> None:
     with pytest.raises(ValueError):
-        summarise(stays(), events().with_columns(code=pl.lit("heart_rate//wrong")).lazy(), HEART_RATE)
+        review["subject_count"]([events().lazy(), events().with_columns(subject_id=bad).lazy()])
+
+
+def test_wrong_unit_is_rejected() -> None:
     with pytest.raises(ValueError):
-        summarise(stays().with_columns(end=pl.col("start")), events().lazy(), HEART_RATE)
+        summarise(N_SUBJECTS, events().with_columns(code=pl.lit("heart_rate//wrong")).lazy(), HEART_RATE)
 
 
 @pytest.fixture
@@ -116,20 +129,25 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
 
-def project(tmp_path: Path, legacy: bool = False, release: str = "mimic-iv/3.1") -> list[str]:
-    dataset, version = release.split("/")
+def project(tmp_path: Path, legacy: bool = False, release: str = "mimic-iv/3.1", n: int = N_SUBJECTS) -> list[str]:
     data = tmp_path / "PRIVATE_PROJECT"
-    index = tmp_path / f"PRIVATE_{dataset}_INDEX.parquet"
-    cohort = stays().with_columns(dataset=pl.lit(dataset), version=pl.lit(version))
-    if dataset == "hirid":
-        cohort = cohort.drop("person_id")
-    cohort.write_parquet(index)
     base = data / "datasets" / ("concept" if legacy else f"{release}/concept")
-    path = base / "data/heart_rate" / (f"1.0.0/{release}.parquet" if legacy else "1.0.0.parquet")
-    path.parent.mkdir(parents=True, exist_ok=True)
+    suffix = f"1.0.0/{release}.parquet" if legacy else "1.0.0.parquet"
+    # The second concept supplies subjects without a usable heart rate.
+    for name, rows in [
+        ("heart_rate", events()),
+        (
+            "systolic_blood_pressure",
+            events(n).with_columns(
+                code=pl.lit("systolic_blood_pressure//mmHg"), numeric_value=pl.lit(None, dtype=pl.Float64)
+            ),
+        ),
+    ]:
+        path = base / "data" / name / suffix
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rows.write_parquet(path)
     (base / ".complete").touch()
-    events().write_parquet(path)
-    return [release, str(data), str(index)]
+    return [release, str(data)]
 
 
 @pytest.mark.parametrize("legacy", [True, False])
@@ -139,9 +157,7 @@ def test_offline_review_cli_is_local_exclusive_and_contains_only_bands(
     source = project(tmp_path, legacy)
     output = tmp_path / "review.restricted.html"
     cmd = [sys.executable, str(SCRIPT), "--source", *source, "--output", str(output)]
-    assert subprocess.run(cmd, capture_output=True).returncode != 0
-    assert not output.exists()
-    result = subprocess.run([*cmd, "--verified-person-keys"], capture_output=True, check=True)
+    result = subprocess.run(cmd, capture_output=True, check=True)
     assert not result.stdout and not result.stderr
     html = output.read_text()
     assert "Restricted concept review" in html and "80–85%" in html
@@ -162,43 +178,31 @@ def test_hirid_counts_each_patientid_once_without_a_person_key(tmp_path: Path, o
     assert not result.stdout and not result.stderr
     html = output.read_text()
     assert "hirid/1.1.1" in html and "80–85%" in html and html.count("15–20%") == 6
-    assert "HiRID counts each patientid as a separate patient" in html
+    assert "One person may have multiple IDs" in html
     assert "PRIVATE" not in html
 
-    cohort = pl.read_parquet(source[2])
-    cohort.head(259).write_parquet(source[2])  # Only 19 admissions without a measurement.
-    entries = review["read_source"](source[0], Path(source[1]), Path(source[2]))
+    project(tmp_path, legacy, "hirid/1.1.1", n=259)  # Only 19 IDs without a measurement.
+    entries = review["read_source"](source[0], Path(source[1]))
     assert entries[CODE].profile is None and not entries[CODE].missing
-    pl.concat([cohort, cohort.head(1)]).write_parquet(source[2])
-    with pytest.raises(ValueError, match="distinct integer identifiers"):
-        write_review([source], tmp_path / "duplicate.restricted.html")
 
 
-def test_hirid_does_not_relax_other_sources_in_a_mixed_report(tmp_path: Path, offline: None) -> None:
-    hirid = project(tmp_path, release="hirid/1.1.1")
+def test_same_subject_id_in_different_sources_is_counted_independently(tmp_path: Path, offline: None) -> None:
+    hirid = project(tmp_path, release="hirid/1.1.1", n=400)
     mimic = project(tmp_path)
     output = tmp_path / "mixed.restricted.html"
     cmd = [sys.executable, str(SCRIPT), "--source", *hirid, "--source", *mimic, "--output", str(output)]
-    result = subprocess.run(cmd, capture_output=True)
-    assert result.returncode != 0 and b"--verified-person-keys" in result.stderr
-    assert not output.exists()
-    subprocess.run([*cmd, "--verified-person-keys"], capture_output=True, check=True)
+    subprocess.run(cmd, capture_output=True, check=True)
     html = output.read_text()
-    assert "hirid/1.1.1" in html and "mimic-iv/3.1" in html and html.count("80–85%") == 2
-    stays().drop("person_id").write_parquet(mimic[2])
-    with pytest.raises(pl.exceptions.ColumnNotFoundError):
-        write_review([hirid, mimic], tmp_path / "missing.restricted.html")
+    assert "hirid/1.1.1" in html and "mimic-iv/3.1" in html
+    assert "80–85%" in html and "60–65%" in html
 
 
-def test_rejects_repeated_releases_and_wrong_cohort(tmp_path: Path, offline: None) -> None:
+def test_rejects_repeated_releases_and_incomplete_steps(tmp_path: Path, offline: None) -> None:
     source = project(tmp_path)
     output = tmp_path / "review.restricted.html"
-    for release in ("mimic-iv/3.1", "mimic-iv/2.2", "mimic-iii/1.4", "hirid/1.1.1", "site/1"):
+    for release in ("mimic-iv/3.1", "mimic-iv/2.2", "hirid/1.1.1", "site/1"):
         with pytest.raises(ValueError):
-            write_review([source, [release, *source[1:]]], output)
-    stays().with_columns(version=pl.lit("2.2")).write_parquet(source[2])
-    with pytest.raises(ValueError):
-        write_review([source], output)
+            write_review([source, [release, source[1]]], output)
     assert not output.exists()
 
 
@@ -219,11 +223,9 @@ def test_cli_does_not_log_private_paths_on_failure(tmp_path: Path, offline: None
     cmd = [
         sys.executable,
         str(SCRIPT),
-        "--verified-person-keys",
         "--source",
         "mimic-iv/3.1",
         "PRIVATE_A",
-        "PRIVATE_B",
         "--output",
         str(tmp_path / "PRIVATE.restricted.html"),
     ]
@@ -244,17 +246,17 @@ def test_demo_is_deterministic_and_does_not_open_a_project(tmp_path: Path, monke
 
 def test_joint_support_hides_optional_rates_without_suppressing_a_safe_histogram() -> None:
     base = events().with_columns(out_of_range=pl.lit(False))
-    # Forty people have a repeat, but only one does in the second bin.
+    # Forty subjects have a repeat, but only one does in the second bin.
     rare = pl.concat([base.filter(pl.col("subject_id") % 6 == 0).head(39), base.slice(1, 1)])
     common = base.head(120)
-    assert summarise(stays(), pl.concat([base, rare]).lazy(), HEART_RATE).repeated is None
-    safe = summarise(stays(), pl.concat([base, common]).lazy(), HEART_RATE)
+    assert summarise(N_SUBJECTS, pl.concat([base, rare]).lazy(), HEART_RATE).repeated is None
+    safe = summarise(N_SUBJECTS, pl.concat([base, common]).lazy(), HEART_RATE)
     assert safe.repeated == 50 and safe.histogram == (15,) * 6
     flagged = common.with_columns(out_of_range=pl.lit(True))
-    assert summarise(stays(), pl.concat([base, flagged]).lazy(), HEART_RATE).flagged == 50
-    # A single additional person with only invalid results must not change a visible percentage.
+    assert summarise(N_SUBJECTS, pl.concat([base, flagged]).lazy(), HEART_RATE).flagged == 50
+    # A single additional subject with only invalid results must not change a visible percentage.
     one = flagged.head(1).with_columns(subject_id=pl.lit(245, dtype=pl.Int64))
-    assert summarise(stays(), pl.concat([base, flagged, one]).lazy(), HEART_RATE).flagged is None
+    assert summarise(N_SUBJECTS, pl.concat([base, flagged, one]).lazy(), HEART_RATE).flagged is None
 
 
 def test_restricted_filename_and_symlinked_checkout(tmp_path: Path, offline: None) -> None:
@@ -338,53 +340,47 @@ def test_unitless_values_levels_and_sensitive_attributes() -> None:
     assert specs["sepsis3"].kind == specs["patient_admission_type"].kind == "count"
     binary = specs["gcs_unable"]
     rows = events().with_columns(code=pl.lit(binary.code), numeric_value=pl.col("subject_id") % 2)
-    assert summarise(stays(), rows.lazy(), binary).histogram == (50, 50)
+    assert summarise(N_SUBJECTS, rows.lazy(), binary).histogram == (50, 50)
     abx = specs["antibiotics"]
     assert abx.labels == ("order", "administration")
     orders = events().drop("numeric_value").with_columns(code=pl.lit(abx.codes[0]))
     administrations = orders.with_columns(code=pl.lit(abx.codes[1]))
     rows = pl.concat([administrations, orders.head(120)])
-    profile = summarise(stays(), rows.lazy(), abx)
+    profile = summarise(N_SUBJECTS, rows.lazy(), abx)
     assert profile.histogram == (50, 50)
     html = review["render"]({abx.code: {"Example": review["Entry"](abx, profile)}})
     assert "First category" in html and ">administration<" in html and "PRIVATE" not in html
     sparse = pl.concat([administrations, orders.head(19)])
-    assert summarise(stays(), sparse.lazy(), abx).histogram is None
+    assert summarise(N_SUBJECTS, sparse.lazy(), abx).histogram is None
     with pytest.raises(ValueError, match="Unexpected code"):
-        summarise(stays(), rows.with_columns(code=pl.lit("antibiotics//PRIVATE")).lazy(), abx)
+        summarise(N_SUBJECTS, rows.with_columns(code=pl.lit("antibiotics//PRIVATE")).lazy(), abx)
 
 
 def test_notes_use_event_counts_only_and_never_serialize_source_strings() -> None:
     spec = next(s for s in review["mapped_concepts"]("mimic-iii/1.4") if s.code == "discharge_note")
     base = events().drop("numeric_value").with_columns(code=pl.lit(spec.code))
     data = pl.concat([base, base.head(180), base.head(120), base.head(60), base.head(60)])
-    profile = summarise(stays(), data.lazy(), spec)
+    profile = summarise(N_SUBJECTS, data.lazy(), spec)
     assert profile.coverage == 80 and profile.histogram == (25, 25, 25, 25)
-    assert profile == summarise(stays(), data.drop("text_value").lazy(), spec)
+    assert profile == summarise(N_SUBJECTS, data.drop("text_value").lazy(), spec)
     html = review["render"]({spec.code: {"Example": review["Entry"](spec, profile)}})
-    assert "Events per stay" in html and "PRIVATE" not in html and "text_value" not in html
-    assert summarise(stays(), base.lazy(), spec).histogram is None
+    assert "Events per subject" in html and "PRIVATE" not in html and "text_value" not in html
+    assert summarise(N_SUBJECTS, base.lazy(), spec).histogram is None
 
 
 @pytest.mark.parametrize("legacy", [False, True])
 def test_project_mode_selects_latest_completed_releases_and_separates_mimic(
     tmp_path: Path, legacy: bool, offline: None
 ) -> None:
-    index_dir = tmp_path / "indices"
     releases = ["mimic-iv/2.2", "mimic-iv/3.1", "mimic-iii/1.4", "hirid/1.1.1"]
     for release in releases:
-        _, root, index = project(tmp_path, legacy, release)
-        target = index_dir / f"{release}.parquet"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        Path(index).rename(target)
-    sources = review["discover_sources"](Path(root), index_dir)
+        _, root = project(tmp_path, legacy, release)
+    sources = review["discover_sources"](Path(root))
     assert {s[0] for s in sources} == set(releases[1:])
     output = tmp_path / "all.restricted.html"
     other = tmp_path / "all.mimic-iii.restricted.html"
-    cmd = [sys.executable, str(SCRIPT), "--project", root, "--index-dir", str(index_dir), "--output", str(output)]
-    assert subprocess.run(cmd, capture_output=True).returncode != 0
-    assert not output.exists() and not other.exists()
-    result = subprocess.run([*cmd, "--verified-person-keys"], capture_output=True, check=True)
+    cmd = [sys.executable, str(SCRIPT), "--project", root, "--output", str(output)]
+    result = subprocess.run(cmd, capture_output=True, check=True)
     assert not result.stdout and not result.stderr
     html = output.read_text()
     assert "mimic-iv/3.1" in html and "hirid/1.1.1" in html and "mimic-iv/2.2" not in html
@@ -394,6 +390,27 @@ def test_project_mode_selects_latest_completed_releases_and_separates_mimic(
     with pytest.raises(FileExistsError):
         write_review(sources, output)
     assert not output.exists()
-    (index_dir / "mimic-iv/3.1.parquet").unlink()
-    with pytest.raises(ValueError, match="Missing index"):
-        review["discover_sources"](Path(root), index_dir)
+
+
+def test_only_configured_versions_contribute_to_coverage(tmp_path: Path, offline: None) -> None:
+    release, root = project(tmp_path)
+    data = Path(root) / "datasets" / release / "concept" / "data"
+    events(600).write_parquet(data / "heart_rate" / "0.9.0.parquet")
+    (data / "unmapped").mkdir()
+    events(600).write_parquet(data / "unmapped" / "1.0.0.parquet")
+    entries = review["read_source"](release, Path(root))
+    assert entries[CODE].profile.coverage == 80
+    assert not entries["systolic_blood_pressure//mmHg"].missing
+    assert entries["systolic_blood_pressure//mmHg"].profile is None
+    assert entries["creatinine//mg/dL"].missing
+
+
+def test_no_private_output_or_error_details_for_null_subject(tmp_path: Path, offline: None) -> None:
+    release, root = project(tmp_path)
+    path = Path(root) / "datasets" / release / "concept/data/heart_rate/1.0.0.parquet"
+    events().with_columns(subject_id=pl.lit(None, dtype=pl.Int64)).write_parquet(path)
+    output = tmp_path / "PRIVATE.restricted.html"
+    cmd = [sys.executable, str(SCRIPT), "--project", root, "--output", str(output)]
+    result = subprocess.run(cmd, capture_output=True)
+    assert result.returncode != 0 and not output.exists()
+    assert not result.stdout and b"PRIVATE" not in result.stderr and b"Traceback" not in result.stderr

@@ -83,14 +83,14 @@ actual WeavEHR configurations. No patient-derived statistics are published here.
 
 ## Compare two simulated cohorts
 
-Each person contributes one ICU stay. Coverage is the share of stays with a usable
-value. Repeated is the share of measured stays with at least two values. Flagged
-is the share of assessed stays with a limit violation.
+Each subject contributes their first usable value. Coverage is the share of
+subjects with a usable value. Repeated is the share of measured subjects with
+at least two values. Flagged is the share of assessed subjects with a limit violation.
 
 """
         + demo
         + """
-The bars show the lower edge of each five-percentage-point band among measured stays.
+The bars show the lower edge of each five-percentage-point band among measured subjects.
 Intervals include their lower edge and exclude their upper edge. A single sparse bin
 withholds the entire histogram, as in the calcium ionized example.
 To check every mapped concept in your own completed projects,
