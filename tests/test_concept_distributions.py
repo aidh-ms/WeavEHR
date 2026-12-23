@@ -4,7 +4,9 @@ import os
 import runpy
 import subprocess
 import sys
+from collections import defaultdict
 from datetime import datetime, timedelta
+from itertools import combinations, pairwise
 from pathlib import Path
 
 import polars as pl
@@ -42,15 +44,15 @@ def test_codes_units_and_fixed_breaks_match_shipped_definitions() -> None:
         assert list(cuts) == sorted(set(cuts))
 
 
-@pytest.mark.parametrize("n", [0, 1, 19, 281, 299, 300])
+@pytest.mark.parametrize("n", [0, 1, 9, 291, 299, 300])
 def test_rare_and_complementary_coverage_produce_the_same_output(n: int) -> None:
     assert summarise(N_SUBJECTS, events(n).lazy(), HEART_RATE) is None
 
 
 def test_threshold_boundaries_and_small_cohort() -> None:
     assert summarise(199, events(100).lazy(), HEART_RATE) is None
-    assert summarise(200, events(20).lazy(), HEART_RATE).coverage == 10
-    assert summarise(200, events(180).lazy(), HEART_RATE).coverage == 90
+    assert summarise(200, events(10).lazy(), HEART_RATE).coverage == 5
+    assert summarise(200, events(190).lazy(), HEART_RATE).coverage == 95
 
 
 def test_each_subject_votes_once_even_with_many_records_and_time_ties() -> None:
@@ -70,12 +72,13 @@ def test_order_nulls_and_limits_across_the_full_record() -> None:
     invalid = [base.with_columns(numeric_value=pl.lit(x, dtype=pl.Float64)) for x in (None, float("inf"), float("nan"))]
     data = pl.concat([flagged, late, *invalid, base])
     profile = summarise(N_SUBJECTS, data.lazy(), HEART_RATE)
-    assert (profile.coverage, profile.repeated, profile.flagged) == (80, None, None)
+    # Each bin has ten repeats, only five of them flagged.
+    assert (profile.coverage, profile.repeated, profile.flagged) == (80, 25, None)
     assert profile.histogram == (15,) * 6
     assert summarise(N_SUBJECTS, base.with_columns(out_of_range=pl.lit(True)).lazy(), HEART_RATE) is None
 
 
-def test_rare_tail_withholds_all_bars_including_the_hidden_markup() -> None:
+def test_rare_tail_and_protective_bin_share_a_marker_without_hidden_values() -> None:
     sparse = events().with_columns(
         pl.when(pl.col("subject_id") == 0)
         .then(987654.0)
@@ -83,10 +86,61 @@ def test_rare_tail_withholds_all_bars_including_the_hidden_markup() -> None:
         .alias("numeric_value")
     )
     profile = summarise(N_SUBJECTS, sparse.lazy(), HEART_RATE)
-    assert profile.histogram is None
+    assert profile.histogram == (15, 15, 15, 15, None, None)
     html = review["render"]({CODE: {"Example": review["Entry"](HEART_RATE, profile)}})
-    assert "Withheld" in html
-    assert all(t not in html for t in ("PRIVATE_RECORD", "987654", "weave-bar", "width:", "240", "2001-01-01"))
+    assert html.count('<td><span aria-label="Withheld">*</span></td>') == 2
+    assert html.count('class="weave-bar"') == html.count("width:") == 4
+    assert all(t not in html for t in ("PRIVATE_RECORD", "987654", "240", "2001-01-01"))
+
+
+def test_partial_histograms_preserve_the_denominator_and_protect_empty_bins() -> None:
+    bands = review["histogram_bands"]
+    assert bands([10, 10]) == (50, 50)
+    assert bands([9, 91]) is None
+    assert bands([0, 10, 10, 40, 40]) == (None, None, None, 40, 40)
+    assert bands([9, 9, 10, 31, 41]) == (None, None, None, 30, 40)
+    for n in range(10):
+        assert bands([n, 40 - n, 40, 40, 40, 40]) == (None, None, 20, 20, 20, 20)
+        assert bands([40, 40, 40, 40, 40 - n, n]) == (20, 20, 20, 20, None, None)
+
+
+def test_known_total_and_even_exact_visible_counts_leave_every_small_count_possible() -> None:
+    # Enumerate four-bin histograms of 40 subjects, granting more information than the HTML provides.
+    possible = defaultdict(set)
+    for cuts in combinations(range(1, 44), 3):
+        counts = [b - a - 1 for a, b in pairwise((0, *cuts, 44))]
+        bars = review["histogram_bands"](counts) or (None,) * 4
+        visible = tuple(count if bar is not None else None for count, bar in zip(counts, bars))
+        for i, count in enumerate(counts):
+            if count < 10:
+                assert visible[i] is None
+                possible[visible, i].add(count)
+    assert any(None in visible and visible != (None,) * 4 for visible, _ in possible)
+    assert all(values == set(range(10)) for values in possible.values())
+
+
+def test_companion_rates_cannot_distinguish_an_empty_bin_from_a_small_one() -> None:
+    profiles = []
+    for n in (0, 1, 9):
+        base = events().with_columns(
+            numeric_value=pl.when((pl.col("subject_id") % 6 == 0) & (pl.col("subject_id") < n * 6))
+            .then(45.0)
+            .otherwise(pl.col("numeric_value").clip(lower_bound=60)),
+            out_of_range=pl.lit(False),
+        )
+        extra = base.head(120).with_columns(out_of_range=pl.lit(True))
+        profiles.append(summarise(N_SUBJECTS, pl.concat([base, base.head(120), extra]).lazy(), HEART_RATE))
+    assert profiles[0] == profiles[1] == profiles[2]
+    assert profiles[0].repeated == profiles[0].flagged == 50
+
+
+def test_event_count_repeat_rate_cannot_reveal_the_protective_single_event_bin() -> None:
+    spec = review["Distribution"]("marker", "1.0.0", ("marker",), "count", (2, 3, 5))
+    base = events().with_columns(code=pl.lit("marker"))
+    rows = pl.concat([base, base.head(150), base.head(150), base.head(90), base.head(90)])
+    profile = summarise(N_SUBJECTS, rows.lazy(), spec)
+    assert profile.histogram == (None, None, 25, 35)
+    assert profile.repeated is None
 
 
 def test_first_measurement_uses_the_full_record_and_keeps_undated_subjects() -> None:
@@ -196,7 +250,7 @@ def test_hirid_counts_each_patientid_once_without_a_person_key(tmp_path: Path, o
     assert "One person may have multiple IDs" in html
     assert "PRIVATE" not in html
 
-    project(tmp_path, legacy, "hirid/1.1.1", n=259)  # Only 19 IDs without a measurement.
+    project(tmp_path, legacy, "hirid/1.1.1", n=249)  # Only nine IDs without a measurement.
     entries = review["read_source"](source[0], Path(source[1]))
     assert entries[CODE].profile is None and not entries[CODE].missing
 
@@ -300,6 +354,7 @@ def test_demo_is_deterministic_and_does_not_open_a_project(tmp_path: Path, monke
     out = subprocess.check_output(command, cwd=tmp_path)
     assert out == subprocess.check_output(command, cwd=tmp_path)
     assert b"Example A" in out and b"Example B" in out and b"Withheld" in out
+    assert out.count(b'<span aria-label="Withheld">*</span>') == 2
     assert b"mimic" not in out and b"PRIVATE" not in out
     assert subprocess.run([*command, "--source", *project(tmp_path)], capture_output=True).returncode != 0
 
@@ -410,7 +465,7 @@ def test_unitless_values_levels_and_sensitive_attributes() -> None:
     assert profile.histogram == (50, 50)
     html = review["render"]({abx.code: {"Example": review["Entry"](abx, profile)}})
     assert "First category" in html and ">administration<" in html and "PRIVATE" not in html
-    sparse = pl.concat([administrations, orders.head(19)])
+    sparse = pl.concat([administrations, orders.head(9)])
     assert summarise(N_SUBJECTS, sparse.lazy(), abx).histogram is None
     with pytest.raises(ValueError, match="Unexpected code"):
         summarise(N_SUBJECTS, rows.with_columns(code=pl.lit("antibiotics//PRIVATE")).lazy(), abx)

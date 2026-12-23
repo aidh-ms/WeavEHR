@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / "configs"
 ICU = ("aumc", "eicu-crd", "hirid", "mimic-iii", "mimic-iv", "nwicu", "sic")
 COUNT_ONLY = {"patient_race", "patient_sex", "patient_admission_type", "discharge_note", "radiology_note"}
-MIN_CELL_SIZE = 20
+MIN_CELL_SIZE = 10
 MIN_COHORT = 200
 BAND = 5
 
@@ -136,7 +136,7 @@ class Profile:
     coverage: int
     repeated: int | None
     flagged: int | None
-    histogram: tuple[int, ...] | None
+    histogram: tuple[int | None, ...] | None
 
 
 def band(count: int, total: int) -> int | None:
@@ -144,6 +144,27 @@ def band(count: int, total: int) -> int | None:
     if min(count, total - count) < MIN_CELL_SIZE:
         return None
     return (100 * count // total // BAND) * BAND
+
+
+def histogram_bands(counts: list[int]) -> tuple[int | None, ...] | None:
+    """Mask small bins and protective neighbours without changing the denominator or bin boundaries."""
+    total = sum(counts)
+    bars = [band(count, total) for count in counts]
+    if None not in bars:
+        return tuple(bars)
+
+    # Protect at least one other bin, even for an empty tail. Use configured order, never rank observed counts.
+    # With a known total, the hidden sum must fit any small count (0 to k-1) plus a protective cell of at least k.
+    hidden = sum(count for count, bar in zip(counts, bars) if bar is None)
+    first = bars.index(None)
+    for i in [*range(first - 1, -1, -1), *range(first + 1, len(bars))]:
+        if bars[i] is None:
+            continue
+        bars[i] = None
+        hidden += counts[i]
+        if hidden >= 2 * MIN_CELL_SIZE - 1:
+            break
+    return tuple(bars) if any(bar is not None for bar in bars) else None
 
 
 def subject_count(files: list[pl.LazyFrame]) -> int:
@@ -208,7 +229,6 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
     if coverage is None:
         return None
 
-    # Withhold the entire distribution when any cell or complement fails, including an empty category.
     if spec.kind == "level":
         indices = measured["first"]
     else:
@@ -216,12 +236,18 @@ def summarise(n_subjects: int, events: pl.LazyFrame, spec: Distribution) -> Prof
         indices = measured.select(
             pl.sum_horizontal([(target >= edge).cast(pl.UInt32) for edge in spec.cuts])
         ).to_series()
-    bars = [band(int((indices == i).sum()), measured.height) for i in range(len(spec.labels))]
-    histogram = None if None in bars else tuple(b for b in bars if b is not None)
-    # Subtracting two well-supported measures can still isolate a few subjects.
+    histogram = histogram_bands([int((indices == i).sum()) for i in range(len(spec.labels))])
+    # Test companion rates against the visible partition. Splitting masked bins here could distinguish
+    # an empty bin from a small nonempty one through the presence of a rate.
+    if histogram is not None and None in histogram:
+        masked = [i for i, bar in enumerate(histogram) if bar is None]
+        indices = indices.set(indices.is_in(masked), None)
     strata = measured.with_columns(indices.alias("bin"), (pl.col("n") > 1).alias("repeat"))
     keys = ["bin"] if histogram else []
     repeated = band(int(strata["repeat"].sum()), measured.height)
+    # For event counts, the repeat rate is the complement of the single-event bin.
+    if spec.kind == "count" and (histogram is None or histogram[0] is None):
+        repeated = None
     if repeated is not None:
         if strata.group_by(*keys, "repeat").len()["len"].lt(MIN_CELL_SIZE).any():
             repeated = None
@@ -333,13 +359,17 @@ def render_bins(entries: dict[str, Entry], heading: str) -> str:
     for index, label in enumerate(labels):
         parts.append(f'<tr><th scope="row">{escape(label.replace("_", " "))}</th>')
         for entry in entries.values():
-            if entry.profile is None or entry.profile.histogram is None:
+            if entry.profile is None:
                 if index == 0:
                     parts.append(f'<td rowspan="{len(labels)}">Withheld</td>')
             elif label not in entry.spec.labels:
                 parts.append("<td>Not mapped</td>")
             else:
-                lower = entry.profile.histogram[entry.spec.labels.index(label)]
+                histogram = entry.profile.histogram
+                lower = histogram[entry.spec.labels.index(label)] if histogram is not None else None
+                if lower is None:
+                    parts.append('<td><span aria-label="Withheld">*</span></td>')
+                    continue
                 parts.append(
                     f'<td><div class="weave-bar"><span style="width:{lower}%" aria-hidden="true"></span>'
                     f"{interval(lower)}</div></td>"
@@ -352,7 +382,11 @@ def render_bins(entries: dict[str, Entry], heading: str) -> str:
 def render(profiles: Profiles, *, navigate: bool = False) -> str:
     """Render only source labels, configured bins and levels, file status and protected bands."""
     releases = sorted({release for sources in profiles.values() for release in sources})
-    parts = ['<div class="weave-profiles">']
+    parts = [
+        '<div class="weave-profiles">',
+        f"<p><strong>*</strong> marks a bin with fewer than {MIN_CELL_SIZE} subjects or another bin hidden "
+        "to prevent subtraction. Histogram percentages include all measured subjects in the denominator.</p>",
+    ]
     if navigate:
         initials: dict[str, int] = {}
         for index, code in enumerate(profiles):

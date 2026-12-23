@@ -91,8 +91,9 @@ at least two values. Flagged is the share of assessed subjects with a limit viol
         + demo
         + """
 The bars show the lower edge of each five-percentage-point band among measured subjects.
-Intervals include their lower edge and exclude their upper edge. A single sparse bin
-withholds the entire histogram, as in the calcium ionized example.
+Intervals include their lower edge and exclude their upper edge. In the ionised
+calcium example, two bins in Example B carry an asterisk. The other bins remain
+comparable with Example A.
 To check every mapped concept in your own completed projects,
 [run a restricted review](../contributing/distributions.md). The offline report
 uses numeric values, configured categories or event counts depending on the mapping.

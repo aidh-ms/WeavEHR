@@ -134,23 +134,35 @@ inside the secure environment when investigating conversions.
   concept or level. **Missing output** means that a mapping exists but the
   configured Parquet file is absent. **Withheld** means that a statistic did
   not pass screening or could not be assessed.
+- **An asterisk (`*`)** hides either a small bin or another bin needed to
+  prevent subtraction. Other bars keep their original boundaries and use
+  all measured subjects as the denominator. The visible bars need not add
+  up to 100%.
 
 ### Interpret suppression conservatively
 
 These are proposed screening defaults for a **restricted review**. They do
 not establish anonymity, satisfy every agreement or provide differential privacy.
 
-- Require at least 200 distinct subject IDs in the release. Require 20 IDs
+- Require at least 200 distinct subject IDs in the release. Require 10 IDs
   in each reported cell and its complement. Withhold the full source/concept
-  profile if coverage fails. For example, if every subject has a usable
-  value, the complement is empty and the profile is withheld.
-- Withhold the entire histogram if any bin fails, including an empty bin.
-  Coarsen eligible percentages to five-point bands before rendering. No exact
-  counts, population totals, observed extrema, individual values, quantiles,
+  profile if fewer than 10 subjects have a usable result or fewer than 10
+  lack one. This includes universal coverage.
+- Mark bins with 0–9 subjects and bins with fewer than 10 subjects outside
+  them. Whenever a bin needs protection, mask at least one additional eligible
+  bin if available. Start immediately before the first masked bin and work
+  backwards, then forwards in configured order. Hide enough bins to leave
+  at least 19 subjects in the hidden group or no bars visible. Even if the
+  total is known, this leaves room for any small count up to 9 alongside a
+  protective count of at least 10. All hidden bins use the same symbol.
+- Keep true denominators and show eligible percentages in five-point
+  bands. No exact counts, population totals, observed extrema, individual values, quantiles,
   source strings from records, dates, sites or subgroups go into the report.
-- Withhold the repeat rate if its intersections with displayed bins include
-  a group of 1–19 subject IDs. Apply the same check to flags against the retained
-  bins and repeat groups. Check flagged-only and unassessed subjects separately.
+- Check the repeat rate against the visible bins and the hidden bins pooled
+  together. Withhold it if an intersection contains 1–9 subject IDs or if it
+  would reveal a masked single-event bin. Apply the same intersection check to
+  flags against the retained bins and repeat groups. Check flagged-only and
+  unassessed subjects separately.
   These within-concept checks cannot cover linkage across concepts or releases.
 - Missing files, withheld results and absent mappings have different meanings.
   An empty result and a small nonempty result share the same withheld state.
