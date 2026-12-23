@@ -26,6 +26,7 @@ nav:
       - Datasets: reference/datasets.md
       - Identity and time: reference/dataset-notes.md
       - Concept catalogue: reference/concepts.md
+      - Concept distributions: reference/distributions.md
       - Export and cohort queries: user_guide/export.md
       - Sharding configuration: user_guide/sharding.md
       - Vasopressor events: user_guide/vasopressor_events.md
@@ -50,6 +51,7 @@ nav:
       - Development: getting_started/contributing.md
       - Architecture: contributing/architecture.md
       - Documentation: contributing/documentation.md
+      - Review distributions: contributing/distributions.md
       - Comments and attribution: contributing/comments.md
 
 not_in_nav: |
@@ -57,6 +59,8 @@ not_in_nav: |
 
 exclude_docs: |
   /scripts/
+  *.restricted.html
+  *.parquet
 
 validation:
   nav:
@@ -77,15 +81,15 @@ theme:
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: teal
-      accent: teal
+      primary: custom
+      accent: custom
       toggle:
         icon: material/weather-night
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: teal
-      accent: teal
+      primary: custom
+      accent: custom
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
@@ -103,6 +107,7 @@ theme:
 extra_css:
   - assets/css/code_select.css
   - assets/css/theme.css
+  - assets/css/distributions.css
 
 markdown_extensions:
   - admonition
@@ -124,6 +129,7 @@ plugins:
   - gen-files:
       scripts:
         - docs/scripts/gen_catalogue.py
+        - docs/scripts/gen_distributions.py
   - mkdocstrings:
       handlers:
         python:

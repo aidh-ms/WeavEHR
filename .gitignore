@@ -167,3 +167,6 @@ examples/output/
 
 # Tutorial and local documentation output
 /output/
+
+# Offline review output belongs outside any checkout
+*.restricted.html

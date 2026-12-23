@@ -143,6 +143,7 @@ write("reference/datasets.md", "\n".join(index) + "\n")
 
 lines = [
     "# Concept catalogue\n",
+    "[Compare ICU mappings and explore example distributions](distributions.md)\n",
     "Generated from shared definitions and effective dataset mappings. "
     "Names and units are shown exactly as configured; a missing unit means none is declared, "
     "not necessarily that the source measurement is dimensionless.\n",

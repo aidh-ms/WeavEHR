@@ -1,0 +1,159 @@
+/* Anthracite, petrol and magenta follow the University of Münster palette.
+   Magenta marks differences between releases and complete loss to limits. */
+.weave-ui {
+  --data: #8b8b86;
+  --accent: #006e89;
+  --odd: #af0078;
+  --odd-text: #af0078;
+  --ink: var(--md-default-fg-color, #262624);
+  --soft: var(--md-default-fg-color--light, #62625e);
+  --line: var(--md-default-fg-color--lightest, #e0e0dc);
+  --paper: var(--md-default-bg-color, #fff);
+  --wash: color-mix(in srgb, var(--accent) 5%, transparent);
+  --hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--soft) 45%, transparent) 0 1px, transparent 1px 5px);
+  font-variant-numeric: tabular-nums;
+}
+[data-md-color-scheme="slate"] .weave-ui { --data: #767671; --accent: #5cc3d3; --odd: #ff78c8; --odd-text: #ff8fd1; }
+
+/* Collapsible concepts in the documentation */
+.weave-profiles > details {
+  border: 1px solid var(--line);
+  padding: 0;
+  box-shadow: none;
+  margin: .6rem 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+.weave-profiles > details > summary {
+  padding: .6em 1em;
+  cursor: pointer;
+  margin: 0 !important;
+  list-style: none;
+  font-weight: 600;
+  background: var(--wash);
+}
+.weave-profiles > details > summary::before { display: none; }
+.weave-profiles > details > summary::after {
+  content: "+";
+  position: static;
+  float: right;
+  width: auto;
+  height: auto;
+  mask: none;
+  transform: none;
+  background: none;
+}
+.weave-profiles > details[open] > summary::after { content: "−"; transform: none; }
+.weave-profiles > details > :not(summary) { margin-inline: 1em; }
+.weave-ui small { color: var(--soft); font-weight: 400; font-size: .85em; }
+
+/* Notable patterns */
+.weave-ui .weave-findings { list-style: none; margin: 1em 0; padding: 0; }
+.weave-ui .weave-findings li { margin: 0 0 .35em; padding-left: 1.4em; position: relative; max-width: 72ch; }
+.weave-findings li::before {
+  content: "";
+  position: absolute;
+  left: .1em;
+  top: .42em;
+  width: .62em;
+  height: .62em;
+  border: 1.5px solid var(--soft);
+}
+.weave-findings .is-differs::before { background: var(--odd); border-color: var(--odd); }
+
+/* Release comparison */
+.weave-scroll { overflow-x: auto; position: relative; }
+.weave-hist, .weave-levels, .weave-map table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .85em;
+  line-height: 1.35;
+}
+.weave-ui .weave-hist th, .weave-ui .weave-hist td, .weave-ui .weave-levels th, .weave-ui .weave-levels td {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: .4em .6em;
+  text-align: left;
+  vertical-align: bottom;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.weave-hist th[scope="col"], .weave-hist th[scope="colgroup"], .weave-levels thead th { font-weight: 600 !important; }
+.weave-hist th > small { display: block; }
+.weave-hist th[scope="colgroup"] > small { display: inline; }
+.weave-ui .weave-hist th[scope="colgroup"] { white-space: normal; }
+.weave-hist thead tr:first-child th[scope="colgroup"] { border-bottom: 0; padding-bottom: 0; }
+.weave-ui .weave-hist .weave-bin { text-align: center; padding-inline: 1px; min-width: 3.9em; position: relative; }
+.weave-ui .weave-hist th.weave-bin { font-weight: 400 !important; color: var(--soft); }
+.weave-hist { --height: 44px; }
+.weave-ui .weave-hist td.weave-bin { height: 66px; padding-bottom: 0; }
+.weave-hist tbody th, .weave-levels thead th { font-weight: 600 !important; }
+/* The solid part ends at the lower edge of the band and the pale cap at its upper edge. */
+.weave-bar {
+  position: absolute;
+  inset: auto 1px 0;
+  height: calc(var(--hi) / var(--top) * var(--height));
+  background: linear-gradient(to top, var(--mark, var(--data)) calc(var(--lo) / var(--hi) * 100%), color-mix(in srgb, var(--mark, var(--data)) 28%, var(--paper)) 0);
+}
+.weave-bar + span {
+  position: absolute;
+  inset: auto 0 calc(var(--hi) / var(--top) * var(--height) + 1px);
+  font-size: .85em;
+  color: var(--soft);
+}
+.is-odd { --mark: var(--odd); }
+.weave-hist .is-odd > th, .weave-levels thead .is-odd { color: var(--odd-text); }
+.weave-meter {
+  display: block;
+  width: 5em;
+  height: 5px;
+  margin-bottom: .3em;
+  background: linear-gradient(to right, var(--mark, var(--data)) calc(var(--lo) * 1%), color-mix(in srgb, var(--mark, var(--data)) 35%, var(--paper)) 0 calc(var(--hi) * 1%), var(--line) 0);
+}
+.weave-metric .weave-meter { --mark: var(--soft); }
+.weave-ui .weave-bin.is-withheld, .weave-ui .weave-level.is-withheld { vertical-align: middle; text-align: center; font-weight: 700; }
+.weave-level .weave-meter { height: 9px; width: 7.5em; }
+.weave-ui .weave-metric.is-withheld, .weave-ui .weave-none { color: var(--soft); }
+.weave-ui .weave-state { color: var(--soft); vertical-align: middle !important; white-space: normal !important; }
+.weave-ui .weave-hist .weave-state { height: 66px; }
+.weave-state > span { background: var(--paper); padding: .15em .4em; display: inline-block; max-width: 28em; }
+.weave-state.is-withheld { background: var(--hatch); }
+.weave-state.is-excluded, .weave-findings .is-excluded { color: var(--odd-text); font-weight: 600; }
+.weave-ui .weave-limits caption { text-align: left; font-weight: 600; font-style: normal; margin: 1em 0 .4em; }
+.weave-limits th small { display: block; }
+.weave-ui .weave-limits td { vertical-align: middle; }
+.weave-state.is-missing { outline: 1.5px dashed var(--soft); outline-offset: -4px; }
+.weave-ui .weave-levels tfoot tr:first-child > * { border-top: 1.5px solid var(--soft); }
+.weave-ui .weave-absent { color: var(--soft); margin: .8em 0; }
+
+/* Configured origin */
+.weave-ui .weave-rules h3 { font-size: 1em; margin: 1.8em 0 .5em; }
+.weave-ui .weave-rules dl { margin: 0; font-size: .88em; }
+.weave-rules dl > div { display: grid; grid-template-columns: minmax(7em, 10em) 1fr; gap: 1em; padding: .4em 0; border-top: 1px solid var(--line); }
+.weave-ui .weave-rules dt { font-weight: 600; margin: 0; }
+.weave-ui .weave-rules dd { margin: 0; min-width: 0; }
+.weave-ui .weave-rules ul { list-style: none; margin: 0; padding: 0; }
+.weave-ui .weave-rules li { margin: 0 0 .2em; overflow-wrap: anywhere; }
+.weave-ui .weave-rules code { font-size: .92em; background: var(--wash); padding: .1em .3em; }
+.weave-ui .weave-rules details { all: unset; display: block; }
+.weave-ui .weave-rules details > summary { cursor: pointer; color: var(--accent); padding: 0; background: none; }
+
+/* Mapping matrix */
+.weave-map { --line: var(--md-default-fg-color--lightest); }
+.weave-map .weave-scroll { max-height: 65vh; padding: 0; }
+.weave-map input {
+  font: inherit;
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: .2em;
+  padding: .35em .6em;
+  margin: .35em 0;
+  width: 100%;
+}
+.weave-map th, .weave-map td { text-align: center; border-bottom: 1px solid var(--line); padding: .45em .65em; white-space: nowrap; }
+.weave-map th { background: var(--md-default-bg-color); font-weight: 600; }
+.weave-map th:first-child { position: sticky; left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; min-width: 10em; }
+.weave-map thead th { position: sticky; top: 0; z-index: 1; }
+.weave-map thead th:first-child { z-index: 2; }
+.weave-map td a { display: block; background: color-mix(in srgb, var(--md-accent-fg-color) 9%, transparent); }
+.weave-map tr:hover td { background: var(--md-code-bg-color); }
