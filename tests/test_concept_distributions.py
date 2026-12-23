@@ -1,6 +1,10 @@
 """Synthetic disclosure and integration checks for the catalogue and offline reviewer."""
 
+import base64
+import hashlib
 import os
+import random
+import re
 import runpy
 import subprocess
 import sys
@@ -8,6 +12,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from itertools import combinations, pairwise
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import polars as pl
 import pytest
@@ -17,6 +22,9 @@ from tests.datasets.support import run_concepts
 from tests.steps.conftest import clean_registries as clean_registries
 from weavehr.config.inheritance import resolve_effective_configs
 from weavehr.steps.concept.config.concept import ConceptConfig
+
+if TYPE_CHECKING:
+    from scripts.concept_distributions import Entry
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/concept_distributions.py"
@@ -46,7 +54,7 @@ def test_codes_units_and_fixed_breaks_match_shipped_definitions() -> None:
         assert list(cuts) == sorted(set(cuts))
 
 
-@pytest.mark.parametrize("n", [0, 1, 9, 291, 299, 300])
+@pytest.mark.parametrize("n", [1, 9, 291, 299])
 def test_rare_and_complementary_coverage_produce_the_same_output(n: int) -> None:
     assert summarise(N_SUBJECTS, events(n).lazy(), HEART_RATE) is None
 
@@ -57,12 +65,31 @@ def test_threshold_boundaries_and_small_cohort() -> None:
     assert summarise(200, events(190).lazy(), HEART_RATE).coverage == 95
 
 
+def test_exact_endpoints_and_nonzero_shares_below_five_percent() -> None:
+    empty = summarise(N_SUBJECTS, events(0).lazy(), HEART_RATE)
+    assert empty == review["Profile"](0, None, None, None)
+    full = events(N_SUBJECTS).with_columns(numeric_value=45.0, out_of_range=False)
+    profile = summarise(N_SUBJECTS, full.lazy(), HEART_RATE)
+    assert profile == review["Profile"](100, 0, 0, (100, 0, 0, 0, 0, 0))
+    assert review["band"](0, 0) is None
+    small = review["histogram_bands"]([0, 10, 290])
+    assert small == (0, "<5", 95)
+    assert [review["interval"](v) for v in small] == ["0%", "&lt;5%", "95–100%"]
+    html = review["render"](
+        {CODE: {"A": review["Entry"](HEART_RATE, profile), "B": review["Entry"](HEART_RATE, empty)}}
+    )
+    assert "No usable results" in html and "100%" in html and "100–105%" not in html
+    assert html.count('class="weave-bar"') == 1 and "Withheld" not in html
+
+
 def test_each_subject_votes_once_even_with_many_records_and_time_ties() -> None:
     original = events()
     extra = events(1).with_columns(numeric_value=pl.lit(987654.0))
     repeated = pl.concat([extra] * 100 + [original])
     profile = summarise(N_SUBJECTS, repeated.lazy(), HEART_RATE)
-    assert profile == summarise(N_SUBJECTS, original.lazy(), HEART_RATE)
+    baseline = summarise(N_SUBJECTS, original.lazy(), HEART_RATE)
+    assert baseline.repeated == 0
+    assert profile.coverage == baseline.coverage and profile.histogram == baseline.histogram
     assert profile.histogram == (15, 15, 15, 15, 15, 15)
     assert profile.repeated is profile.flagged is None
 
@@ -77,7 +104,7 @@ def test_order_nulls_and_limits_across_the_full_record() -> None:
     # Each bin has ten repeats, only five of them flagged.
     assert (profile.coverage, profile.repeated, profile.flagged) == (80, 25, None)
     assert profile.histogram == (15,) * 6
-    assert summarise(N_SUBJECTS, base.with_columns(out_of_range=pl.lit(True)).lazy(), HEART_RATE) is None
+    assert summarise(N_SUBJECTS, base.with_columns(out_of_range=pl.lit(True)).lazy(), HEART_RATE).coverage == 0
 
 
 def test_rare_tail_and_protective_bin_share_a_marker_without_hidden_values() -> None:
@@ -90,18 +117,22 @@ def test_rare_tail_and_protective_bin_share_a_marker_without_hidden_values() -> 
     profile = summarise(N_SUBJECTS, sparse.lazy(), HEART_RATE)
     assert profile.histogram == (15, 15, 15, 15, None, None)
     html = review["render"]({CODE: {"Example": review["Entry"](HEART_RATE, profile)}})
-    assert html.count('<td><span aria-label="Withheld">*</span></td>') == 2
-    assert html.count('class="weave-bar"') == html.count("width:") == 4
+    assert html.count('<td class="weave-bin is-withheld"><span aria-label="Withheld">*</span></td>') == 2
+    assert html.count('class="weave-bar"') == html.count('class="weave-bin" style=') == 4
     assert all(t not in html for t in ("PRIVATE_RECORD", "987654", "240", "2001-01-01"))
 
 
-def test_partial_histograms_preserve_the_denominator_and_protect_empty_bins() -> None:
+def test_partial_histograms_protect_only_nonempty_bins_and_keep_the_denominator() -> None:
     bands = review["histogram_bands"]
     assert bands([10, 10]) == (50, 50)
     assert bands([9, 91]) is None
-    assert bands([0, 10, 10, 40, 40]) == (None, None, None, 40, 40)
+    assert bands([0, 10, 10, 40, 40]) == (0, 10, 10, 40, 40)
+    assert bands([100, 0, 0, 0]) == (100, 0, 0, 0)
+    assert bands([91, 0, 9, 0]) == (None, 0, None, 0)
+    assert bands([1, 0, 10, 49, 40]) == (None, 0, None, None, 40)
+    assert bands([1, 1, 17, 81]) is None
     assert bands([9, 9, 10, 31, 41]) == (None, None, None, 30, 40)
-    for n in range(10):
+    for n in range(1, 10):
         assert bands([n, 40 - n, 40, 40, 40, 40]) == (None, None, 20, 20, 20, 20)
         assert bands([40, 40, 40, 40, 40 - n, n]) == (20, 20, 20, 20, None, None)
 
@@ -114,14 +145,16 @@ def test_known_total_and_even_exact_visible_counts_leave_every_small_count_possi
         bars = review["histogram_bands"](counts) or (None,) * 4
         visible = tuple(count if bar is not None else None for count, bar in zip(counts, bars))
         for i, count in enumerate(counts):
-            if count < 10:
+            if count == 0:
+                assert visible[i] == 0
+            elif count < 10:
                 assert visible[i] is None
                 possible[visible, i].add(count)
     assert any(None in visible and visible != (None,) * 4 for visible, _ in possible)
-    assert all(values == set(range(10)) for values in possible.values())
+    assert all(values == set(range(1, 10)) for values in possible.values())
 
 
-def test_companion_rates_cannot_distinguish_an_empty_bin_from_a_small_one() -> None:
+def test_companion_rates_cannot_distinguish_protected_positive_counts() -> None:
     profiles = []
     for n in (0, 1, 9):
         base = events().with_columns(
@@ -132,14 +165,15 @@ def test_companion_rates_cannot_distinguish_an_empty_bin_from_a_small_one() -> N
         )
         extra = base.head(120).with_columns(out_of_range=pl.lit(True))
         profiles.append(summarise(N_SUBJECTS, pl.concat([base, base.head(120), extra]).lazy(), HEART_RATE))
-    assert profiles[0] == profiles[1] == profiles[2]
-    assert profiles[0].repeated == profiles[0].flagged == 50
+    assert profiles[0].histogram[0] == 0
+    assert profiles[1] == profiles[2]
+    assert all(p.repeated == p.flagged == 50 for p in profiles)
 
 
 def test_event_count_repeat_rate_cannot_reveal_the_protective_single_event_bin() -> None:
     spec = review["Distribution"]("marker", "1.0.0", ("marker",), "count", (2, 3, 5))
     base = events().with_columns(code=pl.lit("marker"))
-    rows = pl.concat([base, base.head(150), base.head(150), base.head(90), base.head(90)])
+    rows = pl.concat([base, base.head(151), base.head(150), base.head(90), base.head(90)])
     profile = summarise(N_SUBJECTS, rows.lazy(), spec)
     assert profile.histogram == (None, None, 25, 35)
     assert profile.repeated is None
@@ -248,10 +282,11 @@ def test_creatinine_aki_report_keeps_later_rises_even_after_recovery(tmp_path: P
     sources = review["discover_sources"](tmp_path / "run_concepts/project")
     output = tmp_path / "aki.restricted.html"
     write_review(sources, output)
-    panel = output.read_text().split("<summary>AKI by creatinine</summary>")[1].split("</details>")[0]
+    panel = output.read_text().split('<article id="aki_creatinine">')[1].split("</article>")[0]
+    assert "AKI by creatinine" in panel and "First value" not in panel
     assert "Highest recorded AKI stage per subject" in panel and "No limits" in panel
     assert panel.count("25–30%") == 4 and "80–85%" in panel
-    assert all(f'<th scope="row">{stage}</th>' in panel for stage in range(4))
+    assert all(f'<th scope="col" class="weave-bin">{stage}</th>' in panel for stage in range(4))
 
 
 @pytest.mark.parametrize("name", ["aki", "aki_creatinine", "aki_urine_output"])
@@ -266,6 +301,13 @@ def test_aki_peak_uses_each_subject_once_and_checks_the_stage_domain(name: str) 
     rows = pl.concat([flagged, invalid, peak, peak.head(60), base])
     profile = summarise(N_SUBJECTS, rows.lazy(), spec)
     assert profile.histogram == (25, 25, 25, 25)
+    baseline = summarise(N_SUBJECTS, base.lazy(), spec)
+    assert baseline.histogram == (100, 0, 0, 0)
+    page = review["render_page"](
+        {spec.code: {"A": review["Entry"](spec, baseline), "B": review["Entry"](spec, profile)}}, ""
+    )
+    assert "peak AKI stage of 0 in A" in page and "100–105%" not in page
+    assert page.count('<td class="weave-bin">0%</td>') == 3
     with pytest.raises(ValueError, match="integer stages"):
         summarise(N_SUBJECTS, pl.concat([base.with_columns(numeric_value=1.5), peak]).lazy(), spec)
 
@@ -280,9 +322,9 @@ def test_offline_review_cli_is_local_exclusive_and_contains_only_bands(
     result = subprocess.run(cmd, capture_output=True, check=True)
     assert not result.stdout and not result.stderr
     html = output.read_text()
-    assert "Restricted concept review" in html and "80–85%" in html
+    assert "Restricted. Keep inside" in html and "80–85%" in html
     assert "HiRID" not in html
-    assert all(s not in html for s in ("PRIVATE", "text_value", "2001-01", "subject_id", "<script", "http:"))
+    assert all(s not in html for s in ("PRIVATE", "text_value", "2001-01", "subject_id", "http:"))
     if os.name == "posix":
         assert output.stat().st_mode & 0o777 == 0o600
     with pytest.raises(FileExistsError):
@@ -531,7 +573,7 @@ def test_notes_use_event_counts_only_and_never_serialize_source_strings() -> Non
     assert profile == summarise(N_SUBJECTS, data.drop("text_value").lazy(), spec)
     html = review["render"]({spec.code: {"Example": review["Entry"](spec, profile)}})
     assert "Events per subject" in html and "PRIVATE" not in html and "text_value" not in html
-    assert summarise(N_SUBJECTS, base.lazy(), spec).histogram is None
+    assert summarise(N_SUBJECTS, base.lazy(), spec).histogram == (100, 0, 0, 0)
 
 
 @pytest.mark.parametrize("legacy", [False, True])
@@ -567,7 +609,7 @@ def test_only_configured_versions_contribute_to_coverage(tmp_path: Path, offline
     entries = review["read_source"](release, Path(root))
     assert entries[CODE].profile.coverage == 80
     assert not entries["systolic_blood_pressure//mmHg"].missing
-    assert entries["systolic_blood_pressure//mmHg"].profile is None
+    assert entries["systolic_blood_pressure//mmHg"].profile == review["Profile"](0, None, None, None)
     assert entries["creatinine//mg/dL"].missing
 
 
@@ -602,3 +644,115 @@ def test_cli_names_failed_check_without_private_details(
     assert result.returncode == 2 and not output.exists()
     assert release in result.stderr and diagnostic in result.stderr
     assert not result.stdout and "PRIVATE" not in result.stderr and "Traceback" not in result.stderr
+
+
+def histogram_entry(counts: list[int], kind: str = "value") -> "Entry":
+    """Band raw counts exactly as a review does. The report itself never sees the counts."""
+    codes = tuple(f"x//{i}" for i in range(len(counts))) if kind == "level" else ("x",)
+    cuts = () if kind == "level" else tuple(range(1, len(counts)))
+    bars = review["histogram_bands"](counts)
+    return review["Entry"](
+        review["Distribution"]("x", "1.0.0", codes, kind, cuts), review["Profile"](50, None, None, bars)
+    )
+
+
+@pytest.mark.parametrize("kind", ["value", "level"])
+def test_masked_cells_keep_the_same_marker_and_do_not_affect_ranking(kind: str) -> None:
+    def page(n: int) -> str:
+        sparse = histogram_entry([0, n, 40 - n, 20, 40], kind)
+        other = histogram_entry([0, 10, 10, 70, 10], kind)
+        return review["render_page"]({"x": {"A": sparse, "B": other}}, "")
+
+    html = page(1)
+    assert html == page(9)
+    assert html.count('<span aria-label="Withheld">*</span>') == 2
+    assert html.count('text-anchor="middle">*</text>') == 2
+    assert "--lo:None" not in html and "0%" in html
+    assert 'data-prompts="differs withheld"' in html
+
+
+def test_overview_ranks_differences_below_the_highlight_threshold() -> None:
+    profiles = {"x": {"A": histogram_entry([20, 80]), "B": histogram_entry([30, 70])}}
+    page = review["render_page"](profiles, "")
+    assert 'data-points="10" data-prompts=""' in page
+
+
+@pytest.mark.parametrize("kind", ["value", "level"])
+def test_reported_differences_never_exceed_the_unrounded_ones(kind: str) -> None:
+    rng = random.Random(0)
+    reported = 0
+    for _ in range(2000):
+        n = rng.randint(2, 7)
+        a, b = ([rng.randint(0, rng.choice((60, 900))) for _ in range(n)] for _ in range(2))
+        gap = review["proven_difference"](histogram_entry(a, kind), histogram_entry(b, kind))
+        if gap is None:
+            continue
+        points, index = gap
+        window = slice(index, index + 1) if kind == "level" else slice(index + 1)
+        true = 100 * sum(a[window]) / sum(a) - 100 * sum(b[window]) / sum(b)
+        assert points == 0 or (points * true > 0 and abs(points) <= abs(true) + 1e-9)
+        reported += points != 0
+    assert reported > 500
+
+
+def test_findings_name_the_release_that_stands_apart() -> None:
+    usual, shifted = histogram_entry([100, 300, 400, 200]), histogram_entry([600, 250, 100, 50])
+
+    def find(sources):
+        return review["findings"](sources, review["comparisons"](sources))
+
+    assert find({"A": usual, "B": usual}) == []
+    two = find({"A": usual, "B": shifted})[0]
+    assert two.kind == "differs" and set(two.releases) == {"A", "B"} and "stands apart" not in two.text
+    three = find({"A": usual, "B": shifted, "C": usual})[0]
+    assert three.releases == ("B",) and "B stands apart" in three.text and "in B than in" in three.text
+    withheld = review["Entry"](usual.spec, None)
+    missing = review["Entry"](usual.spec, None, missing=True)
+    assert [f.kind for f in find({"A": usual, "B": withheld, "C": missing})] == ["missing", "withheld"]
+
+
+def test_rules_show_conversions_without_reading_text_columns() -> None:
+    rules = {s.code: s.rules for s in review["mapped_concepts"]("hirid/1.1.1")}
+    creatinine = rules["creatinine//mg/dL"][0]
+    assert creatinine.codes == "20000600" and creatinine.conversion.startswith("× 0.0113")
+    for dataset in review["ICU"]:
+        for folder in (ROOT / "configs/datasets" / dataset).iterdir():
+            if folder.is_dir():
+                for spec in review["mapped_concepts"](f"{dataset}/{folder.name}"):
+                    assert spec.rules and all("text_value" not in r.conversion for r in spec.rules)
+
+
+def test_page_documents_concepts_by_category_with_stable_addresses() -> None:
+    html = review["render_page"](review["synthetic_project"](), "Synthetic data.")
+    groups = re.findall(r'<tr class="group"><th colspan="7">([^<]+)<', html)
+    assert len(groups) > 5 and groups == sorted(set(groups))
+    names = re.findall(r'<tr data-name="(\w+)"', html)
+    assert names and all(f'href="#{name}"' in html and f'<article id="{name}">' in html for name in names)
+    assert '<article id="about">' in html and "about" not in names
+    assert "−5 to −2" in html and "-5–-2" not in html
+    aki = html.split('<article id="aki_creatinine">')[1].split("</article>")[0]
+    assert aki.count('<td class="weave-bin">0%</td>') == 3
+    assert aki.count('<span aria-label="Withheld">*</span>') == 2
+
+
+def test_page_runs_only_the_shipped_script_and_has_no_network_access(tmp_path: Path) -> None:
+    output = tmp_path / "preview.html"
+    command = [sys.executable, str(SCRIPT), "--demo", "--output"]
+    subprocess.run([*command, str(output)], check=True)
+    html = output.read_text()
+    scripts = re.findall(r"<script>(.*?)</script>", html, re.DOTALL)
+    assert len(scripts) == html.count("<script") == 1
+    digest = base64.b64encode(hashlib.sha256(scripts[0].encode()).digest()).decode()
+    match = re.search(r'Content-Security-Policy" content="([^"]+)"', html)
+    assert match
+    policy = match[1]
+    assert policy.startswith("default-src 'none';") and f"script-src 'sha256-{digest}';" in policy
+    assert "connect-src" not in policy and "localStorage" not in scripts[0]
+    assert "Synthetic data." in html and "Restricted." not in html and "{{" not in html
+    restricted = tmp_path / "preview.restricted.html"
+    assert subprocess.run([*command, str(restricted)], capture_output=True).returncode == 2
+    assert not restricted.exists()
+    existing = tmp_path / "PRIVATE.html"
+    existing.write_text("keep")
+    result = subprocess.run([*command, str(existing)], capture_output=True)
+    assert result.returncode == 2 and b"PRIVATE" not in result.stderr and existing.read_text() == "keep"

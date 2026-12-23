@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="{{policy}}">
+<title>Concept distributions</title>
+<style>{{css}}</style>
+<body class="weave-ui">
+<p class="notice">{{notice}}</p>
+<header class="top">
+  <h1><a href="#about">Concept distributions</a></h1>
+  <p class="count">{{count}}</p>
+  <a class="help" href="#about">How to read this</a>
+</header>
+<div class="panes">
+  <section class="overview" aria-label="All concepts">
+    <div class="tools" hidden>
+      <input type="search" name="search" placeholder="Search concepts or categories" aria-label="Search concepts or categories">
+      <div class="switch" role="group" aria-label="Show in cells">
+        <button type="button" data-view="shape" aria-pressed="true">Shape</button>
+        <button type="button" data-view="coverage" aria-pressed="false">Coverage</button>
+      </div>
+      <select name="filter" aria-label="Filter concepts"></select>
+      <select name="sort" aria-label="Sort concepts">
+        <option value="category">By category</option>
+        <option value="name">By name</option>
+        <option value="points">By largest difference</option>
+      </select>
+    </div>
+    <div class="weave-scroll">{{overview}}<p class="empty" hidden>No concept matches. <button type="button">Clear filters</button></p></div>
+    <ul class="legend">
+      <li><i class="key"></i>Share of subjects per bin</li>
+      <li><i class="key is-odd"></i>Differs by {{difference}}+ points</li>
+      <li><i class="key is-withheld"></i>Withheld</li>
+      <li><i class="key is-missing"></i>Missing output</li>
+      <li><i class="key is-none"></i>Not mapped</li>
+    </ul>
+  </section>
+  <main tabindex="-1">
+    <button type="button" class="back" hidden>All concepts</button>
+    <div class="articles">
+      <article id="about">
+        <header><h2>What this page shows</h2></header>
+        <p>How each clinical concept is mapped in every ICU release, how many subjects have it and how its values are
+          distributed. Select a concept to compare releases and see its source items and unit conversions.</p>
+        <div class="weave-scroll">{{releases}}</div>
+        <h3>How to read it</h3>
+        <dl class="guide">
+          <dt>Subjects</dt>
+          <dd>Each subject contributes once per concept across their full record. A subject is a distinct MEDS ID within
+            one release. One person may have multiple IDs.</dd>
+          <dt>Distributions</dt>
+          <dd>Each measured subject contributes their first usable value, first category or number of events.
+            The three AKI concepts use the highest recorded stage (0–3) across the subject’s full record.</dd>
+          <dt>Percentages</dt>
+          <dd>0% and 100% are exact. &lt;5% means a positive share below 5%. Other bands include their lower edge
+            and exclude their upper edge. The solid bar reaches the lower edge and the pale cap reaches the upper edge.</dd>
+          <dt>Coverage</dt>
+          <dd>Share of subjects, across all available mapped concept files, with a usable result.
+            At 0% coverage there is no distribution to show.</dd>
+          <dt>Repeated</dt>
+          <dd>Share of measured subjects with several results.</dd>
+          <dt>Flagged</dt>
+          <dd>Share of assessed subjects with at least one value outside the limits. “No limits” means the
+            concept has no configured bounds.</dd>
+          <dt><i class="key is-odd"></i>Highlighted releases</dt>
+          <dd>The bands prove a gap of at least {{difference}} percentage points to other releases. Case mix, recording
+            practice, a wrong unit or a wrong source item can cause one.</dd>
+          <dt><i class="key is-withheld"></i>Withheld</dt>
+          <dd>An asterisk (*) hides a bin with 1–9 subjects or another bin needed to prevent subtraction.
+            The denominator still includes all measured subjects. A whole distribution can also be withheld.</dd>
+          <dt><i class="key is-missing"></i>Missing output</dt>
+          <dd>The mapping exists, but the Concept step wrote no file.</dd>
+        </dl>
+      </article>
+      {{articles}}
+    </div>
+  </main>
+</div>
+<div class="tip" role="status" hidden></div>
+<script>{{script}}</script>
+</body>
+</html>

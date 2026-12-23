@@ -90,13 +90,14 @@ at least two values. Flagged is the share of assessed subjects with a limit viol
 """
         + demo
         + """
-The bars show the lower edge of each five-percentage-point band among measured subjects.
+The solid part of each bar ends at the lower edge of a five-percentage-point band among measured
+subjects. The pale cap ends at its upper edge.
 Intervals include their lower edge and exclude their upper edge. In the ionised
-calcium example, two bins in Example B carry an asterisk. The other bins remain
-comparable with Example A.
+calcium example, two bins in Example B carry an asterisk. They hide small groups
+and prevent subtraction. Other bins keep the same denominator and boundaries.
 To check every mapped concept in your own completed projects,
 [run a restricted review](../contributing/distributions.md). The offline report
-uses numeric values, configured categories or event counts depending on the mapping.
+uses first values, peak AKI stages, configured categories or event counts depending on the mapping.
 
 ## ICU mappings
 

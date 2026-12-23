@@ -18,6 +18,13 @@ filter the matrix by concept or unit. The site uses the bundled configurations a
 the fixed `--demo` command. It accepts no clinical input. Real summaries have no
 publication path in this build.
 
+To preview the full page, choose a new HTML filename and open it in a browser.
+Share this file, never a restricted one, when you want feedback on the design.
+
+```sh
+uv run --frozen python scripts/concept_distributions.py --demo --output preview.html
+```
+
 ## Run inside the approved environment
 
 Use a read-only WeavEHR project with a completed default Concept step. The
@@ -94,10 +101,33 @@ counts separately, as does each eICU `patienthealthsystemstayid`. A person
 can have several IDs. The same ID in two databases counts independently.
 See [identity and time](../reference/dataset-notes.md).
 
+### Use the page
+
+The page documents what each concept looks like in every release. It opens with an
+introduction and lists all concepts by category. Each cell shows the shape of the
+distribution or, after switching, the coverage. Select a concept to compare
+releases and see its limits, source items and unit conversions. Every concept has
+its own address, such as `#creatinine`. Filter by release to see what a database offers.
+
+The same page supports a mapping review. Sort by largest difference or use the
+filters under **Worth a closer look**. A difference is the gap in the share of
+subjects below a break, or in one category, that remains after allowing for the full
+width of every band. Only releases with matching scales are compared. For a
+numeric break, at least one side must be completely visible in each release.
+For categories, the category itself must be visible in both. The ranking
+includes gaps below the 20 percentage points needed for highlighting.
+Other filters find missing output, fully or partly withheld distributions,
+coverage that differs by at least 50 points and flag rates of at least 10%.
+These checks use the displayed bands alone. Review the underlying mappings
+before interpreting a difference.
+
+The page contains one script. Its content security policy allows that script
+by hash and blocks external resources and network connections. Without scripts
+the page shows all concepts in one long document.
+
 ### Read the results
 
-Use the letter links or find the concept by name, then expand it to compare
-releases. After counting subjects, the script scans one harmonised Parquet
+After counting subjects, the script scans one harmonised Parquet
 file at a time, using the configured concept version. Missing or noninteger
 IDs and unexpected codes, units, levels or AKI stages stop the review.
 For first values and categories, dated observations take precedence.
@@ -142,7 +172,11 @@ inside the secure environment when investigating conversions.
   concept or level. **Missing output** means that a mapping exists but the
   configured Parquet file is absent. **Withheld** means that a statistic did
   not pass screening or could not be assessed.
-- **An asterisk (`*`)** hides either a small bin or another bin needed to
+- **0%** means the group is empty. **100%** means its complement is empty.
+  **<5%** means a positive share below 5% that passed screening.
+  If coverage is 0%, there are no measured subjects. The page shows
+  **No usable results** in place of a distribution and dashes for unavailable rates.
+- **An asterisk (`*`)** hides either a small positive bin or another bin needed to
   prevent subtraction. Other bars keep their original boundaries and use
   all measured subjects as the denominator. The visible bars need not add
   up to 100%.
@@ -152,19 +186,17 @@ inside the secure environment when investigating conversions.
 These are proposed screening defaults for a **restricted review**. They do
 not establish anonymity, satisfy every agreement or provide differential privacy.
 
-- Require at least 200 distinct subject IDs in the release. Require 10 IDs
-  in each reported cell and its complement. Withhold the full source/concept
-  profile if fewer than 10 subjects have a usable result or fewer than 10
-  lack one. This includes universal coverage.
-- Mark bins with 0–9 subjects and bins with fewer than 10 subjects outside
-  them. Whenever a bin needs protection, mask at least one additional eligible
-  bin if available. Start immediately before the first masked bin and work
-  backwards, then forwards in configured order. Hide enough bins to leave
-  at least 19 subjects in the hidden group or no bars visible. Even if the
-  total is known, this leaves room for any small count up to 9 alongside a
-  protective count of at least 10. All hidden bins use the same symbol.
-- Keep true denominators and show eligible percentages in five-point
-  bands. No exact counts, population totals, observed extrema, individual values, quantiles,
+- Require at least 200 distinct subject IDs in the release. Withhold the full
+  source/concept profile if 1–9 subjects have a usable result or 1–9 lack one.
+- Mask bins with 1–9 subjects and bins with 1–9 subjects outside them. Leave
+  empty bins visible. Mask an additional positive bin if available, moving
+  backwards from the first masked bin and then forwards in configured order.
+  Keep masking until the hidden group contains at least 19 subjects for two
+  bins plus one for each additional hidden bin, or until no positive bin
+  remains visible. This reserves room for a count of 9, a protective count
+  of 10 and a positive count in each other hidden bin.
+- Keep true denominators and show eligible percentages between the two
+  endpoints in five-point bands. No positive counts, population totals, observed extrema, individual values, quantiles,
   source strings from records, dates, sites or subgroups go into the report.
 - Check the repeat rate against the visible bins and the hidden bins pooled
   together. Withhold it if an intersection contains 1–9 subject IDs or if it
@@ -173,8 +205,8 @@ not establish anonymity, satisfy every agreement or provide differential privacy
   unassessed subjects separately.
   These within-concept checks cannot cover linkage across concepts or releases.
 - Missing files, withheld results and absent mappings have different meanings.
-  An empty result and a small nonempty result share the same withheld state.
-  Suppression itself can convey information. Do not infer a zero.
+  Exact endpoints reveal absence or universal presence. Review that information
+  together with the suppression pattern before considering any disclosure.
 
 ## When to refresh
 
