@@ -248,7 +248,7 @@ def _load_configs[T: BaseConfig](
     if not path.exists():
         logger.warning("Path does not exists: %s", path)
 
-    for file_path in path.rglob("*.*"):
+    for file_path in sorted(path.rglob("*.*")):
         if not file_path.is_file() or file_path.suffix.lower() not in {".yml", ".yaml"}:
             continue
 
